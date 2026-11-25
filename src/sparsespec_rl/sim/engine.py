@@ -20,6 +20,7 @@ import random
 from collections import deque
 from typing import Sequence
 
+from ..controller.budget import total_retained_tokens
 from ..types import Budget, RoundResult, WorkloadState, is_dense, validate_budget
 from .model import OutcomeModel
 from .workload import RequestSpec
@@ -82,7 +83,8 @@ class SimulatedEngine:
         return not self._active and not self._pending
 
     def state(self, round_index: int) -> WorkloadState:
-        return WorkloadState(round_index, len(self._active), self._kv())
+        contexts = tuple(a[1] for a in self._active)
+        return WorkloadState(round_index, len(contexts), sum(contexts), contexts)
 
     def set_budget(self, budget: Budget) -> float:
         budget = validate_budget(budget)
@@ -110,7 +112,8 @@ class SimulatedEngine:
             return RoundResult(round_index, self._budget, B, M, committed, t_dense_s=t, dense_steps=steps)
 
         s = float(self._budget)
-        t_draft = self.k * self.model.draft_step_time(B, M, s) * self._noise()
+        draft_kv = total_retained_tokens(s, (a[1] for a in self._active), self.model.num_min_budget)
+        t_draft = self.k * self.model.draft_step_time(B, draft_kv) * self._noise()
         t_verify = self.model.verify_time(B, M) * self._noise()
         committed = accepted = 0
         for a in self._active:
@@ -131,4 +134,5 @@ class SimulatedEngine:
             t_verify_s=t_verify,
             drafted_tokens=self.k * B,
             accepted_tokens=accepted,
+            draft_kv_tokens=draft_kv,
         )

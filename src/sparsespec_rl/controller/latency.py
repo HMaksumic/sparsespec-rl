@@ -6,8 +6,8 @@ Decoding a small model is memory-bound, so each phase is modelled as
 
 where ``c0`` is roughly the weight read and launch overhead, ``c1`` the per-request
 cost (sampling, scheduling, verification compute for k+1 tokens), and ``c2`` the cost
-per KV token read. Drafting reads ``s * M`` KV tokens per step; verification and dense
-steps read all ``M``.
+per KV token read. A draft step reads the retained KV (Σ_i max(floor, ceil(s·L_i)), see
+:mod:`.budget`); verification and dense steps read all ``M``.
 
 The offline fit can be wrong on a new GPU, checkpoint or software stack, so every
 phase also carries a per-key correction factor. It is an EWMA of
@@ -132,8 +132,10 @@ class LatencyModel:
         c = self._corr.get(key)
         return c.factor if c else 1.0
 
-    def draft_step_time(self, batch_size: int, kv_tokens: int, s: float) -> float:
-        return self.draft_step(batch_size, s * kv_tokens) * self._factor(("draft", s))
+    def draft_step_time(self, batch_size: int, draft_kv_tokens: int, s: float) -> float:
+        """One draft step that reads ``draft_kv_tokens`` KV tokens across the batch.
+        ``s`` only selects the online-correction factor."""
+        return self.draft_step(batch_size, draft_kv_tokens) * self._factor(("draft", s))
 
     def verify_time(self, batch_size: int, kv_tokens: int) -> float:
         return self.verify(batch_size, kv_tokens) * self._factor(("verify", None))
@@ -156,7 +158,8 @@ class LatencyModel:
                 self._ewma(("dense", None)).update(r.t_dense_s / r.dense_steps, pred)
             return
         s = float(r.budget)
-        self._ewma(("draft", s)).update(r.t_draft_s / k, self.draft_step(r.batch_size, s * r.kv_tokens))
+        _require_draft_kv(r)
+        self._ewma(("draft", s)).update(r.t_draft_s / k, self.draft_step(r.batch_size, r.draft_kv_tokens))
         self._ewma(("verify", None)).update(r.t_verify_s, self.verify(r.batch_size, r.kv_tokens))
 
     # -- calibration ----------------------------------------------------------------
@@ -171,10 +174,18 @@ class LatencyModel:
                 if r.dense_steps > 0:
                     dense.append((r.batch_size, r.kv_tokens, r.t_dense_s / r.dense_steps))
             else:
-                s = float(r.budget)
-                draft.append((r.batch_size, s * r.kv_tokens, r.t_draft_s / k))
+                _require_draft_kv(r)
+                draft.append((r.batch_size, r.draft_kv_tokens, r.t_draft_s / k))
                 verify.append((r.batch_size, r.kv_tokens, r.t_verify_s))
         missing = [n for n, rows in (("draft", draft), ("verify", verify), ("dense", dense)) if not rows]
         if missing:
             raise ValueError(f"profiling data has no rounds for phase(s): {', '.join(missing)}")
         return cls(LinearCost.fit(draft), LinearCost.fit(verify), LinearCost.fit(dense), **kwargs)
+
+
+def _require_draft_kv(r: RoundResult) -> None:
+    if r.draft_kv_tokens <= 0:
+        raise ValueError(
+            f"speculative round {r.round_index} has no draft_kv_tokens. Engines must report the "
+            "draft KV actually read; s * kv_tokens is wrong once the per-request floor binds"
+        )

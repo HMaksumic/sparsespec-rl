@@ -114,7 +114,12 @@ def main() -> None:
         lm = LatencyModel(latency_fit.draft_step, latency_fit.verify, latency_fit.dense_step)
         return AdaptiveController(lm, cfg, tau_prior=tau_prior)
 
-    base = AdaptiveConfig(budgets=BUDGETS, decision_interval=args.decision_interval, switch_overhead_s=calib_model.switch_s)
+    base = AdaptiveConfig(
+        budgets=BUDGETS,
+        decision_interval=args.decision_interval,
+        switch_overhead_s=calib_model.switch_s,
+        num_min_budget=calib_model.num_min_budget,
+    )
     configs = {
         "A_dense": FixedController(DENSE),
         "B_fixed_0.05": FixedController(0.05),

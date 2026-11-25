@@ -6,7 +6,12 @@ once we know the engine's code. Because both go through :func:`sparsespec_rl.dri
 the controller code that is tested offline is exactly the code that runs on the GPU.
 
 Contract for real engines:
-  * ``state`` must reflect only rounds that have already completed.
+  * ``state`` must reflect only rounds that have already completed. Fill
+    ``contexts`` (per-request context lengths) so the controller can apply SparseSpec's
+    per-request budget floor exactly.
+  * Speculative ``RoundResult``s must carry ``draft_kv_tokens``: the KV tokens one draft
+    step read, summed over requests. For SparseSpec that is the sum of
+    ``len_loading_indices`` over drafting requests. Calibration refuses rounds without it.
   * ``set_budget`` applies the budget for subsequent rounds and returns the *measured*
     switch overhead in seconds. Include anything it costs: re-selecting sparse pages,
     re-capturing CUDA graphs, and so on.

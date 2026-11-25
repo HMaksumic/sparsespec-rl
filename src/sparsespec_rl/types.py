@@ -62,6 +62,9 @@ class WorkloadState:
     round_index: int
     batch_size: int
     kv_tokens: int
+    #: Per-request context lengths (sum == kv_tokens). Optional, but needed for exact
+    #: sparse-budget accounting, because SparseSpec floors the budget per request.
+    contexts: tuple[int, ...] | None = None
 
     @property
     def mean_context(self) -> float:
@@ -83,6 +86,9 @@ class RoundResult:
     dense_steps: int = 0  # AR steps executed in a dense round
     drafted_tokens: int = 0
     accepted_tokens: int = 0
+    #: KV tokens one draft step read, summed over requests (Σ retained_i). Required for
+    #: speculative rounds: with the per-request floor it is not s * kv_tokens.
+    draft_kv_tokens: int = 0
     t_decide_s: float = 0.0  # controller decision time charged to this round
     t_switch_s: float = 0.0  # budget-switch overhead charged to this round
 

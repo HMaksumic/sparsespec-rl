@@ -35,4 +35,11 @@ def test_online_correction_tracks_slower_hardware():
 
 def test_from_results_requires_all_phases():
     with pytest.raises(ValueError, match="dense"):
-        LatencyModel.from_results([RoundResult(0, 0.05, 4, 100, 8, t_draft_s=1e-3, t_verify_s=1e-3)], k=6)
+        LatencyModel.from_results([RoundResult(0, 0.05, 4, 100, 8, t_draft_s=1e-3, t_verify_s=1e-3, draft_kv_tokens=100)], k=6)
+
+
+def test_speculative_rounds_must_report_draft_kv():
+    spec = RoundResult(0, 0.05, 4, 100, 8, t_draft_s=1e-3, t_verify_s=1e-3)  # draft_kv_tokens missing
+    dense = RoundResult(1, DENSE, 4, 100, 28, t_dense_s=7e-3, dense_steps=7)
+    with pytest.raises(ValueError, match="draft_kv_tokens"):
+        LatencyModel.from_results([spec, dense], k=6)

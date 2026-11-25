@@ -16,6 +16,8 @@ from .types import RoundResult, is_dense, parse_budget
 
 _RESULT_FIELDS = [f.name for f in fields(RoundResult)]
 COLUMNS = ["run_id", "checkpoint_id", "seed", *_RESULT_FIELDS]
+#: Columns without a default in RoundResult; the rest may be missing from older CSVs.
+REQUIRED = ["run_id", "checkpoint_id", "seed", "round_index", "budget", "batch_size", "kv_tokens", "committed_tokens"]
 
 
 @dataclass(frozen=True)
@@ -51,13 +53,15 @@ def read_records(path: str | Path) -> list[ProfileRecord]:
     out = []
     with Path(path).open(newline="") as f:
         reader = csv.DictReader(f)
-        missing = set(COLUMNS) - set(reader.fieldnames or [])
+        missing = set(REQUIRED) - set(reader.fieldnames or [])
         if missing:
             raise ValueError(f"{path}: missing columns {sorted(missing)}")
         for row in reader:
             kw = {}
             for name in _RESULT_FIELDS:
-                raw = row[name]
+                raw = row.get(name)
+                if raw is None or raw == "":
+                    continue  # optional column absent: RoundResult default applies
                 if name == "budget":
                     kw[name] = parse_budget(raw)
                 elif types[name] in ("int", int):

@@ -2,8 +2,8 @@
 
 Unlike the profiling-table oracle (E), this one isn't limited by bin resolution or
 profiling noise, so in simulation it is a much tighter reference for how close the
-adaptive controller gets to optimal. It uses the mean context, as the controller does,
-and ignores switch costs, so it is near-optimal rather than strictly optimal. It cannot
+adaptive controller gets to optimal. With per-request contexts it uses each request's own
+acceptance and the exact floored draft KV. It ignores switch costs, so it is near-optimal rather than strictly optimal. It cannot
 exist on real hardware.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
+from ..controller.budget import draft_kv_tokens
 from ..controller.tau import expected_tau
 from ..types import DENSE, Budget, Decision, RoundResult, WorkloadState, budget_label
 from .model import OutcomeModel
@@ -27,8 +28,10 @@ class ModelOracle:
         if option == DENSE:
             return m.dense_step_time(B, M)
         s = float(option)
-        tau = expected_tau(m.acceptance(s, state.mean_context), m.k)
-        return (m.k * m.draft_step_time(B, M, s) + m.verify_time(B, M)) / tau
+        ctxs = state.contexts if state.contexts is not None else (state.mean_context,)
+        tau = sum(expected_tau(m.acceptance(s, c), m.k) for c in ctxs) / len(ctxs)
+        draft_kv = draft_kv_tokens(s, state, m.num_min_budget)
+        return (m.k * m.draft_step_time(B, draft_kv) + m.verify_time(B, M)) / tau
 
     def decide(self, state: WorkloadState) -> Decision:
         if state.batch_size <= 0:

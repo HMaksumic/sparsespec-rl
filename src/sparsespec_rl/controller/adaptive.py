@@ -2,7 +2,10 @@
 
 For each option the controller predicts latency per committed token:
 
-    L̂(s | B, M)   = [k·T_draft(B, s·M) + T_verify(B, M) + T_control(s)] / τ̂(s | M/B)
+    L̂(s | B, M)   = [k·T_draft(B, D_s) + T_verify(B, M) + T_control(s)] / τ̂(s | M/B)
+
+where ``D_s = Σ_i min(L_i, max(num_min_budget, ceil(s·L_i)))`` is the draft KV SparseSpec
+actually reads (see :mod:`.budget`), not ``s·M``.
     L̂(dense | B, M) = T_ar(B, M) + T_control(dense) / dense_steps_per_round
 
 ``T_control(o)`` is the expected decision cost plus, if ``o`` differs from the current
@@ -25,6 +28,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from ..types import DENSE, Budget, Decision, RoundResult, WorkloadState, budget_label, is_dense
+from .budget import DEFAULT_NUM_MIN_BUDGET, draft_kv_tokens
 from .latency import LatencyModel
 from .tau import TauEstimator
 
@@ -34,6 +38,8 @@ class AdaptiveConfig:
     budgets: tuple[float, ...] = (0.03, 0.05, 0.10, 0.20)
     allow_dense: bool = True
     k: int = 6
+    #: SparseSpec's per-request budget floor (--num_min_budget).
+    num_min_budget: int = DEFAULT_NUM_MIN_BUDGET
     #: Rounds each decision covers (1 = decide at every verification boundary).
     decision_interval: int = 1
     #: AR steps per "round" in dense mode. k+1 matches a speculative round's maximum yield.
@@ -103,7 +109,8 @@ class AdaptiveController:
             n = c.dense_steps_per_round
             return (n * self.latency.dense_step_time(B, M) + control_per_round) / n
         s = float(option)
-        round_time = c.k * self.latency.draft_step_time(B, M, s) + self.latency.verify_time(B, M) + control_per_round
+        draft_kv = draft_kv_tokens(s, state, c.num_min_budget)
+        round_time = c.k * self.latency.draft_step_time(B, draft_kv, s) + self.latency.verify_time(B, M) + control_per_round
         return round_time / self.tau.estimate(s, state.mean_context, self._now)
 
     def _staleness(self, option: Budget, state: WorkloadState) -> float:

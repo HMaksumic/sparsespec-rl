@@ -1,8 +1,8 @@
 """Online estimate of block efficiency τ̂(s | context).
 
 τ is the mean number of output tokens a request commits per speculative round, in
-[1, k+1]. Acceptance depends mostly on how many KV tokens the draft keeps (``s * L``
-for a request with context ``L``), so the estimate is binned by mean per-request
+[1, k+1]. Acceptance depends mostly on how many KV tokens the draft keeps
+(``max(num_min_budget, ceil(s * L))`` for a request with context ``L``), so the estimate is binned by mean per-request
 context ``M / B``.
 
 The estimate is a two-level shrinkage:

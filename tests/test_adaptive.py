@@ -1,6 +1,6 @@
 import pytest
 
-from sparsespec_rl.controller import AdaptiveConfig, AdaptiveController
+from sparsespec_rl.controller import AdaptiveConfig, AdaptiveController, draft_kv_tokens
 from sparsespec_rl.sim import ModelOracle
 from sparsespec_rl.types import DENSE, RoundResult, WorkloadState, is_dense
 
@@ -65,7 +65,8 @@ def test_learns_that_drafts_are_worse_than_prior(exact_latency):
         d = c.decide(WorkloadState(i, st.batch_size, st.kv_tokens))
         if is_dense(d.budget):
             break
-        c.observe(RoundResult(i, d.budget, 64, st.kv_tokens, int(64 * 1.2), t_draft_s=0.03, t_verify_s=0.015))
+        c.observe(RoundResult(i, d.budget, 64, st.kv_tokens, int(64 * 1.2), t_draft_s=0.03, t_verify_s=0.015,
+                              draft_kv_tokens=draft_kv_tokens(float(d.budget), st)))
     assert is_dense(d.budget)
 
 

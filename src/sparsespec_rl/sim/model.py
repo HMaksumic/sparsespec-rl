@@ -13,15 +13,17 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..controller.budget import DEFAULT_NUM_MIN_BUDGET, retained_tokens
 from ..types import Budget
 
 
 class OutcomeModel(Protocol):
     k: int
+    num_min_budget: int
 
     def acceptance(self, s: float, context: float) -> float: ...
 
-    def draft_step_time(self, batch_size: int, kv_tokens: int, s: float) -> float: ...
+    def draft_step_time(self, batch_size: int, draft_kv_tokens: int) -> float: ...
 
     def verify_time(self, batch_size: int, kv_tokens: int) -> float: ...
 
@@ -33,13 +35,15 @@ class OutcomeModel(Protocol):
 @dataclass(frozen=True)
 class SyntheticModel:
     k: int = 6
+    num_min_budget: int = DEFAULT_NUM_MIN_BUDGET
     weights_s: float = 1.2e-3
     per_request_s: float = 2.0e-5
     per_kv_token_s: float = 4.0e-8
     draft_overhead_s: float = 1.0e-4  # sparse page selection per draft step
     verify_overhead_s: float = 3.0e-4
     verify_per_request_s: float = 5.0e-5  # k+1 query tokens per request
-    # Acceptance rises with the number of KV tokens the draft retains (s * context).
+    # Acceptance rises with the number of KV tokens the draft retains, which is
+    # min(L, max(num_min_budget, ceil(s * L))) as in SparseSpec, not s * L.
     alpha_max: float = 0.92
     alpha_min: float = 0.40
     retained_scale: float = 150.0
@@ -47,11 +51,12 @@ class SyntheticModel:
     switch_s: float = 2.0e-4
 
     def acceptance(self, s: float, context: float) -> float:
-        a = self.alpha_max - (self.alpha_max - self.alpha_min) * math.exp(-s * context / self.retained_scale)
+        kept = retained_tokens(s, int(context), self.num_min_budget)
+        a = self.alpha_max - (self.alpha_max - self.alpha_min) * math.exp(-kept / self.retained_scale)
         return min(1.0, max(0.0, a * self.alpha_scale))
 
-    def draft_step_time(self, batch_size: int, kv_tokens: int, s: float) -> float:
-        return self.weights_s + self.draft_overhead_s + self.per_request_s * batch_size + self.per_kv_token_s * s * kv_tokens
+    def draft_step_time(self, batch_size: int, draft_kv_tokens: int) -> float:
+        return self.weights_s + self.draft_overhead_s + self.per_request_s * batch_size + self.per_kv_token_s * draft_kv_tokens
 
     def verify_time(self, batch_size: int, kv_tokens: int) -> float:
         return (
