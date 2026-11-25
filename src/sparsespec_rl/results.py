@@ -46,6 +46,11 @@ def run_metadata(*, seed: int | None, checkpoint_id: str | None, config: Mapping
         "checkpoint_id": checkpoint_id,
         "host": socket.gethostname(),
         "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
+        # Set by scripts/prime/setup.sh via env.sh. On Engaging they stay None, which is
+        # how rented-box and Slurm results are told apart. Never mix the two in one plot.
+        "provider": os.environ.get("SSRL_PROVIDER"),
+        "instance_type": os.environ.get("SSRL_INSTANCE_TYPE"),
+        "sparsespec_commit": os.environ.get("SSRL_SPARSESPEC_COMMIT"),
         "platform": platform.platform(),
         "python": platform.python_version(),
         "gpus": gpu_info(),
