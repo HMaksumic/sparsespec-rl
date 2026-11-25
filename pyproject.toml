@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sparsespec-rl"
+version = "0.1.0"
+description = "Adaptive sparse self-speculative decoding for efficient RL rollouts"
+requires-python = ">=3.10"
+# The controller, simulator and analysis code are stdlib-only on purpose, so they
+# can be imported inside any engine process. GPU/engine/GRPO deps go in extras.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
