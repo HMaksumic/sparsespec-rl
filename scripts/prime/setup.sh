@@ -20,7 +20,7 @@ REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 pick_data_dir() { for d in /workspace /ephemeral "$HOME"; do [ -d "$d" ] && [ -w "$d" ] && { echo "$d"; return; }; done; }
 DATA_DIR=${DATA_DIR:-$(pick_data_dir)}
 SPARSESPEC_REPO=${SPARSESPEC_REPO:-https://github.com/sspec-project/SparseSpec.git}
-SPARSESPEC_REF=${SPARSESPEC_REF:-main}
+SPARSESPEC_REF=${SPARSESPEC_REF:-5c9616c}  # pinned: the commit our analysis of the scheduler/cache code is based on
 SPARSESPEC_DIR=${SPARSESPEC_DIR:-$DATA_DIR/SparseSpec}
 VENV=${VENV:-$DATA_DIR/venv-ssrl}
 PYTHON_VERSION=3.12
@@ -125,7 +125,13 @@ else
   echo "skipping eval/benchmarks suite (INSTALL_EVAL_SUITE=0); serve/run.py doesn't need its flash_attn build"
 fi
 if [ "$INSTALL_VLLM_FORK" = 1 ]; then
-  (cd 3rdparty/vllm && VLLM_USE_PRECOMPILED=1 python -m pip install -e .)
+  # Without an explicit wheel, vLLM's setup.py falls back to today's nightly (wrong torch ABI:
+  # `import vllm._C` aborts with std::bad_alloc). Pin the torch-2.8.0 release instead.
+  # See scripts/engaging/setup.sh for details.
+  mkdir -p "$DATA_DIR/wheels"
+  PIP_CONSTRAINT= python -m pip download -q --no-deps "vllm==${VLLM_PRECOMPILED_VERSION:-0.11.0}" -d "$DATA_DIR/wheels"
+  VLLM_WHL=$(ls "$DATA_DIR"/wheels/vllm-"${VLLM_PRECOMPILED_VERSION:-0.11.0}"-*.whl | head -1)
+  (cd 3rdparty/vllm && VLLM_USE_PRECOMPILED=1 VLLM_PRECOMPILED_WHEEL_LOCATION="$VLLM_WHL" python -m pip install -e .)
 fi
 python -m pip install -e .
 # README: FlashInfer must be their customised fork, so remove any copy a dependency pulled in.

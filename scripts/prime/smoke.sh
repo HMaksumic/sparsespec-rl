@@ -19,7 +19,7 @@ for kv in full pillar; do
   torchrun --standalone --nproc_per_node=1 run.py \
     --model_name "$MODEL" --tp_ranks 1 --dtype bfloat16 \
     --num_requests 16 --max_batch_size 16 --clip_length 2048 --chunk_size 2048 \
-    --mem_fraction 0.85 --temperature 0.6 \
+    --mem_fraction 0.85 --temperature 0.6 --admit_policy offloading \
     --kv_cache "$kv" --spec_stride 6 --budget_ratio 0.05 --num_min_budget 128 \
     --cuda_graph --result_dir "$OUT/$kv" 2>&1 | tee "$OUT/$kv.log"
 done
