@@ -299,3 +299,13 @@ def test_preflight_sxm_pattern_rejects_nvl():
     bad = ["NVIDIA H200 NVL", "NVIDIA H100 NVL", "NVIDIA H100 PCIe", "NVIDIA L40S"]
     assert all(re.search(pf.SXM_PATTERN, n) for n in ok)
     assert not any(re.search(pf.SXM_PATTERN, n) for n in bad)
+
+
+def test_fingerprint_is_the_same_on_login_and_compute_nodes():
+    login = ("torch==2.8.0+cu128\n-e git+https://github.com/shadowpa0327/vllm.git@9cdebe5a#egg=vllm&subdirectory=../../../3rdparty/vllm\n"
+             "-e git+https://github.com/HMaksumic/sparsespec-rl@de1bd5b#egg=sparsespec_rl\n")
+    job = ("-e git+https://github.com/shadowpa0327/vllm.git@9cdebe5a#egg=vllm&subdirectory=../../../../../../../../../home/x/src/"
+           "SparseSpec/3rdparty/vllm\n-e git+https://github.com/HMaksumic/sparsespec-rl@9fb52b1#egg=sparsespec_rl\ntorch==2.8.0+cu128\n")
+    assert runner.fingerprint_from_freeze(login, "5c9616c") == runner.fingerprint_from_freeze(job, "5c9616c")
+    assert runner.fingerprint_from_freeze(login.replace("9cdebe5a", "deadbeef"), "5c9616c") != runner.fingerprint_from_freeze(login, "5c9616c")
+    assert runner.fingerprint_from_freeze(login, "5c9616c") != runner.fingerprint_from_freeze(login, "0000000")

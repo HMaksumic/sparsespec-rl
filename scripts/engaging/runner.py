@@ -580,13 +580,24 @@ class Runner:
 
 # ---------------------------------------------------------------------------------------
 # environment fingerprint and smoke marker
-def env_fingerprint() -> str:
-    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, timeout=300, check=True)
-    lines = sorted(line for line in freeze.stdout.splitlines()
+def fingerprint_from_freeze(freeze: str, sparsespec_commit: str) -> str:
+    """Hash of the installed packages, excluding this repo, independent of where it's computed.
+
+    pip writes an editable git submodule's `&subdirectory=` relative to a host-dependent
+    directory: `../../../3rdparty/vllm` on the login node but
+    `../../../../../../../../../home/hamzamak/src/SparseSpec/3rdparty/vllm` in a job, for the same
+    install. The URL and commit before it identify the package, so the suffix is dropped.
+    """
+    lines = sorted(re.sub(r"&subdirectory=\S*", "", line) for line in freeze.splitlines()
                    if line.strip() and not line.startswith("#") and "sparsespec-rl" not in line.lower()
                    and "sparsespec_rl" not in line.lower())
-    blob = "\n".join([os.environ.get("SSRL_SPARSESPEC_COMMIT", "?"), *lines])
+    blob = "\n".join([sparsespec_commit, *lines])
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def env_fingerprint() -> str:
+    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, timeout=300, check=True)
+    return fingerprint_from_freeze(freeze.stdout, os.environ.get("SSRL_SPARSESPEC_COMMIT", "?"))
 
 
 def smoke_marker_dir() -> Path:
