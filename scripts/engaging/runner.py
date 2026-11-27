@@ -87,6 +87,12 @@ class Cell:
     est_s: int  # duration guess until a cell of the same shape has finished
     timeout_s: int
     asserts: bool  # True keeps Python asserts on; False runs with PYTHONOPTIMIZE=1 like SparseSpec's benchmarks
+    # adapter cells (scripts/engaging/ssrl_run.py); the defaults are stock run.py
+    launcher: str = "run.py"  # "run.py" | "ssrl"
+    policy: str = ""  # SSRL_POLICY JSON for launcher=ssrl ("" = fixed at budget_ratio)
+    dataset: str = "aime"  # "aime" (run.py's own) | "dapo" (DAPO-Math-17k, chat template, `group` per prompt)
+    group: int = 8
+    model: str = ""  # checkpoint dir overriding SSRL_MODEL; $VARS expanded at run time
 
     @property
     def kv_cache(self) -> str:
@@ -97,8 +103,11 @@ class Cell:
         return 0.05 if self.config == "dense" else float(self.config)  # ignored by kv_cache=full
 
     @property
-    def shape(self) -> tuple[int, int, int]:
-        return (self.max_batch_size, self.num_requests, self.clip_length)
+    def shape(self) -> tuple:
+        return (self.max_batch_size, self.num_requests, self.clip_length, self.dataset)
+
+    def model_path(self, default: str) -> str:
+        return os.path.expandvars(self.model) if self.model else default
 
 
 def plan_smoke() -> list[Cell]:
@@ -123,7 +132,26 @@ def plan_sweep_fixed(reps: int = 2, batches: Iterable[int] = (32, 128, 256), cli
     return cells
 
 
-PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed": plan_sweep_fixed}
+ROTATE_ALL = json.dumps({"type": "rotate", "budgets": [0.03, 0.05, 0.10, 0.20], "period": 4})
+LATE_CKPT = "$SSRL_SCRATCH/models/dapo-step-1400/Qwen3-1.7B"  # jaygala24/Qwen3-1.7B-DAPO-math-reasoning@step-1400
+
+
+def plan_adapter_smoke() -> list[Cell]:
+    # The budget hook on the GPU: (1) stock run.py and (2) the same run through ssrl_run.py
+    # measure hook overhead; (3) budgets rotating every 4 windows on GRPO-shaped DAPO prompts
+    # exercise switching; (4) the late RL checkpoint loads and runs. Asserts on.
+    base = dict(block="adapter", max_batch_size=64, num_requests=128, clip_length=4096, rep=1, est_s=500,
+                timeout_s=1500, asserts=True)
+    return [
+        Cell("B64_0.05_runpy", config="0.05", **base),
+        Cell("B64_0.05_hook", config="0.05", launcher="ssrl", **base),
+        Cell("B64_rotate_dapo", config="0.05", launcher="ssrl", policy=ROTATE_ALL, dataset="dapo", **base),
+        Cell("B64_0.05_dapo_step1400", config="0.05", launcher="ssrl", dataset="dapo", model=LATE_CKPT, **base),
+    ]
+
+
+PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed": plan_sweep_fixed,
+                                              "adapter_smoke": plan_adapter_smoke}
 
 
 def run_py_args(cell: Cell, model: str, max_mem_gb: int, result_dir: str) -> list[str]:
@@ -472,10 +500,17 @@ class Runner:
         st, d = self.store, self.store.dir(cell.tag)
         n = len(st.attempts(cell.tag)) + 1
         log, rdir = d / f"attempt{n}.log", d / f"attempt{n}"
-        argv = ["torchrun", "--standalone", "--nproc_per_node=1", "run.py",
-                *run_py_args(cell, self.model, self.cap["max_mem_per_rank_gb"], str(rdir))]
+        script = "run.py" if cell.launcher == "run.py" else str(HERE / "ssrl_run.py")
+        argv = ["torchrun", "--standalone", "--nproc_per_node=1", script,
+                *run_py_args(cell, cell.model_path(self.model), self.cap["max_mem_per_rank_gb"], str(rdir))]
         env = dict(os.environ, PYTHONFAULTHANDLER="1")
         env.pop("PYTHONOPTIMIZE", None)
+        for k in ("SSRL_POLICY", "SSRL_ITER_LOG", "SSRL_DATASET", "SSRL_GROUP"):
+            env.pop(k, None)
+        if cell.launcher == "ssrl":
+            env.update(SSRL_POLICY=cell.policy or json.dumps({"type": "fixed"}), SSRL_ITER_LOG=str(rdir / "iterations.jsonl"))
+        if cell.dataset == "dapo":
+            env.update(SSRL_DATASET="dapo", SSRL_GROUP=str(cell.group))
         if not cell.asserts:
             env["PYTHONOPTIMIZE"] = "1"
         timeout = max(60.0, min(cell.timeout_s, self.time_left() - SAFETY_S / 2))
@@ -499,7 +534,9 @@ class Runner:
         if how in {"interrupted", "timeout"}:
             st.record_attempt(cell.tag, {**base, "outcome": how, "reason": how})
             return how
-        if rc == 0 and row["completed"]:
+        hook = next((json.loads(l[13:]) for l in reversed(text.splitlines()) if l.startswith("SSRL_SUMMARY ")), None)
+        hook_missing = cell.launcher == "ssrl" and hook is None
+        if rc == 0 and row["completed"] and not hook_missing:
             pool_k = row.get("pool_tokens_k")
             if pool_k is None or pool_k * 1024 > self.cap["cap_tokens"]:
                 why = "no 'tokens per rank' line in the log" if pool_k is None else f"pool {pool_k}K > cap {self.cap['cap_tokens']}"
@@ -510,6 +547,7 @@ class Runner:
 
             st.finish(cell.tag, {
                 "status": "ok", "cell": dataclasses.asdict(cell), "kv_cache": cell.kv_cache, "budget_ratio": cell.budget_ratio,
+                "hook_summary": hook, "model": cell.model_path(self.model),
                 "attempt": n, "duration_s": round(dur, 1), "parsed": row, "run_py_args": argv, "kv_cap": self.cap,
                 "python_optimize": not cell.asserts, "log": str(log), "result_dir": str(rdir),
                 "meta": run_metadata(seed=330, checkpoint_id=f"base:{self.model}", config={"plan_cell": cell.tag}),
@@ -517,7 +555,10 @@ class Runner:
             st.record_attempt(cell.tag, {**base, "outcome": "ok", "output_tok_s": row["output_tok_s"]})
             return "ok"
         tail = "\n".join(text.splitlines()[-200:])
-        kind, reason = classify_failure(tail) if rc != 0 else ("failed", "exit 0 but no results table")
+        if rc != 0:
+            kind, reason = classify_failure(tail)
+        else:
+            kind, reason = "failed", ("no SSRL_SUMMARY: hook did not run" if row["completed"] else "exit 0 but no results table")
         st.record_attempt(cell.tag, {**base, "outcome": kind, "reason": reason})
         if kind == "env":
             st.halt(f"{reason} in {cell.tag}", log=str(log))
@@ -711,7 +752,9 @@ def cmd_probe(a: argparse.Namespace) -> int:
     return 0
 
 
-PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch"}
+PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "adapter_smoke": "sweep_fixed.sbatch"}
+ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
+             "head_dim", "intermediate_size", "vocab_size")
 
 
 def sbatch_mem_gib(script_text: str) -> float | None:
@@ -847,6 +890,43 @@ def cmd_check(a: argparse.Namespace) -> int:
              f"({cap['host_pinned_gib']} GiB pinned KV mirror + overhead): this hangs the node")
         return f"{script.name} --mem={gib:g}G >= {cap['host_mem_need_gib']} GiB ({cap['host_pinned_gib']} GiB pinned)"
 
+    def c_adapter() -> str:
+        ad = [c for c in cells if c.launcher != "run.py" or c.dataset != "aime" or c.model]
+        if not ad:
+            return "no adapter cells"
+        notes = []
+        if any(c.launcher == "ssrl" for c in cells):
+            need((HERE / "ssrl_run.py").exists(), "scripts/engaging/ssrl_run.py missing")
+            p = _sh([sys.executable, "-c", "import sparsespec_rl.sparsespec_hook, sparsespec_rl.controller.base"])
+            need(p.returncode == 0, f"sparsespec_rl hook does not import: {p.stderr[-300:]}")
+            for c in cells:
+                if c.policy:
+                    pol = json.loads(c.policy)
+                    need(pol.get("type") in {"fixed", "rotate"}, f"{c.tag}: policy type {pol.get('type')} not runnable yet")
+                    for b in pol.get("budgets", [pol.get("budget")] if pol.get("budget") is not None else []):
+                        need(0 < float(b) <= cap["s_max"] + 1e-12, f"{c.tag}: budget {b} outside (0, s_max={cap['s_max']}]")
+            notes.append("hook imports")
+        if any(c.dataset == "dapo" for c in cells):
+            f = Path(env.get("SSRL_DAPO_FILE") or Path(env.get("SSRL_SCRATCH", "/nonexistent")) / "data" / "dapo_math17k_unique.jsonl")
+            need(f.exists(), f"{f} missing: run scripts/prep_dapo.py --out {f}")
+            n = sum(1 for _ in f.open())
+            for c in cells:
+                if c.dataset == "dapo":
+                    need(-(-c.num_requests // c.group) <= n, f"{c.tag}: needs {-(-c.num_requests // c.group)} prompts, file has {n}")
+            notes.append(f"DAPO file {n} prompts")
+        from transformers import AutoConfig
+
+        ref = AutoConfig.from_pretrained(model).to_dict()
+        for path in sorted({c.model_path(model) for c in cells if c.model}):
+            need(Path(path, "config.json").exists(), f"checkpoint {path} missing (download it on the login node)")
+            need(path.rstrip("/").split("-")[-1].lower() == "1.7b", f"{path}: SparseSpec sizes models by the name suffix; end the dir in -1.7B")
+            got = AutoConfig.from_pretrained(path).to_dict()
+            diff = {k: (ref.get(k), got.get(k)) for k in ARCH_KEYS if ref.get(k) != got.get(k)}
+            need(not diff, f"{path}: architecture differs from {model}: {diff}")
+            need(any(Path(path).glob("*.safetensors")), f"{path}: no safetensors weights")
+            notes.append(f"{Path(path).parent.name} matches {model}")
+        return "; ".join(notes)
+
     def c_args() -> str:
         parser, asserts, _ = extract_run_py(ss_dir / "serve" / "run.py")
         for c in cells:
@@ -874,12 +954,12 @@ def cmd_check(a: argparse.Namespace) -> int:
     for name, fn in [("env.sh", c_env), ("sparsespec checkout", c_sparsespec), ("pip check", c_pip),
                      ("lockfile", c_lock), ("probe (stub libcuda)", c_probe), ("imports + versions", c_imports),
                      ("native libs", c_native), ("model config", c_model), ("tokenizer + dataset", c_requests), ("kv cap", c_kvcap),
-                     ("host memory", c_hostmem), ("run.py args", c_args), ("results dir", c_paths),
+                     ("host memory", c_hostmem), ("adapter cells", c_adapter), ("run.py args", c_args), ("results dir", c_paths),
                      ("unit tests", c_tests)]:
         if name in {"imports + versions", "native libs", "model config", "tokenizer + dataset"} and not probe:
             rows.append((name, "FAIL", "probe did not run"))
             continue
-        if name in {"run.py args", "host memory"} and not cap:
+        if name in {"run.py args", "host memory", "adapter cells"} and not cap:
             rows.append((name, "FAIL", "kv cap unavailable"))
             continue
         add(name, fn)

@@ -160,6 +160,7 @@ class FakeRunner(runner.Runner):
 
     def execute(self, cell, argv, log, timeout_s, env):
         self.calls.append((cell.tag, env.get("PYTHONOPTIMIZE")))
+        self.envs = getattr(self, "envs", []) + [(argv, env)]
         rc, how, text = self.script(cell, len(self.calls))
         log.write_text(text)
         return rc, how
@@ -309,3 +310,36 @@ def test_fingerprint_is_the_same_on_login_and_compute_nodes():
     assert runner.fingerprint_from_freeze(login, "5c9616c") == runner.fingerprint_from_freeze(job, "5c9616c")
     assert runner.fingerprint_from_freeze(login.replace("9cdebe5a", "deadbeef"), "5c9616c") != runner.fingerprint_from_freeze(login, "5c9616c")
     assert runner.fingerprint_from_freeze(login, "5c9616c") != runner.fingerprint_from_freeze(login, "0000000")
+
+
+# ---- adapter cells (ssrl_run.py) -----------------------------------------------------------
+HOOK_LOG = GOOD_LOG + 'SSRL_SUMMARY {"controller": "fixed[s=0.05]", "iterations": 10, "committed_tok_s": 900.0, "decide_s": 0.001, "by_budget": {}}\n'
+
+
+def test_sweep_cells_are_unchanged_stock_run_py():
+    assert all(c.launcher == "run.py" and c.dataset == "aime" and not c.model and not c.policy
+               for c in runner.plan_sweep_fixed())
+
+
+def test_adapter_cells_use_the_launcher_and_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSRL_SCRATCH", "/scratch/x")
+    monkeypatch.setenv("SSRL_POLICY", "stale")  # must not leak into stock cells
+    st = _store(tmp_path, cells=runner.plan_adapter_smoke())
+    r = FakeRunner(st, lambda c, n: (0, "ok", GOOD_LOG if c.launcher == "run.py" else HOOK_LOG))
+    assert r.run() == runner.EXIT_OK
+    by_tag = {c.tag: (argv, env) for c, (argv, env) in zip(st.cells, r.envs)}
+    argv, env = by_tag["B64_0.05_runpy"]
+    assert argv[3] == "run.py" and "SSRL_POLICY" not in env and "SSRL_DATASET" not in env
+    argv, env = by_tag["B64_rotate_dapo"]
+    assert argv[3].endswith("ssrl_run.py") and json.loads(env["SSRL_POLICY"])["type"] == "rotate"
+    assert env["SSRL_DATASET"] == "dapo" and env["SSRL_GROUP"] == "8" and env["SSRL_ITER_LOG"].endswith("iterations.jsonl")
+    argv, env = by_tag["B64_0.05_dapo_step1400"]
+    assert argv[argv.index("--model_name") + 1] == "/scratch/x/models/dapo-step-1400/Qwen3-1.7B"
+    assert st.result("B64_0.05_hook")["hook_summary"]["iterations"] == 10
+
+
+def test_adapter_cell_without_hook_summary_fails(tmp_path):
+    st = _store(tmp_path, cells=[c for c in runner.plan_adapter_smoke() if c.tag == "B64_0.05_hook"])
+    r = FakeRunner(st, lambda c, n: (0, "ok", GOOD_LOG))  # run.py finished but the hook never reported
+    r.run()
+    assert st.state("B64_0.05_hook") == "failed" and "SSRL_SUMMARY" in st.attempts("B64_0.05_hook")[-1]["reason"]

@@ -25,7 +25,7 @@ SSRL_SELF=scripts/engaging/sweep_fixed.sbatch
 # shellcheck disable=SC1091
 source "${SLURM_SUBMIT_DIR}/scripts/engaging/lib.sh"
 ssrl_job_start
-export SSRL_PLAN=sweep_fixed
+export SSRL_PLAN=${SSRL_PLAN:-sweep_fixed}  # also runs adapter_smoke etc. (submit.sh sets it)
 : "${SSRL_OUT:?submit with scripts/engaging/submit.sh sweep_fixed}"
 mkdir -p "$SSRL_OUT/jobs/$SLURM_JOB_ID"
 ssrl_log "out=$SSRL_OUT"
@@ -34,9 +34,9 @@ python scripts/engaging/runner.py smoke-ok || { echo "ABORT: no passing smoke fo
 ssrl_step preflight "$SSRL_OUT/jobs/$SLURM_JOB_ID" python scripts/preflight.py --require-sxm --out "$SSRL_OUT/env" \
   || ssrl_bad_node "preflight failed (GPU type or bandwidth)"
 
-ssrl_step cells "$SSRL_OUT/jobs/$SLURM_JOB_ID" python scripts/engaging/runner.py run --plan sweep_fixed --out "$SSRL_OUT"
+ssrl_step cells "$SSRL_OUT/jobs/$SLURM_JOB_ID" python scripts/engaging/runner.py run --plan "$SSRL_PLAN" --out "$SSRL_OUT"
 rc=$?
-python scripts/engaging/runner.py status --plan sweep_fixed --out "$SSRL_OUT"
+python scripts/engaging/runner.py status --plan "$SSRL_PLAN" --out "$SSRL_OUT"
 case $rc in
   76) ssrl_bad_node "runner reported a node problem" ;;
   77) echo "SWEEP HALTED: $(cat "$SSRL_OUT/HALT")"; exit 1 ;;

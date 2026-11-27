@@ -39,6 +39,28 @@ class FixedController:
         pass
 
 
+class RotatingController:
+    """Cycles through ``budgets``, one per decision window, for profiling.
+
+    Interleaving budgets inside one rollout measures every ``s`` at (nearly) the same
+    (B, M) states, which is what the latency fit and the retrospective oracle (E) need.
+    Not a deployable policy.
+    """
+
+    def __init__(self, budgets, period: int = 1, name: str | None = None):
+        self.budgets = [validate_budget(b) for b in budgets]
+        if not self.budgets or period < 1:
+            raise ValueError("need at least one budget and period >= 1")
+        self.period = period
+        self.name = name or "rotate[" + ",".join(budget_label(b) for b in self.budgets) + "]"
+
+    def decide(self, state: WorkloadState) -> Decision:
+        return Decision(self.budgets[(state.round_index // self.period) % len(self.budgets)], "fixed")
+
+    def observe(self, result: RoundResult) -> None:
+        pass
+
+
 class CausalityError(RuntimeError):
     """Raised when the decide/observe protocol would let a decision see its own round."""
 

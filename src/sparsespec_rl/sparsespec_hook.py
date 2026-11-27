@@ -1,0 +1,235 @@
+"""Per-iteration instrumentation and budget control for SparseSpec's SpecScheduler.
+
+SparseSpec (5c9616c) does not run synchronous rounds. Its scheduler staggers requests
+across the k+1 phases of a cycle, so every forward pass ("iteration") mixes drafting
+requests, verifying requests and (with --async_cpu) stalled ones. Two consequences:
+
+* A request's sparse budget for its next draft cycle is fixed when that request is
+  verified: ``SpecScheduler.verify_outputs`` calls
+  ``kv_cache_ptr.get_select_metadata(**self.spec_cache_args)``, which reads
+  ``budget_ratio`` (pillar.py:66-73). Writing ``spec_cache_args["budget_ratio"]`` before
+  ``update_requests`` therefore switches each request at its next verification
+  boundary. GPU buffers are sized by fixed maxima, not by ``s``, so no CUDA graph is
+  re-captured; the switch itself costs nothing beyond the decision.
+* Draft and verify run in the same fused forward pass, so their times can't be
+  measured separately. We log the fused iteration time and the per-iteration mix
+  (drafting requests, their KV read, verifying requests) for the latency fit.
+
+Causality: the budget written before iteration i's ``update_requests`` is decided from
+iterations < i only (completed windows go through ``CausalityGuard.observe``), and it
+only affects draft cycles that start after iteration i's verifications. The acceptance
+rule (SparseSpec's RejectionSampler) is never touched.
+
+:func:`install` monkeypatches the class in place; nothing in the SparseSpec checkout
+changes. It is used by ``scripts/engaging/ssrl_run.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from .controller.base import CausalityGuard, Controller
+from .types import DENSE, Budget, RoundResult, WorkloadState, budget_label, is_dense
+
+
+@dataclass(frozen=True)
+class IterationStats:
+    """One SparseSpec iteration: the state when it was scheduled and what it produced."""
+
+    iteration: int
+    window: int
+    budget: Budget  # budget_ratio in force for verifications in this iteration
+    batch_size: int  # active requests (B)
+    kv_tokens: int  # sum of len_kv_cache over active requests (M)
+    n_draft: int
+    n_verify: int  # requests whose verification is processed in this update_requests
+    n_normal: int  # prefill / plain decode
+    draft_kv_tokens: int  # sum of len_loading_indices over drafting requests
+    drafted_tokens: int  # speculative tokens verified in this iteration
+    accepted_tokens: int  # of those, accepted
+    committed_tokens: int  # tokens committed by verification (accepted + bonus/recovered)
+    wall_s: float  # time since the previous iteration's update_requests (fused fwd + host)
+    t_decide_s: float
+
+
+class SpecSchedulerHook:
+    """State shared by the patched methods of one SpecScheduler instance."""
+
+    def __init__(self, controller: Controller, window: int = 8, log_path: str | Path | None = None,
+                 clock: Callable[[], float] = time.perf_counter):
+        if window < 1:
+            raise ValueError("window must be >= 1")
+        self.guard = CausalityGuard(controller)
+        self.window = window
+        self.log_path = Path(log_path) if log_path else None
+        self.clock = clock
+        self.iterations: list[IterationStats] = []
+        self.windows: list[RoundResult] = []
+        self.decisions: list[dict[str, Any]] = []
+        self._iter = 0
+        self._t_prev: float | None = None
+        self._budget: Budget | None = None
+        self._decided: dict[int, float] = {}
+        self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
+        self._win: list[IterationStats] = []
+
+    # -- called from the patched scheduler -------------------------------------------
+    def before_update(self, sched) -> tuple[dict, float]:
+        """Decide (at window starts) and apply the budget; snapshot the pre-iteration state."""
+        reqs = list(sched.active_requests)
+        contexts = tuple(int(r.len_kv_cache) for r in reqs)
+        t_decide = 0.0
+        if self._iter % self.window == 0:
+            w = self._iter // self.window
+            state = WorkloadState(round_index=w, batch_size=len(reqs), kv_tokens=sum(contexts), contexts=contexts)
+            t0 = self.clock()
+            d = self.guard.decide(state)
+            t_decide = self.clock() - t0
+            if is_dense(d.budget):
+                raise NotImplementedError("dense fallback is not wired into SparseSpec yet")
+            self._budget = float(d.budget)
+            self._decided[w] = self._budget
+            sched.spec_cache_args["budget_ratio"] = self._budget
+            self.decisions.append({"window": w, "iteration": self._iter, "batch_size": state.batch_size,
+                                   "kv_tokens": state.kv_tokens, "budget": budget_label(d.budget),
+                                   "reason": d.reason, "predicted": dict(d.predicted), "t_decide_s": t_decide})
+        # with --async_cpu a request is verified by update_requests while it is STALL
+        verifying = "STALL" if getattr(sched, "async_on", False) else "VERIFY"
+        snap = {
+            "batch_size": len(reqs),
+            "kv_tokens": sum(contexts),
+            "n_draft": sum(1 for r in reqs if _status(r) == "DRAFT"),
+            "n_verify": sum(1 for r in reqs if _status(r) == verifying),
+            "n_normal": sum(1 for r in reqs if _status(r) == "NORMAL"),
+            "draft_kv_tokens": sum(int(getattr(r.kv_cache_ptr, "len_loading_indices", 0) or 0)
+                                   for r in reqs if _status(r) == "DRAFT"),
+        }
+        self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
+        return snap, t_decide
+
+    def on_verified(self, num_total_spec_tokens: int, num_acc_spec_tokens: int, num_acc_tokens: int) -> None:
+        self._acc["drafted"] += int(num_total_spec_tokens)
+        self._acc["accepted"] += int(num_acc_spec_tokens)
+        self._acc["committed"] += int(num_acc_tokens)
+
+    def after_update(self, sched, snap: dict, t_decide: float) -> None:
+        now = self.clock()
+        wall = 0.0 if self._t_prev is None else now - self._t_prev
+        self._t_prev = now
+        ran = sched.spec_cache_args.get("budget_ratio")  # what verifications actually read, not what we meant
+        it = IterationStats(iteration=self._iter, window=self._iter // self.window,
+                            budget=float(ran) if ran is not None else None,
+                            drafted_tokens=self._acc["drafted"], accepted_tokens=self._acc["accepted"],
+                            committed_tokens=self._acc["committed"], wall_s=wall, t_decide_s=t_decide, **snap)
+        self.iterations.append(it)
+        self._win.append(it)
+        self._iter += 1
+        if self._iter % self.window == 0:
+            self._close_window()
+
+    # -- windows -> controller ---------------------------------------------------------
+    def _close_window(self) -> None:
+        if not self._win:
+            return
+        its, first = self._win, self._win[0]
+        self._win = []
+        # the guard checks this against the decision: any iteration that ran another budget surfaces
+        ran = next((i.budget for i in its if i.budget != self._decided[first.window]), first.budget)
+        r = RoundResult(
+            round_index=first.window, budget=ran, batch_size=first.batch_size, kv_tokens=first.kv_tokens,
+            committed_tokens=sum(i.committed_tokens for i in its),
+            # fused draft+verify passes: the whole window's time is reported as t_verify_s
+            t_verify_s=sum(i.wall_s for i in its),
+            drafted_tokens=sum(i.drafted_tokens for i in its), accepted_tokens=sum(i.accepted_tokens for i in its),
+            draft_kv_tokens=sum(i.draft_kv_tokens for i in its) // max(1, len(its)),
+            t_decide_s=sum(i.t_decide_s for i in its),
+        )
+        self.guard.observe(r)
+        self.windows.append(r)
+
+    def finish(self, meta: dict | None = None) -> dict:
+        if self._win and self._iter % self.window != 0:
+            self._close_window()  # a partial last window was decided, so it must be observed
+        out = summarize(self.iterations)
+        out["controller"] = self.guard.name
+        out["window"] = self.window
+        if meta:
+            out["meta"] = meta
+        if self.log_path:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("w") as f:
+                for it in self.iterations:
+                    f.write(json.dumps({"kind": "iteration", **_jsonable(asdict(it))}) + "\n")
+                for d in self.decisions:
+                    f.write(json.dumps({"kind": "decision", **d}) + "\n")
+                f.write(json.dumps({"kind": "summary", **_jsonable(out)}) + "\n")
+        return out
+
+
+def summarize(iterations: list[IterationStats]) -> dict:
+    by_budget: dict[str, dict[str, float]] = {}
+    for it in iterations:
+        b = by_budget.setdefault(budget_label(it.budget) if it.budget is not None else "none",
+                                 {"iterations": 0, "wall_s": 0.0, "committed": 0, "drafted": 0, "accepted": 0})
+        b["iterations"] += 1
+        b["wall_s"] += it.wall_s
+        b["committed"] += it.committed_tokens
+        b["drafted"] += it.drafted_tokens
+        b["accepted"] += it.accepted_tokens
+    for b in by_budget.values():
+        b["acceptance_rate"] = b["accepted"] / b["drafted"] if b["drafted"] else None
+        b["committed_tok_s"] = b["committed"] / b["wall_s"] if b["wall_s"] > 0 else None
+    wall = sum(i.wall_s for i in iterations)
+    committed = sum(i.committed_tokens for i in iterations)
+    return {"iterations": len(iterations), "wall_s": wall, "committed_tokens": committed,
+            "committed_tok_s": committed / wall if wall > 0 else None,
+            "decide_s": sum(i.t_decide_s for i in iterations), "by_budget": by_budget}
+
+
+def install(spec_scheduler_cls, controller_factory: Callable[[], Controller], window: int = 8,
+            log_path: str | Path | None = None, registry: list | None = None) -> None:
+    """Patch ``spec_scheduler_cls`` so every instance is controlled and instrumented.
+
+    ``registry`` (if given) collects each instance's hook, so the caller can ``finish`` it.
+    """
+    orig_init = spec_scheduler_cls.__init__
+    orig_update = spec_scheduler_cls.update_requests
+    orig_log = spec_scheduler_cls.log_throughput_metrics
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._ssrl_hook = SpecSchedulerHook(controller_factory(), window=window, log_path=log_path)
+        if registry is not None:
+            registry.append(self._ssrl_hook)
+
+    def update_requests(self, *a, **kw):
+        hook = self._ssrl_hook
+        snap, t_decide = hook.before_update(self)
+        out = orig_update(self, *a, **kw)
+        hook.after_update(self, snap, t_decide)
+        return out
+
+    def log_throughput_metrics(self, num_total_spec_tokens, num_acc_spec_tokens, num_acc_tokens):
+        self._ssrl_hook.on_verified(num_total_spec_tokens, num_acc_spec_tokens, num_acc_tokens)
+        return orig_log(self, num_total_spec_tokens, num_acc_spec_tokens, num_acc_tokens)
+
+    spec_scheduler_cls.__init__ = __init__
+    spec_scheduler_cls.update_requests = update_requests
+    spec_scheduler_cls.log_throughput_metrics = log_throughput_metrics
+    spec_scheduler_cls._ssrl_patched = True
+
+
+def _status(req) -> str:
+    s = getattr(req, "status", None)
+    return getattr(s, "name", str(s))
+
+
+def _jsonable(d: dict) -> dict:
+    return {k: (v if not isinstance(v, float) or v == v else None) for k, v in d.items()}
+
+
+__all__ = ["DENSE", "IterationStats", "SpecSchedulerHook", "install", "summarize"]

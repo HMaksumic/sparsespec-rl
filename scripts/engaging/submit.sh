@@ -3,11 +3,11 @@
 # the dry run (runner.py check: no GPU, ~2 min) passes for that plan.
 #
 #   bash scripts/engaging/submit.sh smoke
-#   bash scripts/engaging/submit.sh sweep_fixed [--after JOBID] [--parallel N] [--time HH:MM:SS] [--id NAME]
+#   bash scripts/engaging/submit.sh sweep_fixed|adapter_smoke [--after JOBID] [--parallel N] [--time HH:MM:SS] [--id NAME]
 #
 #   --after JOBID   start only after that smoke job succeeds (afterok; failed smoke cancels them)
 #   --parallel N    chunks running at once (default 3); each chunk resubmits until the plan is done
-#   --id NAME       sweep directory results/sweep_fixed/NAME (default: date); reuse it to resume, or to
+#   --id NAME       output directory results/<plan>/NAME (default: date); reuse it to resume, or to
 #                   add chunks on another --partition to the same sweep (cells are claimed, not split)
 #   --partition P   override the script's partition, e.g. mit_preemptable (restartable jobs only:
 #                   it can be preempted and requeued; the runner resumes unfinished cells)
@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 ssrl_env
-if [ "$PLAN" = sweep_fixed ]; then export SSRL_SXM_ONLY=1; fi  # matched throughput: SXM H200 only (no NVL)
+if [ "$PLAN" != smoke ]; then export SSRL_SXM_ONLY=1; fi  # matched throughput: SXM H200 only (no NVL)
 
 echo "==== dry run: $PLAN"
 python scripts/engaging/runner.py check --plan "$PLAN" || { echo "dry run failed: nothing submitted"; exit 1; }
@@ -44,22 +44,23 @@ case $PLAN in
       --export=ALL,SSRL_RESUBMITS_LEFT=3,SSRL_CHAIN_LEFT=2,SSRL_PARALLEL=1 scripts/engaging/smoke.sbatch)
     echo "submitted smoke: $id${PARTITION:+ on $PARTITION}   (log: logs/ssrl-smoke-$id.out)"
     ;;
-  sweep_fixed)
+  sweep_fixed|adapter_smoke)
     if [ -z "$AFTER" ] && ! python scripts/engaging/runner.py smoke-ok; then
       echo "no passing smoke for this environment: submit one and pass --after <its job id>"; exit 1
     fi
     ID=${ID:-$(date +%Y%m%d-%H%M)}
-    OUT="results/sweep_fixed/$ID"
+    OUT="results/$PLAN/$ID"
+    NAME="ssrl-${PLAN//_/-}-$ID"; [ "$PLAN" = sweep_fixed ] && NAME="ssrl-sweep-$ID"  # sweep keeps its old name
     mkdir -p "$OUT"
     for _ in $(seq 1 "$PARALLEL"); do
-      id=$(sbatch --parsable --job-name="ssrl-sweep-$ID" --exclude="$EXCL" ${TIME:+--time="$TIME"} \
+      id=$(sbatch --parsable --job-name="$NAME" --exclude="$EXCL" ${TIME:+--time="$TIME"} \
         ${PARTITION:+--partition="$PARTITION"} ${PARTITION:+--requeue} \
         ${AFTER:+--dependency=afterok:$AFTER} \
-        --export=ALL,SSRL_OUT="$OUT",SSRL_PARALLEL="$PARALLEL",SSRL_CHAIN_LEFT="$CHAIN",SSRL_RESUBMITS_LEFT=3,SSRL_SXM_ONLY=1 \
+        --export=ALL,SSRL_PLAN="$PLAN",SSRL_OUT="$OUT",SSRL_PARALLEL="$PARALLEL",SSRL_CHAIN_LEFT="$CHAIN",SSRL_RESUBMITS_LEFT=3,SSRL_SXM_ONLY=1 \
         scripts/engaging/sweep_fixed.sbatch)
-      echo "submitted sweep chunk: $id   (log: logs/ssrl-sweep-$ID-$id.out)"
+      echo "submitted $PLAN chunk: $id   (log: logs/$NAME-$id.out)"
     done
-    echo "progress: python scripts/engaging/runner.py status --plan sweep_fixed --out $OUT"
+    echo "progress: python scripts/engaging/runner.py status --plan $PLAN --out $OUT"
     ;;
   *) echo "unknown plan $PLAN"; exit 2 ;;
 esac
