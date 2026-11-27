@@ -56,7 +56,7 @@ def make_controller_factory(policy: dict, argv: list[str]):
     raise ValueError(f"unknown SSRL_POLICY type {kind!r}")
 
 
-def dapo_prompts(model: str, n: int, group: int, seed: int, path: str) -> tuple[list[str], list[int]]:
+def dapo_prompts(tokenizer: str, n: int, group: int, seed: int, path: str) -> tuple[list[str], list[int]]:
     """n chat-templated prompt strings: ceil(n / group) distinct DAPO-Math problems (sampled
     with `seed` from the deduplicated file scripts/prep_dapo.py writes), each repeated
     `group` times consecutively, like one GRPO rollout batch. Also returns the problem ids."""
@@ -67,7 +67,7 @@ def dapo_prompts(model: str, n: int, group: int, seed: int, path: str) -> tuple[
     if k > len(rows):
         raise ValueError(f"need {k} distinct prompts, {path} has {len(rows)}")
     picked = random.Random(seed).sample(rows, k=k)
-    tok = AutoTokenizer.from_pretrained(model)
+    tok = AutoTokenizer.from_pretrained(tokenizer)
     out, ids = [], []
     for row in picked:
         text = tok.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
@@ -84,7 +84,10 @@ def patch_dataset(argv: list[str]) -> dict:
     group = int(os.environ.get("SSRL_GROUP", "8"))
     seed = int(os.environ.get("SSRL_PROMPT_SEED", "0"))
     path = os.environ.get("SSRL_DAPO_FILE") or os.path.join(os.environ["SSRL_SCRATCH"], "data", "dapo_math17k_unique.jsonl")
-    prompts, ids = dapo_prompts(_arg(argv, "--model_name"), n, group, seed, path)
+    # One tokenizer for every checkpoint (the base model's, = SSRL_MODEL): identical prompt token ids
+    # across early/late checkpoints, so comparisons are matched. They share Qwen3's vocabulary.
+    tokenizer = os.environ.get("SSRL_PROMPT_TOKENIZER") or os.environ.get("SSRL_MODEL") or _arg(argv, "--model_name")
+    prompts, ids = dapo_prompts(tokenizer, n, group, seed, path)
     real = datasets.load_dataset
 
     def load_dataset(*a, **kw):  # run.py: dataset["train"][i % len(...)]["problem"]
@@ -92,7 +95,7 @@ def patch_dataset(argv: list[str]) -> dict:
 
     datasets.load_dataset = load_dataset
     datasets._ssrl_real_load_dataset = real
-    return {"dataset": "dapo", "repo": DAPO_REPO, "file": path, "num_requests": n, "group": group,
+    return {"dataset": "dapo", "repo": DAPO_REPO, "file": path, "prompt_tokenizer": tokenizer, "num_requests": n, "group": group,
             "prompt_seed": seed, "unique_prompts": len(set(ids)), "prompt_ids": sorted(set(ids))}
 
 

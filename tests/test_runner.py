@@ -333,6 +333,8 @@ def test_adapter_cells_use_the_launcher_and_env(tmp_path, monkeypatch):
     argv, env = by_tag["B64_rotate_dapo"]
     assert argv[3].endswith("ssrl_run.py") and json.loads(env["SSRL_POLICY"])["type"] == "rotate"
     assert env["SSRL_DATASET"] == "dapo" and env["SSRL_GROUP"] == "8" and env["SSRL_ITER_LOG"].endswith("iterations.jsonl")
+    # run.py runs with cwd=SparseSpec/serve: every output path must be absolute
+    assert Path(env["SSRL_ITER_LOG"]).is_absolute() and Path(argv[argv.index("--result_dir") + 1]).is_absolute()
     argv, env = by_tag["B64_0.05_dapo_step1400"]
     assert argv[argv.index("--model_name") + 1] == "/scratch/x/models/dapo-step-1400/Qwen3-1.7B"
     assert st.result("B64_0.05_hook")["hook_summary"]["iterations"] == 10

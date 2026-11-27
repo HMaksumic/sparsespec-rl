@@ -499,7 +499,8 @@ class Runner:
         """-> outcome: ok | failed | timeout | cell_fatal | env | node | interrupted."""
         st, d = self.store, self.store.dir(cell.tag)
         n = len(st.attempts(cell.tag)) + 1
-        log, rdir = d / f"attempt{n}.log", d / f"attempt{n}"
+        # absolute: run.py runs with cwd=SparseSpec/serve, so relative paths landed in its checkout
+        log, rdir = d / f"attempt{n}.log", (d / f"attempt{n}").resolve()
         script = "run.py" if cell.launcher == "run.py" else str(HERE / "ssrl_run.py")
         argv = ["torchrun", "--standalone", "--nproc_per_node=1", script,
                 *run_py_args(cell, cell.model_path(self.model), self.cap["max_mem_per_rank_gb"], str(rdir))]
@@ -913,7 +914,12 @@ def cmd_check(a: argparse.Namespace) -> int:
             for c in cells:
                 if c.dataset == "dapo":
                     need(-(-c.num_requests // c.group) <= n, f"{c.tag}: needs {-(-c.num_requests // c.group)} prompts, file has {n}")
-            notes.append(f"DAPO file {n} prompts")
+            sys.path.insert(0, str(HERE))
+            import ssrl_run  # noqa: PLC0415 - the exact prompt builder the GPU job uses
+
+            prompts, _ = ssrl_run.dapo_prompts(model, 2 * 8, 8, 0, str(f))  # raises if the tokenizer has no chat template
+            need(prompts[0].rstrip().endswith("<|im_start|>assistant"), f"unexpected chat template output: {prompts[0][-80:]!r}")
+            notes.append(f"DAPO file {n} prompts, chat template ok ({model} tokenizer for all checkpoints)")
         from transformers import AutoConfig
 
         ref = AutoConfig.from_pretrained(model).to_dict()
