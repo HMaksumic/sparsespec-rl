@@ -5,6 +5,7 @@
 #SBATCH --account=mit_general
 #SBATCH --partition=mit_normal_gpu
 #SBATCH --gres=gpu:h200:1
+#SBATCH --exclude=node3401-c1,node4100-c1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=01:00:00

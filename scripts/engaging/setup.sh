@@ -6,6 +6,9 @@
 #     bash scripts/engaging/setup.sh download   # env, pip packages, sources, model, datasets
 #     bash scripts/engaging/setup.sh build      # compiled pieces (RAFT); see build.sbatch
 #     bash scripts/engaging/setup.sh vllm       # (re)install only the vLLM fork
+#     bash scripts/engaging/setup.sh pins       # re-apply version pins (torch, transformers)
+#     bash scripts/engaging/setup.sh lock       # freeze the env into scripts/engaging/requirements.lock
+#                                                 (a rebuild then installs exactly these versions)
 #
 # Re-runnable. Install order follows SparseSpec's README (as scripts/prime/setup.sh does):
 # eval suite (optional) -> vLLM fork (precompiled) -> SparseSpec -> custom FlashInfer -> RAFT.
@@ -34,6 +37,11 @@ INSTALL_VLLM_FORK=${INSTALL_VLLM_FORK:-1}
 # `import vllm._C` then aborts with std::bad_alloc. The b8b302cde wheel is no longer
 # served, so we pin the 0.11.0 release (same week, torch==2.8.0) and check that pin.
 VLLM_PRECOMPILED_VERSION=${VLLM_PRECOMPILED_VERSION:-0.11.0}
+# Unpinned deps resolve to today's releases, but SparseSpec 5c9616c is from Dec 2025.
+# transformers 5.x moved rope_theta into config.rope_parameters, so SparseSpec's
+# ModelArgs fails with "Missing required HF config fields: ['rope_theta']". Pin to
+# the Oct 2025 release (within vLLM 0.11's transformers>=4.55.2).
+TRANSFORMERS_VERSION=${TRANSFORMERS_VERSION:-4.57.1}
 INSTALL_EVAL_SUITE=${INSTALL_EVAL_SUITE:-0}  # pulls an unpinned flash_attn source build
 MODULES="gcc/12.2.0 cuda/12.9.1 miniforge/26.7.2-0"
 
@@ -90,7 +98,7 @@ stage_download() {
 
   step "download 3/7: torch $TORCH_VERSION from $TORCH_INDEX (pinned via constraint)"
   python -m pip install -q "torch==$TORCH_VERSION" --index-url "$TORCH_INDEX"
-  echo "torch==$TORCH_VERSION" > "$CONSTRAINTS"
+  write_constraints
   export PIP_CONSTRAINT="$CONSTRAINTS"
   python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
 
@@ -134,6 +142,26 @@ for name in sys.argv[2:]:
     ds = datasets.load_dataset(name)
     print("dataset:", name, {k: len(v) for k, v in ds.items()})
 PY
+}
+
+LOCKFILE="$REPO_DIR/scripts/engaging/requirements.lock"
+
+write_constraints() {  # torch/transformers pins, plus every version in requirements.lock if it exists
+  printf 'torch==%s\ntransformers==%s\n' "$TORCH_VERSION" "$TRANSFORMERS_VERSION" > "$CONSTRAINTS"
+  if [ -f "$LOCKFILE" ]; then  # constraints can't hold direct URLs or editables: name==version lines only
+    grep -E '^[A-Za-z0-9_.-]+==' "$LOCKFILE" | grep -viE '^(torch|transformers)==' >> "$CONSTRAINTS" || true
+  fi
+}
+
+stage_lock() {  # freeze the working environment (after a passing smoke) so it can't drift
+  activate_env
+  python -m pip check || die "pip check reports conflicts; fix them before locking"
+  { echo "# pip freeze --exclude-editable of $ENV_PREFIX on $(hostname), $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "# SparseSpec $(git -C "$SPARSESPEC_DIR" rev-parse HEAD); editables: SparseSpec, its vllm + flashinfer forks, this repo"
+    python -m pip freeze --exclude-editable | grep -v '^#'
+  } > "$LOCKFILE"
+  write_constraints
+  echo "wrote $LOCKFILE ($(grep -vc '^#' "$LOCKFILE") packages); $CONSTRAINTS now pins all of them"
 }
 
 install_vllm_fork() {
@@ -197,6 +225,9 @@ load_modules
 case "$STAGE" in
   download) stage_download; write_env;;
   build) stage_build; write_env;;
+  pins) activate_env; write_constraints; export PIP_CONSTRAINT="$CONSTRAINTS"
+        python -m pip install "transformers==$TRANSFORMERS_VERSION"
+        python -m pip check || warn "pip check reports conflicts (see above)";;
   vllm) activate_env; export PIP_CONSTRAINT="$CONSTRAINTS"; install_vllm_fork
         # pip may have pulled stock flashinfer as a vLLM dependency; SparseSpec needs its fork.
         if python -c "import flashinfer, sys; sys.exit('3rdparty/flashinfer' not in flashinfer.__file__)" 2>/dev/null; then
@@ -205,7 +236,8 @@ case "$STAGE" in
           python -m pip uninstall -y -q flashinfer flashinfer-python 2>/dev/null || true
           (cd "$SPARSESPEC_DIR/3rdparty/flashinfer" && python -m pip install --no-build-isolation --editable .)
         fi;;
+  lock) stage_lock;;
   all) stage_download; stage_build; write_env;;
-  *) die "unknown stage '$STAGE' (all|download|build|vllm)";;
+  *) die "unknown stage '$STAGE' (all|download|build|vllm|pins|lock)";;
 esac
-step "done ($STAGE). Next: sbatch scripts/engaging/smoke.sbatch   (log: $LOG)"
+step "done ($STAGE). Next: bash scripts/engaging/submit.sh smoke   (log: $LOG)"

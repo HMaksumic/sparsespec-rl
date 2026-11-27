@@ -6,14 +6,19 @@
 #SBATCH --account=mit_general
 #SBATCH --partition=mit_normal_gpu
 #SBATCH --gres=gpu:h200:1
+#SBATCH --exclude=node3401-c1,node4100-c1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=96G
+# --mem >= kv_cap host_mem_need_gib (~101 GiB): SparseSpec pins ~76 GiB of host RAM for its
+# KV offload mirror; less hangs the node, then OOM-kills (jobs 30626228, 30628301, 30612231)
+#SBATCH --mem=160G
 #SBATCH --time=00:20:00
 #SBATCH --output=logs/%x-%j.out
 set -uo pipefail
-cd "${SLURM_SUBMIT_DIR}"
-set +u; source env.sh; set -u
-export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONFAULTHANDLER=1
+SSRL_SELF=scripts/engaging/debug.sbatch
+# shellcheck disable=SC1091
+source "${SLURM_SUBMIT_DIR}/scripts/engaging/lib.sh"
+ssrl_job_start
+export PYTHONFAULTHANDLER=1
 cd "$SSRL_SPARSESPEC_DIR"
 echo "==== imports (each in a fresh interpreter)"
 for m in "torch; torch.cuda.init()" vllm vllm._C serve.distribute.tp serve.model.model flashinfer \

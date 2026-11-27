@@ -35,7 +35,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sparsespec_rl.results import run_metadata, write_json  # noqa: E402
 
-SXM_PATTERN = r"H200|H100 80GB HBM3|H100 SXM"
+# Not NVL: "NVIDIA H200 NVL" (PCIe, 600 W) measured ~562 bf16 TFLOP/s vs ~730 on the SXM
+# "NVIDIA H200" (node4010/node5105 vs node4601/node4900, 2026-11-26): mixing them skews throughput.
+SXM_PATTERN = r"^(?!.*\bNVL\b).*(H200|H100 80GB HBM3|H100 SXM)"
 # Minimum plausible D2D copy bandwidth (TB/s, read+write). Peaks: H200 4.8, H100 SXM 3.35,
 # H100 PCIe 2.0. A large copy typically reaches ~80-90% of peak.
 MIN_BANDWIDTH_TB_S = {"H200": 3.4, "H100": 2.4}

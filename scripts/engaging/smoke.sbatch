@@ -1,54 +1,45 @@
 #!/bin/bash
-# Smoke test on one H200: driver check, preflight, unit tests, SparseSpec dense + PillarAttn.
-#   sbatch scripts/engaging/smoke.sbatch      (from the repo root on a login node)
-# The first run also JIT-compiles FlashInfer kernels into ~/.cache/flashinfer (cached after).
+# Smoke test on one H200: node check, preflight, unit tests, then the `smoke` plan of
+# scripts/engaging/runner.py (dense, s=0.05 and the B=256/s=0.20 draft-KV worst case, asserts on).
+# A pass is recorded for this exact environment (runner.py mark-smoke-passed); sweeps need it.
+#
+#   bash scripts/engaging/submit.sh smoke      (login node: dry-runs first, then submits this)
+#
+# Bad node -> resubmits itself elsewhere. Out of time (e.g. a slow first FlashInfer JIT) ->
+# a continuation job resumes in the same directory; finished cells are kept.
 #SBATCH --job-name=ssrl-smoke
 #SBATCH --account=mit_general
 #SBATCH --partition=mit_normal_gpu
 #SBATCH --gres=gpu:h200:1
+#SBATCH --exclude=node3401-c1,node4100-c1
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=96G
+# --mem >= kv_cap host_mem_need_gib (~101 GiB): SparseSpec pins ~76 GiB of host RAM for its
+# KV offload mirror; less hangs the node, then OOM-kills (jobs 30626228, 30628301, 30612231)
+#SBATCH --mem=160G
 #SBATCH --time=01:00:00
 #SBATCH --output=logs/%x-%j.out
 set -uo pipefail
-cd "${SLURM_SUBMIT_DIR}"
-set +u  # conda's activate scripts reference unset variables
+SSRL_SELF=scripts/engaging/smoke.sbatch
 # shellcheck disable=SC1091
-source env.sh
-set -u
-export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 TRANSFORMERS_OFFLINE=1  # everything was fetched on the login node
-export MAX_JOBS=${SLURM_CPUS_PER_TASK:-16}
-OUT="results/smoke/${SLURM_JOB_ID}"
-mkdir -p "$OUT"
+source "${SLURM_SUBMIT_DIR}/scripts/engaging/lib.sh"
+ssrl_job_start
+export SSRL_PLAN=smoke SSRL_OUT=${SSRL_OUT:-results/smoke/${SLURM_JOB_ID}}
+mkdir -p "$SSRL_OUT"
+ssrl_log "out=$SSRL_OUT"
 
-echo "job=${SLURM_JOB_ID} partition=${SLURM_JOB_PARTITION} node=${SLURMD_NODENAME} repo=$(git rev-parse HEAD) sparsespec=${SSRL_SPARSESPEC_COMMIT}"
-nvidia-smi
-DRIVER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)
-if [ -z "$DRIVER" ] || [ "${DRIVER%%.*}" -lt 570 ]; then
-  echo "ABORT: NVIDIA driver '${DRIVER}' < 570 (CUDA 12.8 wheels need >= 570)"
-  echo "{\"driver\": \"${DRIVER}\", \"passed\": false, \"aborted\": \"driver < 570\"}" > "$OUT/status.json"
-  exit 2
-fi
+ssrl_step preflight "$SSRL_OUT" python scripts/preflight.py --require-sxm --out "$SSRL_OUT/env" \
+  || ssrl_bad_node "preflight failed (GPU type or bandwidth; see $SSRL_OUT/preflight.log)"
+ssrl_step tests "$SSRL_OUT" python -m pytest -q tests || { echo "ABORT: unit tests failed"; exit 1; }
 
-declare -A STATUS
-run_step() {  # run_step <name> <cmd...>; records pass/fail, keeps going
-  local name=$1; shift
-  echo; echo "==== [$(date +%H:%M:%S)] $name"
-  if "$@" 2>&1 | tee "$OUT/$name.log"; then STATUS[$name]=pass; else STATUS[$name]=fail; fi
-  echo "==== $name: ${STATUS[$name]}"
-}
-run_step preflight python scripts/preflight.py --require-sxm --out "$OUT/env"
-run_step tests python -m pytest -q tests
-run_step sparsespec bash scripts/engaging/smoke.sh "$OUT/sparsespec"
-
-python - "$OUT" "${STATUS[preflight]}" "${STATUS[tests]}" "${STATUS[sparsespec]}" "$DRIVER" <<'PY'
-import sys
-from sparsespec_rl.results import run_metadata, write_json
-out, pre, tests, ss, driver = sys.argv[1:]
-steps = {"preflight": pre, "tests": tests, "sparsespec": ss}
-write_json(f"{out}/status.json", {"steps": steps, "driver": driver, "passed": all(v == "pass" for v in steps.values())},
-           run_metadata(seed=None, checkpoint_id="base:Qwen/Qwen3-1.7B", config={"job": "smoke"}))
-print("steps:", steps)
-PY
-for s in preflight tests sparsespec; do [ "${STATUS[$s]}" = pass ] || exit 1; done
+ssrl_step cells "$SSRL_OUT" python scripts/engaging/runner.py run --plan smoke --out "$SSRL_OUT"
+rc=$?
+python scripts/engaging/runner.py status --plan smoke --out "$SSRL_OUT"
+case $rc in
+  0) ;;
+  75) ssrl_continue; exit 75 ;;
+  76) ssrl_bad_node "runner reported a node problem (see $SSRL_OUT/cells.log)" ;;
+  77) echo "SMOKE HALTED: $(cat "$SSRL_OUT/HALT")"; exit 1 ;;
+  *) echo "SMOKE FAILED (runner rc $rc)"; exit 1 ;;
+esac
+python scripts/engaging/runner.py mark-smoke-passed --out "$SSRL_OUT" || { echo "SMOKE FAILED"; exit 1; }
 echo "SMOKE PASSED"
