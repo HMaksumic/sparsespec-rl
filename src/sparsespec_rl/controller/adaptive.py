@@ -35,7 +35,7 @@ from .tau import TauEstimator
 
 @dataclass(frozen=True)
 class AdaptiveConfig:
-    budgets: tuple[float, ...] = (0.03, 0.05, 0.10, 0.20)
+    budgets: tuple[float, ...] = (0.03, 0.05, 0.10)  # s=0.20 dropped: docs/decisions/2026-11-27-drop-s020.md
     allow_dense: bool = True
     k: int = 6
     #: SparseSpec's per-request budget floor (--num_min_budget).

@@ -39,6 +39,7 @@ def gpu_info() -> list[dict[str, str]]:
 
 
 def run_metadata(*, seed: int | None, checkpoint_id: str | None, config: Mapping[str, Any]) -> dict[str, Any]:
+    gpus = gpu_info()
     return {
         "timestamp_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
         "git": git_info(),
@@ -46,14 +47,17 @@ def run_metadata(*, seed: int | None, checkpoint_id: str | None, config: Mapping
         "checkpoint_id": checkpoint_id,
         "host": socket.gethostname(),
         "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-        # Set by scripts/prime/setup.sh via env.sh. On Engaging they stay None, which is
-        # how rented-box and Slurm results are told apart. Never mix the two in one plot.
+        # SSRL_* are exported by env.sh (written by scripts/{engaging,prime}/setup.sh).
+        # Never mix providers or GPU types in one plot.
         "provider": os.environ.get("SSRL_PROVIDER"),
+        "slurm_partition": os.environ.get("SLURM_JOB_PARTITION"),
+        "slurm_node": os.environ.get("SLURMD_NODENAME"),
         "instance_type": os.environ.get("SSRL_INSTANCE_TYPE"),
         "sparsespec_commit": os.environ.get("SSRL_SPARSESPEC_COMMIT"),
         "platform": platform.platform(),
         "python": platform.python_version(),
-        "gpus": gpu_info(),
+        "gpus": gpus,
+        "gpu_type": gpus[0]["name"] if gpus else None,
         "config": dict(config),
     }
 

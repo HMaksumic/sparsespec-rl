@@ -6,9 +6,9 @@ Run it at the start of every session on a new instance (setup.sh runs it once):
     python scripts/preflight.py --require-sxm
 
 Hard checks (non-zero exit on failure):
-  * an NVIDIA GPU is visible (and, with --require-sxm, it is an H100 SXM part);
+  * an NVIDIA GPU is visible (and, with --require-sxm, it is an H200 or H100 SXM part);
   * torch sees it with compute capability 9.0;
-  * measured device-memory bandwidth is plausible for H100 SXM. Decoding is
+  * measured device-memory bandwidth is plausible for that GPU. Decoding is
     memory-bound, so a PCIe part, a throttled card or a noisy neighbour shows up here
     before it silently skews a comparison.
 Soft checks (warnings): other processes on the GPU, unstable timings, missing nvcc.
@@ -35,7 +35,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sparsespec_rl.results import run_metadata, write_json  # noqa: E402
 
-SXM_PATTERN = r"H100 80GB HBM3|H100 SXM"
+# Not NVL: "NVIDIA H200 NVL" (PCIe, 600 W) measured ~562 bf16 TFLOP/s vs ~730 on the SXM
+# "NVIDIA H200" (node4010/node5105 vs node4601/node4900, 2026-11-26): mixing them skews throughput.
+SXM_PATTERN = r"^(?!.*\bNVL\b).*(H200|H100 80GB HBM3|H100 SXM)"
+# Minimum plausible D2D copy bandwidth (TB/s, read+write). Peaks: H200 4.8, H100 SXM 3.35,
+# H100 PCIe 2.0. A large copy typically reaches ~80-90% of peak.
+MIN_BANDWIDTH_TB_S = {"H200": 3.4, "H100": 2.4}
 
 
 def sh(cmd: list[str]) -> str | None:
@@ -111,10 +116,9 @@ def versions() -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--require-sxm", action="store_true", help=f"fail unless the GPU name matches /{SXM_PATTERN}/")
+    ap.add_argument("--require-sxm", action="store_true", help=f"fail unless the GPU name matches /{SXM_PATTERN}/ (H200 or H100 SXM)")
     ap.add_argument("--gpu-pattern", default=SXM_PATTERN)
-    # H100 SXM: 3.35 TB/s peak; a large D2D copy typically reaches ~2.6-3.0. H100 PCIe peaks at 2.0.
-    ap.add_argument("--min-bandwidth-tb-s", type=float, default=2.4)
+    ap.add_argument("--min-bandwidth-tb-s", type=float, default=None, help="default: per GPU, see MIN_BANDWIDTH_TB_S")
     ap.add_argument("--max-spread", type=float, default=0.05, help="warn if (max-min)/median across trials exceeds this")
     ap.add_argument("--trials", type=int, default=5)
     ap.add_argument("--copy-gib", type=float, default=2.0)
@@ -135,7 +139,7 @@ def main() -> int:
         if len({g["name"] for g in gpus}) > 1:
             warns.append("mixed GPU models on this box")
         if args.require_sxm and not re.search(args.gpu_pattern, name):
-            fails.append(f"GPU '{name}' does not match /{args.gpu_pattern}/ (need H100 SXM for matched results)")
+            fails.append(f"GPU '{name}' does not match /{args.gpu_pattern}/ (need H200 or H100 SXM for matched results)")
     if apps:
         warns.append(f"{len(apps)} other process(es) on the GPU: timings will be skewed")
     if not shutil.which("nvcc"):
@@ -157,10 +161,15 @@ def main() -> int:
             m = measure(torch, args.trials, args.copy_gib)
             report["measured"] = m
             bw = m["copy_bandwidth_tb_s"]
-            if bw["median"] < args.min_bandwidth_tb_s:
+            gpu_name = gpus[0]["name"] if gpus else ""
+            floor = args.min_bandwidth_tb_s
+            if floor is None:
+                floor = next((v for key, v in MIN_BANDWIDTH_TB_S.items() if key in gpu_name), 2.4)
+            report["min_bandwidth_tb_s"] = floor
+            if bw["median"] < floor:
                 fails.append(
-                    f"copy bandwidth {bw['median']:.2f} TB/s < {args.min_bandwidth_tb_s} TB/s: "
-                    "not an SXM part, throttled, or shared"
+                    f"copy bandwidth {bw['median']:.2f} TB/s < {floor} TB/s for {gpu_name}: "
+                    "wrong part, throttled, or shared"
                 )
             for key in ("copy_bandwidth_tb_s", "bf16_matmul_tflops"):
                 s = m[key]

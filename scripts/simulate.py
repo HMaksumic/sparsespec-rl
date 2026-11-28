@@ -37,7 +37,7 @@ from sparsespec_rl.results import run_metadata, write_json  # noqa: E402
 from sparsespec_rl.sim import ModelOracle, SimulatedEngine, SyntheticModel, sample_requests  # noqa: E402
 from sparsespec_rl.types import DENSE, budget_label  # noqa: E402
 
-BUDGETS = (0.03, 0.05, 0.10, 0.20)
+BUDGETS = (0.03, 0.05, 0.10)  # s=0.20 dropped: docs/decisions/2026-11-27-drop-s020.md
 
 
 def main() -> None:
