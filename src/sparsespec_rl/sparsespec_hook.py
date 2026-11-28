@@ -49,6 +49,7 @@ class IterationStats:
     n_verify: int  # requests whose verification is processed in this update_requests
     n_normal: int  # prefill / plain decode
     draft_kv_tokens: int  # sum of len_loading_indices over drafting requests
+    verify_kv_tokens: int  # sum of len_kv_cache over verifying requests (pillar's verify buffer holds 256K)
     drafted_tokens: int  # speculative tokens verified in this iteration
     accepted_tokens: int  # of those, accepted
     committed_tokens: int  # tokens committed by verification (accepted + bonus/recovered)
@@ -107,6 +108,7 @@ class SpecSchedulerHook:
             "n_normal": sum(1 for r in reqs if _status(r) == "NORMAL"),
             "draft_kv_tokens": sum(int(getattr(r.kv_cache_ptr, "len_loading_indices", 0) or 0)
                                    for r in reqs if _status(r) == "DRAFT"),
+            "verify_kv_tokens": sum(int(r.len_kv_cache) for r in reqs if _status(r) == verifying),
         }
         self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
         return snap, t_decide
@@ -159,15 +161,89 @@ class SpecSchedulerHook:
         out["window"] = self.window
         if meta:
             out["meta"] = meta
-        if self.log_path:
-            self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.log_path.open("w") as f:
-                for it in self.iterations:
-                    f.write(json.dumps({"kind": "iteration", **_jsonable(asdict(it))}) + "\n")
-                for d in self.decisions:
-                    f.write(json.dumps({"kind": "decision", **d}) + "\n")
-                f.write(json.dumps({"kind": "summary", **_jsonable(out)}) + "\n")
+        write_log(self.log_path, self.iterations, self.decisions, out)
         return out
+
+
+def write_log(path: Path | None, iterations: list[IterationStats], decisions: list[dict], summary: dict) -> None:
+    """JSONL: one row per iteration, then the decisions, then the summary (kind = iteration|decision|summary)."""
+    if not path:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as f:
+        for it in iterations:
+            f.write(json.dumps({"kind": "iteration", **_jsonable(asdict(it))}) + "\n")
+        for d in decisions:
+            f.write(json.dumps({"kind": "decision", **d}) + "\n")
+        f.write(json.dumps({"kind": "summary", **_jsonable(summary)}) + "\n")
+
+
+class DenseIterationLogger:
+    """Per-iteration log for dense runs (BaseScheduler), in the same format as the speculative hook.
+
+    Dense iteration time as a function of (B, M) is what the controller compares speculation
+    against when it considers falling back to AR. No controller is involved: dense runs have
+    nothing to decide. A request commits one token in an iteration exactly when its KV has
+    caught up with its tokens (BaseScheduler.update_requests then appends one token id).
+    """
+
+    def __init__(self, log_path: str | Path | None = None, clock: Callable[[], float] = time.perf_counter):
+        self.log_path = Path(log_path) if log_path else None
+        self.clock = clock
+        self.iterations: list[IterationStats] = []
+        self._iter = 0
+        self._t_prev: float | None = None
+
+    def before_update(self, sched) -> dict:
+        reqs = list(sched.active_requests)
+        decoding = sum(1 for r in reqs if int(r.len_kv_cache) == len(r.token_ids))
+        return {"batch_size": len(reqs), "kv_tokens": sum(int(r.len_kv_cache) for r in reqs), "n_normal": len(reqs),
+                "committed": decoding}
+
+    def after_update(self, snap: dict) -> None:
+        now = self.clock()
+        wall = 0.0 if self._t_prev is None else now - self._t_prev
+        self._t_prev = now
+        self.iterations.append(IterationStats(
+            iteration=self._iter, window=self._iter, budget=DENSE, batch_size=snap["batch_size"],
+            kv_tokens=snap["kv_tokens"], n_draft=0, n_verify=0, n_normal=snap["n_normal"], draft_kv_tokens=0,
+            verify_kv_tokens=0,
+            drafted_tokens=0, accepted_tokens=0, committed_tokens=snap["committed"], wall_s=wall, t_decide_s=0.0))
+        self._iter += 1
+
+    def finish(self, meta: dict | None = None) -> dict:
+        out = summarize(self.iterations)
+        out["controller"] = "dense"
+        out["window"] = 1
+        if meta:
+            out["meta"] = meta
+        write_log(self.log_path, self.iterations, [], out)
+        return out
+
+
+def install_dense(base_scheduler_cls, log_path: str | Path | None = None, registry: list | None = None) -> None:
+    """Patch BaseScheduler so dense runs log every iteration. Install only for kv_cache=full runs:
+    SpecScheduler subclasses BaseScheduler, and its own hook is :func:`install`."""
+    orig_init = base_scheduler_cls.__init__
+    orig_update = base_scheduler_cls.update_requests
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._ssrl_dense = DenseIterationLogger(log_path=log_path)
+        if registry is not None:
+            registry.append(self._ssrl_dense)
+
+    def update_requests(self, *a, **kw):
+        log = getattr(self, "_ssrl_dense", None)
+        snap = log.before_update(self) if log else None
+        out = orig_update(self, *a, **kw)
+        if log:
+            log.after_update(snap)
+        return out
+
+    base_scheduler_cls.__init__ = __init__
+    base_scheduler_cls.update_requests = update_requests
+    base_scheduler_cls._ssrl_dense_patched = True
 
 
 def summarize(iterations: list[IterationStats]) -> dict:
@@ -232,4 +308,5 @@ def _jsonable(d: dict) -> dict:
     return {k: (v if not isinstance(v, float) or v == v else None) for k, v in d.items()}
 
 
-__all__ = ["DENSE", "IterationStats", "SpecSchedulerHook", "install", "summarize"]
+__all__ = ["DENSE", "DenseIterationLogger", "IterationStats", "SpecSchedulerHook", "install", "install_dense",
+           "summarize", "write_log"]

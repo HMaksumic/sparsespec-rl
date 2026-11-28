@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test on one H200: node check, preflight, unit tests, then the `smoke` plan of
-# scripts/engaging/runner.py (dense, s=0.05 and the B=256/s=0.20 draft-KV worst case, asserts on).
+# scripts/engaging/runner.py (dense, s=0.05 and the B=256/s=0.10 draft-KV worst case, asserts on).
 # A pass is recorded for this exact environment (runner.py mark-smoke-passed); sweeps need it.
 #
 #   bash scripts/engaging/submit.sh smoke      (login node: dry-runs first, then submits this)
@@ -13,9 +13,10 @@
 #SBATCH --gres=gpu:h200:1
 #SBATCH --exclude=node3401-c1,node4100-c1
 #SBATCH --cpus-per-task=16
-# --mem >= kv_cap host_mem_need_gib (~101 GiB): SparseSpec pins ~76 GiB of host RAM for its
-# KV offload mirror; less hangs the node, then OOM-kills (jobs 30626228, 30628301, 30612231)
-#SBATCH --mem=160G
+# --mem >= kv_cap host_mem_need_gib (152 GiB): SparseSpec pins a host mirror of 1.5x the KV pool
+# (125.8 GiB for 785K tokens), which PyTorch rounds up to a power of two (128 GiB). Less hangs
+# the node, then OOM-kills (jobs 30626228, 30628301, 30612231, 30703499). ~257 GB RAM per H200.
+#SBATCH --mem=200G
 #SBATCH --time=01:00:00
 #SBATCH --output=logs/%x-%j.out
 set -uo pipefail

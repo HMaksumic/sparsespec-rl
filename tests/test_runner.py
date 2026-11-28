@@ -16,10 +16,10 @@ runner = importlib.util.module_from_spec(spec)
 sys.modules["runner"] = runner
 spec.loader.exec_module(runner)
 
-CAP = {"cap_tokens": 485115, "max_mem_per_rank_gb": 54, "pool_tokens": 475917, "max_batch_size": 256, "s_max": 0.2,
-       "host_pinned_gib": 76.2, "host_mem_need_gib": 101}
+CAP = {"cap_tokens": 792673, "max_mem_per_rank_gb": 87, "pool_tokens": 784873, "max_batch_size": 256, "s_max": 0.1,
+       "host_pinned_gib": 125.8, "host_pinned_alloc_gib": 128, "host_mem_need_gib": 152}
 
-GOOD_LOG = """tokens per rank: 464K
+GOOD_LOG = """tokens per rank: 766K
 | time (s) | 12.5 |
 | Output Throughput (tok/s) | 1000.0 |
 | Acceptance Rate | 55.0 |
@@ -32,16 +32,18 @@ def test_plans_are_well_formed_and_within_the_kv_cap():
         cells = make()
         assert len({c.tag for c in cells}) == len(cells), name
         for c in cells:
-            assert c.max_batch_size <= CAP["max_batch_size"] and c.budget_ratio <= CAP["s_max"]
+            assert c.max_batch_size <= CAP["max_batch_size"]
+            assert c.budget_ratio <= runner.PLAN_S_MAX.get(name, CAP["s_max"]), (name, c.tag)
+            assert c.min_budget == runner.PLAN_MIN_BUDGET.get(name, c.min_budget), (name, c.tag)
             assert c.est_s < c.timeout_s
     sweep = runner.plan_sweep_fixed()
-    assert len(sweep) == 2 * 3 * 5
+    assert len(sweep) == 2 * 3 * len(runner.CONFIGS) and "0.20" not in runner.CONFIGS
     blocks: dict[str, list] = {}
     for c in sweep:
         blocks.setdefault(c.block, []).append(c.config)
     for i, cfgs in enumerate(blocks.values()):
         assert sorted(cfgs) == sorted(runner.CONFIGS)
-        assert cfgs[0] == runner.CONFIGS[i % 5]  # order rotates per block
+        assert cfgs[0] == runner.CONFIGS[i % len(runner.CONFIGS)]  # order rotates per block
     assert all(c.asserts for c in runner.plan_smoke()) and not any(c.asserts for c in sweep)
 
 
@@ -182,7 +184,7 @@ def test_all_ok_writes_results_and_status(tmp_path):
     s = runner.write_status(st, "smoke")
     assert s["done"] == 3
     rows = [json.loads(line) for line in (st.out / "runs.jsonl").read_text().splitlines()]
-    assert rows[0]["output_tok_s"] == 1000.0 and rows[0]["pool_tokens_k"] == 464
+    assert rows[0]["output_tok_s"] == 1000.0 and rows[0]["pool_tokens_k"] == 766
     # a second job finds nothing to do and doesn't rerun anything
     r2 = FakeRunner(st, lambda c, n: pytest.fail("reran a finished cell"))
     assert r2.run() == runner.EXIT_OK
@@ -197,7 +199,7 @@ def test_sweep_cells_run_with_python_optimize(tmp_path):
 
 def test_pool_over_cap_halts(tmp_path):
     st = _store(tmp_path)
-    r = FakeRunner(st, lambda c, n: (0, "ok", GOOD_LOG.replace("464K", "999K")))
+    r = FakeRunner(st, lambda c, n: (0, "ok", GOOD_LOG.replace("766K", "999K")))
     assert r.run() == runner.EXIT_HALTED
     assert "pool" in st.halted()["reason"] and len(r.calls) == 1
 
@@ -220,9 +222,9 @@ def test_generic_failures_retry_then_mark_failed_then_halt(tmp_path):
 
 def test_assertion_fails_cell_without_retry(tmp_path):
     st = _store(tmp_path)
-    r = FakeRunner(st, lambda c, n: (1, "ok", "AssertionError") if c.tag == "B256_0.20" else (0, "ok", GOOD_LOG))
+    r = FakeRunner(st, lambda c, n: (1, "ok", "AssertionError") if c.tag == "B256_0.10" else (0, "ok", GOOD_LOG))
     assert r.run() == runner.EXIT_OK
-    assert st.state("B256_0.20") == "failed" and st.counted_failures("B256_0.20") == 1
+    assert st.state("B256_0.10") == "failed" and st.counted_failures("B256_0.10") == 1
 
 
 def test_node_problem_stops_job_without_counting_against_cell(tmp_path):
@@ -256,7 +258,68 @@ def test_kv_cap_reports_pinned_host_memory():
     assert kv_cap.HOST_PIN_FACTOR == 1.5
     pinned = math.ceil(CAP["pool_tokens"] * 1.5) * 114688 / 2**30  # Qwen3-1.7B: 28 layers x 8 kv heads x 128 x K,V x bf16
     assert pinned == pytest.approx(CAP["host_pinned_gib"], abs=0.1)
-    assert CAP["host_mem_need_gib"] == math.ceil(pinned + kv_cap.HOST_OVERHEAD_GIB)
+    # PyTorch rounds pinned allocations up to a power of two: 125.8 GiB takes 128 GiB (154 GiB took 256: job 30703499)
+    assert kv_cap.pow2_ceil(int(pinned * 2**30)) == CAP["host_pinned_alloc_gib"] * 2**30
+    assert CAP["host_mem_need_gib"] == CAP["host_pinned_alloc_gib"] + kv_cap.HOST_OVERHEAD_GIB
+    assert kv_cap.pow2_ceil(1) == 1 and kv_cap.pow2_ceil(2**30) == 2**30 and kv_cap.pow2_ceil(2**30 + 1) == 2**31
+    pin_cap = kv_cap.host_pin_cap_tokens(114688)
+    assert kv_cap.pow2_ceil(math.ceil(pin_cap * 1.5) * 114688) <= kv_cap.HOST_PINNED_MAX_GIB * 2**30
+
+
+def test_every_plan_has_a_job_script_and_submit_entry():
+    submit = (ROOT / "scripts" / "engaging" / "submit.sh").read_text()
+    for name in runner.PLANS:
+        assert (ROOT / "scripts" / "engaging" / runner.PLAN_SCRIPTS[name]).exists(), name
+        assert name in submit, name
+
+
+def test_paper_settings_reach_run_py_and_keep_the_pool():
+    from sparsespec_rl.controller.budget import kv_pool_cap_tokens
+
+    cells = runner.plan_paper_rollout()
+    assert sorted(c.config for c in cells) == ["0.05", "0.05", "0.05", "dense", "dense"] and all(c.model == "" for c in cells)
+    assert sum(1 for c in cells if c.policy) == 1 and all(c.dataset == "dapo" and c.group == 8 for c in cells)
+    argv = runner.run_py_args(cells[0], "Qwen/Qwen3-1.7B", 87, "/r")
+    # argparse keeps the last occurrence: the paper's values must come after COMMON_FLAGS' defaults
+    assert argv[len(argv) - 1 - argv[::-1].index("--num_min_budget") + 1] == "192"
+    assert argv[len(argv) - 1 - argv[::-1].index("--temperature") + 1] == "1"
+    stock = runner.run_py_args(runner.plan_smoke()[0], "Qwen/Qwen3-1.7B", 87, "/r")
+    assert stock.count("--num_min_budget") == 1 and stock.count("--temperature") == 1
+    # m = 192 lowers the draft-KV cap, but it stays above the host-pinned cap, so the pool is unchanged
+    assert kv_pool_cap_tokens(0.10, 256, 6, 192) > CAP["pool_tokens"]
+
+
+def test_budget_sweep_draft_kv_buffer_covers_its_worst_case():
+    import kv_cap
+
+    cells = runner.plan_budget_sweep()
+    assert {c.config for c in cells} == set(runner.SWEEP_CONFIGS) and len(cells) == 3 * len(runner.SWEEP_CONFIGS)
+    assert all(c.ignore_eos and c.prompt_file and c.num_requests == c.max_batch_size == 64 for c in cells)
+    # run.py's clip_length bounds prompt + output: it must exceed the ~8K bundle context by the tokens to generate
+    assert all(c.clip_length == runner.BUNDLE_LEN + 2048 for c in cells)
+    s_max, limit = runner.PLAN_S_MAX["budget_sweep"], runner.PLAN_DRAFT_KV["budget_sweep"]
+    # every request drafting at once, on the whole pool: s*M + B*(m + k - 1) must fit the raised buffer
+    worst = s_max * CAP["pool_tokens"] + 64 * (runner.PAPER_MIN_BUDGET + kv_cap.K - 1)
+    assert worst < limit
+    # ... and the largest budget would not fit SparseSpec's stock buffer at the sweep's S ~ 10K
+    assert s_max * 64 * (runner.BUNDLE_LEN + 2048) > kv_cap.MAX_TOTAL_DRAFT_KV_LEN
+
+
+def test_paper_cells_get_their_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSRL_SCRATCH", "/scratch/x")
+    cells = [c for c in runner.plan_budget_sweep() if c.tag in ("base_b1_0.50", "base_b1_dense")]
+    st = _store(tmp_path, cells=cells)
+    r = FakeRunner(st, lambda c, n: (0, "ok", HOOK_LOG))
+    r.cap = {**r.cap, "max_draft_kv": runner.SWEEP_DRAFT_KV}
+    r.run()
+    for c, (argv, env) in zip(st.cells, r.envs):
+        assert env["SSRL_PROMPT_FILE"] == "/scratch/x/data/bundles/base_b1.jsonl" and env["SSRL_IGNORE_EOS"] == "1"
+        assert env["SSRL_MAX_DRAFT_KV"] == str(runner.SWEEP_DRAFT_KV) and "SSRL_DATASET" not in env
+    # a stock-cap plan never raises the buffer
+    st2 = _store(tmp_path / "b", cells=runner.plan_paper_rollout()[:1])
+    r2 = FakeRunner(st2, lambda c, n: (0, "ok", HOOK_LOG))
+    r2.run()
+    assert "SSRL_MAX_DRAFT_KV" not in r2.envs[0][1] and "SSRL_IGNORE_EOS" not in r2.envs[0][1]
 
 
 def test_too_small_job_memory_halts_before_running(tmp_path):
@@ -264,7 +327,7 @@ def test_too_small_job_memory_halts_before_running(tmp_path):
     r = FakeRunner(st, lambda c, n: pytest.fail("ran with too little host memory"), mem_limit=lambda: 96 * 2**30)
     assert r.run() == runner.EXIT_HALTED
     assert "--mem" in st.halted()["reason"]
-    ok = FakeRunner(_store(tmp_path / "b"), lambda c, n: (0, "ok", GOOD_LOG), mem_limit=lambda: 160 * 2**30)
+    ok = FakeRunner(_store(tmp_path / "b"), lambda c, n: (0, "ok", GOOD_LOG), mem_limit=lambda: 200 * 2**30)
     assert ok.run() == runner.EXIT_OK
 
 
@@ -345,3 +408,98 @@ def test_adapter_cell_without_hook_summary_fails(tmp_path):
     r = FakeRunner(st, lambda c, n: (0, "ok", GOOD_LOG))  # run.py finished but the hook never reported
     r.run()
     assert st.state("B64_0.05_hook") == "failed" and "SSRL_SUMMARY" in st.attempts("B64_0.05_hook")[-1]["reason"]
+
+
+# ---- exactness plan + comparison ----------------------------------------------------------
+def _load_script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_exactness_cells_are_greedy_and_others_keep_temperature():
+    for c in runner.plan_exactness():
+        argv = runner.run_py_args(c, "m", 54, "/x")
+        assert argv[len(argv) - 1 - argv[::-1].index("--temperature") + 1] == "0"  # last --temperature wins
+    argv = runner.run_py_args(runner.plan_sweep_fixed()[0], "m", 54, "/x")
+    assert argv.count("--temperature") == 1  # sweep argv unchanged
+
+
+def test_exactness_comparison(tmp_path):
+    ex = _load_script("exactness")
+    assert ex.first_divergence([1, 2, 3], [1, 2, 3]) is None
+    assert ex.first_divergence([1, 2, 3], [1, 9, 3]) == 1
+    assert ex.first_divergence([1, 2], [1, 2, 3]) == 2
+    same = {"0": [1] * 600, "1": [2] * 300}
+    late = {"0": [1] * 500 + [7] * 100, "1": [2] * 300}
+    early = {"0": [1] * 10 + [7] * 590, "1": [2] * 300}
+    assert ex.compare(same, same, 256)["pass"]
+    assert ex.compare(same, late, 256)["pass"] and ex.compare(same, late, 256)["identical"] == 1
+    assert not ex.compare(same, early, 256)["pass"]
+    # end to end over the runner's result layout
+    out = tmp_path / "exact"
+    for tag, toks in [("greedy_dense", same), ("greedy_0.05", same), ("greedy_0.10", late), ("greedy_rotate", same)]:
+        rd = tmp_path / "rd" / tag
+        rd.mkdir(parents=True)
+        (rd / "requests.json").write_text(json.dumps([{"id": k, "output_token_ids": json.dumps(v)} for k, v in toks.items()]))
+        (out / "cells" / tag).mkdir(parents=True)
+        (out / "cells" / tag / "result.json").write_text(json.dumps({"status": "ok", "result_dir": str(rd)}))
+    import sys as _sys
+    _sys.argv = ["exactness.py", str(out)]
+    assert ex.main() == 0 and json.loads((out / "exactness.json").read_text())["pass"]
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_memory_limit_and_oom_kills_are_read_from_either_cgroup_version(tmp_path, version):
+    root = tmp_path / "cg"
+    if version == "v1":  # Engaging compute nodes (RHEL 8)
+        proc = "11:memory:/slurm/uid_1/job_7/step_batch/task_0\n3:cpu,cpuacct:/slurm/uid_1/job_7\n"
+        job, task = root / "memory/slurm/uid_1/job_7", root / "memory/slurm/uid_1/job_7/step_batch/task_0"
+        task.mkdir(parents=True)
+        (job / "memory.limit_in_bytes").write_text(str(200 * 2**30))
+        (task / "memory.limit_in_bytes").write_text("9223372036854771712")  # v1 "unlimited"
+        (job / "memory.oom_control").write_text("oom_kill_disable 0\nunder_oom 0\noom_kill 3\n")
+    else:
+        proc = "0::/system.slice/slurmstepd.scope/job_7/step_batch/user/task_0\n"
+        job = root / "system.slice/slurmstepd.scope/job_7"
+        task = job / "step_batch/user/task_0"
+        task.mkdir(parents=True)
+        (job / "memory.max").write_text(str(200 * 2**30))
+        (task / "memory.max").write_text("max")
+        (job / "memory.events").write_text("low 0\nhigh 0\nmax 5\noom 3\noom_kill 3\n")
+    assert runner.job_mem_limit_bytes(proc, root) == 200 * 2**30
+    assert runner.oom_kill_count(proc, root) == 3
+    assert runner.oom_kill_count("garbage", root) is None
+
+
+# ---- ssrl_run.py helpers (no GPU) ----------------------------------------------------------
+def _ssrl_run():
+    sp = importlib.util.spec_from_file_location("ssrl_run", ROOT / "scripts" / "engaging" / "ssrl_run.py")
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod
+
+
+def test_prompt_file_is_read_verbatim_in_order(tmp_path):
+    ssrl = _ssrl_run()
+    f = tmp_path / "b.jsonl"
+    f.write_text("".join(json.dumps({"text": f"<|im_start|>user\nq{i}<|im_end|>\n... {i}"}) + "\n" for i in range(5)))
+    assert ssrl.read_prompt_file(str(f), 3) == [f"<|im_start|>user\nq{i}<|im_end|>\n... {i}" for i in range(3)]
+    with pytest.raises(ValueError):
+        ssrl.read_prompt_file(str(f), 6)
+
+
+def test_ignore_eos_clears_the_stop_tokens_after_init():
+    ssrl = _ssrl_run()
+
+    class Base:
+        def __init__(self, **kw):
+            self.eos_token_id = kw["eos_token_id"]
+
+    class Spec(Base):
+        def __init__(self, **kw):
+            super().__init__(**kw)
+
+    ssrl.patch_ignore_eos(Base)
+    assert Base(eos_token_id=[151645]).eos_token_id == [] and Spec(eos_token_id=[151645]).eos_token_id == []

@@ -1,6 +1,6 @@
 #!/bin/bash
 # One chunk of the fixed-budget sweep (plan `sweep_fixed` in scripts/engaging/runner.py):
-# {dense, s=0.03, 0.05, 0.10, 0.20} x max_batch_size {32,128,256} x 2 reps, N=2B, clip 8192,
+# {dense, s=0.03, 0.05, 0.10} x max_batch_size {32,128,256} x 2 reps, N=2B, clip 8192,
 # AIME, k=6, num_min_budget=128, one capped KV pool for all. Stock run.py, no adapter.
 #
 #   bash scripts/engaging/submit.sh sweep_fixed [--after <smoke job>] [--parallel 3]
@@ -15,9 +15,10 @@
 #SBATCH --gres=gpu:h200:1
 #SBATCH --exclude=node3401-c1,node4100-c1
 #SBATCH --cpus-per-task=16
-# --mem >= kv_cap host_mem_need_gib (~101 GiB): SparseSpec pins ~76 GiB of host RAM for its
-# KV offload mirror; less hangs the node, then OOM-kills (jobs 30626228, 30628301, 30612231)
-#SBATCH --mem=160G
+# --mem >= kv_cap host_mem_need_gib (152 GiB): SparseSpec pins a host mirror of 1.5x the KV pool
+# (125.8 GiB for 785K tokens), which PyTorch rounds up to a power of two (128 GiB). Less hangs
+# the node, then OOM-kills (jobs 30626228, 30628301, 30612231, 30703499). ~257 GB RAM per H200.
+#SBATCH --mem=200G
 #SBATCH --time=01:30:00
 #SBATCH --output=logs/%x-%j.out
 set -uo pipefail

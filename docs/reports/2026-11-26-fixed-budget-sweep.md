@@ -2,10 +2,15 @@
 
 *Run 2026-11-26, results `results/sweep_fixed/20261126-1759` on Engaging.*
 
+> **Update 2026-11-27:** following this sweep, s = 0.20 was dropped and the KV pool raised from 464K to 785K
+> tokens for every config ([decision](../decisions/2026-11-27-drop-s020.md)). The large-batch numbers below were measured
+> at the old 464K pool and are being rerun.
+
 ## Summary
 
 - **SparseSpec's speedup over dense grows with batch size:** +1.8% at B=32, +27.6% at B=128 and
-  +34.7% at B=256 (best budget at each B).
+  +34.7% at B=256 (best budget at each B). At B ≥ 128 these runs were bound by a capped KV pool that also limits
+  dense, so the large-batch speedups are likely overstated (see Caveats).
 - **s = 0.05 is the best fixed budget at B=128 and B=256, and within 1.0% of the best at B=32.**
   Tuning one fixed `s` (config C) would gain at most about 1% over the default (config B).
 - **Acceptance depends on `s`, not on batch size:** about 75.5% at s=0.03, rising to 88.8% at s=0.20,
@@ -81,6 +86,20 @@ Run times: 185–213 s at B=32, 326–425 s at B=128, 522–670 s at B=256. CUDA
 
 ## Caveats
 
+- **At B=128 and B=256 the runs were bound by KV capacity, not by B.** The KV pool was capped at 464K tokens for
+  every config, so that s=0.20 stays under SparseSpec's draft-KV assert. SparseSpec's heartbeat lines show the
+  GPU pool ~99–100% full for most of these runs, with requests offloaded to CPU memory:
+
+  | Nominal B | Mean active batch | Requests offloaded to CPU at peak |
+  |---|---|---|
+  | 32 | 30–32 | 0 |
+  | 128 | ~85 | ~64 |
+  | 256 | ~102–106 | ~150 |
+
+  So "B=256" ran about 100 requests at a time, swinging between ~60 and ~194. Without the cap an H200 holds about
+  1.1M tokens. Dense needs no cap at all, so **the +28% and +35% speedups over dense are likely overstated**
+  against a dense baseline that uses the full pool. Dropping s=0.20 (never the best budget) raises the draft-KV limit to 970K
+  tokens; host memory then caps the pool at 785K (`python scripts/kv_cap.py`).
 - **Noise drifts over time within a node.** At B=128, dense, s=0.03 and s=0.10 ran both repetitions on node4600 in
   the same job, yet the second was 7–14% faster; s=0.20 showed no change. So the variation is temporal (most likely
   contention from other jobs on the shared node), not node-to-node. Gaps under ~15% at B=128 are not resolved by

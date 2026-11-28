@@ -126,3 +126,36 @@ def test_dense_fallback_is_refused_until_implemented():
     cls, _ = _patched(lambda: FixedController(DENSE))
     with pytest.raises(NotImplementedError):
         cls().update_requests()
+
+
+class FakeBaseScheduler:
+    """Dense: every request whose KV caught up with its tokens appends one token per update."""
+
+    def __init__(self, n=3):
+        self.active_requests = [SimpleNamespace(len_kv_cache=10 + i, token_ids=list(range(10 + i)), status=Status.NORMAL)
+                                for i in range(n)]
+        self.active_requests[0].len_kv_cache = 5  # still prefilling: commits nothing
+
+    def update_requests(self, *a, **kw):
+        for r in self.active_requests:
+            if r.len_kv_cache == len(r.token_ids):
+                r.token_ids.append(0)
+            r.len_kv_cache = len(r.token_ids) if r.len_kv_cache >= 10 else r.len_kv_cache + 5
+        return []
+
+
+def test_dense_logger_counts_committed_tokens_per_iteration(tmp_path):
+    from sparsespec_rl.sparsespec_hook import install_dense
+
+    cls = type("Base", (FakeBaseScheduler,), {})
+    hooks = []
+    install_dense(cls, log_path=tmp_path / "d.jsonl", registry=hooks)
+    s = cls()
+    for _ in range(3):
+        s.update_requests()
+    its = hooks[0].iterations
+    assert [i.committed_tokens for i in its] == [2, 3, 3]  # the prefilling request joins after one update
+    assert all(i.budget == DENSE and i.n_draft == 0 for i in its) and its[0].batch_size == 3
+    out = hooks[0].finish({"run": "d"})
+    assert out["committed_tokens"] == 8 and set(out["by_budget"]) == {"dense"}
+    assert json.loads((tmp_path / "d.jsonl").read_text().splitlines()[-1])["controller"] == "dense"

@@ -70,7 +70,7 @@ COMMON_FLAGS = (
     "--dataset_name", "aime", "--spec_stride", str(kv_cap.K), "--num_min_budget", str(kv_cap.NUM_MIN_BUDGET),
     "--cuda_graph", "--async_cpu",
 )
-CONFIGS = ("dense", "0.03", "0.05", "0.10", "0.20")
+CONFIGS = ("dense", *(f"{b:.2f}" for b in kv_cap.BUDGETS))  # s=0.20 dropped: docs/decisions/2026-11-27-drop-s020.md
 
 
 # ---------------------------------------------------------------------------------------
@@ -93,6 +93,11 @@ class Cell:
     dataset: str = "aime"  # "aime" (run.py's own) | "dapo" (DAPO-Math-17k, chat template, `group` per prompt)
     group: int = 8
     model: str = ""  # checkpoint dir overriding SSRL_MODEL; $VARS expanded at run time
+    temperature: float = 0.6  # 0 = greedy (exactness plan)
+    prompt_seed: int = 0  # DAPO prompt sample: 0 = validation (profiling, tuning C), 1 = evaluation
+    min_budget: int = kv_cap.NUM_MIN_BUDGET  # SparseSpec --num_min_budget (S3R paper: 192)
+    prompt_file: str = ""  # launcher=ssrl: JSONL {"text"} prompts used verbatim ($VARS expanded at run time)
+    ignore_eos: bool = False  # launcher=ssrl: every request generates exactly clip_length tokens
 
     @property
     def kv_cache(self) -> str:
@@ -111,10 +116,10 @@ class Cell:
 
 
 def plan_smoke() -> list[Cell]:
-    # Small dense and sparse runs, then the worst case for the draft-KV assert: B=256, s=0.20,
+    # Small dense and sparse runs, then the worst case for the draft-KV assert: B=256, s=S_MAX (0.10),
     # more KV demand than the capped pool holds. Asserts stay on. The first cell also
     # JIT-compiles FlashInfer (cached in ~/.cache/flashinfer/90 afterwards).
-    spec = [("B16_dense", "dense", 16, 16), ("B16_0.05", "0.05", 16, 16), ("B256_0.20", "0.20", 256, 256)]
+    spec = [("B16_dense", "dense", 16, 16), ("B16_0.05", "0.05", 16, 16), ("B256_0.10", "0.10", 256, 256)]
     return [Cell(tag, "smoke", cfg, b, n, 2048, 1, est_s=600, timeout_s=1500, asserts=True) for tag, cfg, b, n in spec]
 
 
@@ -132,7 +137,7 @@ def plan_sweep_fixed(reps: int = 2, batches: Iterable[int] = (32, 128, 256), cli
     return cells
 
 
-ROTATE_ALL = json.dumps({"type": "rotate", "budgets": [0.03, 0.05, 0.10, 0.20], "period": 4})
+ROTATE_ALL = json.dumps({"type": "rotate", "budgets": list(kv_cap.BUDGETS), "period": 4})
 LATE_CKPT = "$SSRL_SCRATCH/models/dapo-step-1400/Qwen3-1.7B"  # jaygala24/Qwen3-1.7B-DAPO-math-reasoning@step-1400
 
 
@@ -150,8 +155,157 @@ def plan_adapter_smoke() -> list[Cell]:
     ]
 
 
+def plan_exactness() -> list[Cell]:
+    # Greedy (temperature 0): with one-hot target and draft distributions, SparseSpec's rejection
+    # sampler accepts a draft token iff it is the target's argmax, so speculative output must equal
+    # dense greedy output for ANY budget sequence. bf16 kernels differ between verify (k+1 tokens)
+    # and dense decode (1 token), so near-ties can flip late; scripts/exactness.py reports where.
+    # rotate vs fixed 0.05 isolates our change: same verify path, only the drafts differ.
+    base = dict(block="exact", max_batch_size=8, num_requests=8, clip_length=2048, rep=1, est_s=300, timeout_s=1200,
+                asserts=True, launcher="ssrl", dataset="dapo", group=1, temperature=0.0)
+    return [Cell("greedy_dense", config="dense", **base),
+            Cell("greedy_0.05", config="0.05", **base),
+            Cell("greedy_0.10", config="0.10", **base),
+            Cell("greedy_rotate", config="0.05", policy=json.dumps({"type": "rotate", "budgets": list(kv_cap.BUDGETS),
+                                                                    "period": 1}), **base)]
+
+
+CHECKPOINTS = {"base": "", "step1400": LATE_CKPT}  # "" = SSRL_MODEL (Qwen/Qwen3-1.7B, step 0 of that RL run)
+
+
+def plan_profile_rollout(batches: Iterable[int] = (64, 256), clip: int = 16384, prompts: int = 64,
+                         group: int = 8) -> list[Cell]:
+    # Within-rollout dynamics on GRPO-shaped batches: `prompts` DAPO-Math problems x `group` samples,
+    # natural lengths up to `clip` so the active batch drains into a long tail. Speculative cells rotate
+    # all budgets every 4 windows (32 iterations), so each s is measured at matched (B, M); dense cells
+    # log the same per-iteration fields, for the fallback crossover. Asserts off, as in the sweep.
+    cells = []
+    for ck, path in CHECKPOINTS.items():
+        for b in batches:
+            base = dict(block=f"{ck}_B{b}", max_batch_size=b, num_requests=prompts * group, clip_length=clip, rep=1,
+                        est_s=1200, timeout_s=3600, asserts=False, launcher="ssrl", dataset="dapo", group=group,
+                        model=path)
+            cells += [Cell(f"{ck}_B{b}_rotate", config="0.05", policy=ROTATE_ALL, **base),
+                      Cell(f"{ck}_B{b}_dense", config="dense", **base)]
+    return cells
+
+
+WINDOW_MODEL = "results/calibration/window_model.json"  # scripts/fit_window_model.py on profile_rollout's rotate logs
+ADAPTIVE = json.dumps({"type": "adaptive", "model": WINDOW_MODEL, "budgets": list(kv_cap.BUDGETS), "explore_every": 16})
+EVAL_CONFIGS = ("dense", *(f"{b:.2f}" for b in kv_cap.BUDGETS), "adaptive")
+
+
+def plan_eval_adaptive(reps: int = 2, batches: Iterable[int] = (64, 256), clip: int = 16384, prompts: int = 64,
+                       group: int = 8) -> list[Cell]:
+    # A (dense), B (s=0.05), every fixed s (C = the one best on the validation prompts, i.e. on the
+    # profiling runs, seed 0), D (adaptive). Evaluation prompts: seed 1, the same for every config.
+    # Same workload shape as profile_rollout; config order rotates per block against drift.
+    cells, block = [], 0
+    for rep in range(1, reps + 1):
+        for ck, path in CHECKPOINTS.items():
+            for b in batches:
+                base = dict(block=f"rep{rep}_{ck}_B{b}", max_batch_size=b, num_requests=prompts * group,
+                            clip_length=clip, rep=rep, est_s=1200, timeout_s=3600, asserts=False, launcher="ssrl",
+                            dataset="dapo", group=group, model=path, prompt_seed=1)
+                for i in range(len(EVAL_CONFIGS)):
+                    cfg = EVAL_CONFIGS[(i + block) % len(EVAL_CONFIGS)]
+                    if cfg == "adaptive":
+                        cells.append(Cell(f"rep{rep}_{ck}_B{b}_adaptive", config="0.05", policy=ADAPTIVE, **base))
+                    else:
+                        cells.append(Cell(f"rep{rep}_{ck}_B{b}_{cfg}", config=cfg, **base))
+                block += 1
+    return cells
+
+
+# --- reproduction of S3R (arXiv 2610.13202) rollout settings, Qwen3-1.7B ----------------------
+# Their rollouts: DAPO-Math-17k, chat template (thinking on), G = 8, temperature 1.0 (no top-p/k),
+# 16K max response, k = 6, s = 0.05, minimum draft budget 192 (paper App. C.2).
+PAPER = dict(temperature=1.0, min_budget=192)
+PAPER_MIN_BUDGET = PAPER["min_budget"]
+
+
+def plan_paper_rollout(reps: int = 2, batch: int = 256, prompts: int = 64, group: int = 8,
+                       clip: int = 16384) -> list[Cell]:
+    # Phase 2: RL-shaped rollouts at the paper's settings on base Qwen3-1.7B (their step 0; responses ~10K
+    # tokens, in their 6.5-10K regime). Up to 256 concurrent requests, like one of their rollout replicas.
+    # dense vs s = 0.05 reproduces the rollout speedup (target ~1.5-1.6x, App. F.3 / Table 1). The rotate
+    # cell measures every budget at matched states: the controller's calibration data at these settings
+    # (scripts/fit_window_model.py, scripts/analyze_rotation.py). Profiling prompts (seed 0).
+    cells, block = [], 0
+    for rep in range(1, reps + 1):
+        base = dict(block=f"rep{rep}_base_B{batch}", max_batch_size=batch, num_requests=prompts * group,
+                    clip_length=clip, rep=rep, est_s=1200, timeout_s=3600, asserts=False, launcher="ssrl",
+                    dataset="dapo", group=group, **PAPER)
+        pair = [Cell(f"rep{rep}_base_B{batch}_dense", config="dense", **base),
+                Cell(f"rep{rep}_base_B{batch}_0.05", config="0.05", **base)]
+        cells += pair[::-1] if block % 2 else pair  # alternate order against drift
+        block += 1
+    cells.append(Cell(f"base_B{batch}_rotate", block=f"rotate_base_B{batch}", config="0.05", policy=ROTATE_ALL,
+                      max_batch_size=batch, num_requests=prompts * group, clip_length=clip, rep=1, est_s=1200,
+                      timeout_s=3600, asserts=False, launcher="ssrl", dataset="dapo", group=group, **PAPER))
+    return cells
+
+
+BUNDLE_DIR = "$SSRL_SCRATCH/data/bundles"  # scripts/make_bundles.py writes <ckpt>_b<i>.jsonl here
+BUNDLE_SOURCES = {"base": ""}  # checkpoint -> path; continuations come from the model being timed
+BUNDLE_LEN, BUNDLE_SIZE, N_BUNDLES = 8192, 64, 3
+
+
+def plan_bundles(n: int = 384) -> list[Cell]:
+    # Continuations for the budget sweep (paper App. F.2.3: "three fixed bundles of mathematical continuations
+    # sampled at temperature one"). One sample per DAPO prompt (seed 2: disjoint from profiling/evaluation draws),
+    # natural stopping, cap BUNDLE_LEN tokens (run.py's clip_length bounds prompt + output); make_bundles.py keeps
+    # those that reach the cap. s = 0.05 gives
+    # dense-distributed samples, faster.
+    return [Cell(f"gen_{ck}", block=f"gen_{ck}", config="0.05", max_batch_size=256, num_requests=n,
+                 clip_length=BUNDLE_LEN, rep=1, est_s=900, timeout_s=3000, asserts=False, launcher="ssrl",
+                 dataset="dapo", group=1, prompt_seed=2, model=path, **PAPER)
+            for ck, path in BUNDLE_SOURCES.items()]
+
+
+SWEEP_BUDGETS = ("0.03", "0.05", "0.10", "0.20", "0.35", "0.50")  # paper Fig. 12
+SWEEP_CONFIGS = ("dense", *SWEEP_BUDGETS)
+SWEEP_DRAFT_KV = 512 * 1024  # s = 0.5 x 64 requests x ~10K context ~ 330K drafted KV in the worst iteration
+
+
+def plan_budget_sweep(new_tokens: int = 2048) -> list[Cell]:
+    # Paper Fig. 12 / App. F.2.3: B = 64 requests starting at S ~ 8K, fixed concurrency, EOS disabled, no
+    # offloading (64 x 10.4K = 666K tokens fits the 785K pool), k = 6, minimum budget 192, temperature 1.
+    # One run per bundle and config; config order rotates per bundle. Speedup = steady-state committed tok/s
+    # vs dense on the same bundle (scripts/analyze_budget_sweep.py).
+    cells, block = [], 0
+    for ck, path in BUNDLE_SOURCES.items():
+        for i in range(1, N_BUNDLES + 1):
+            for j in range(len(SWEEP_CONFIGS)):
+                cfg = SWEEP_CONFIGS[(j + block) % len(SWEEP_CONFIGS)]
+                # clip_length bounds prompt + output (run.py): ~8K context + new_tokens generated
+                cells.append(Cell(f"{ck}_b{i}_{cfg}", block=f"{ck}_b{i}", config=cfg, max_batch_size=BUNDLE_SIZE,
+                                  num_requests=BUNDLE_SIZE, clip_length=BUNDLE_LEN + new_tokens, rep=i, est_s=300, timeout_s=1500,
+                                  asserts=False, launcher="ssrl", model=path, ignore_eos=True,
+                                  prompt_file=f"{BUNDLE_DIR}/{ck}_b{i}.jsonl", **PAPER))
+            block += 1
+    return cells
+
+
 PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed": plan_sweep_fixed,
-                                              "adapter_smoke": plan_adapter_smoke}
+                                              "adapter_smoke": plan_adapter_smoke,
+                                              "profile_rollout": plan_profile_rollout, "exactness": plan_exactness,
+                                              "eval_adaptive": plan_eval_adaptive,
+                                              "paper_rollout": plan_paper_rollout, "bundles": plan_bundles,
+                                              "budget_sweep": plan_budget_sweep}
+PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep")
+# Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
+PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS))}
+# Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
+PLAN_MIN_BUDGET: dict[str, int] = {p: PAPER_MIN_BUDGET for p in PAPER_PLANS}
+# SparseSpec's draft-KV buffer for a plan (raised in memory via SSRL_MAX_DRAFT_KV). Default 131,072.
+PLAN_DRAFT_KV: dict[str, int] = {"budget_sweep": SWEEP_DRAFT_KV}
+
+
+def plan_cap(plan: str, model: str) -> dict:
+    return kv_cap.compute(model, s_max=PLAN_S_MAX.get(plan, kv_cap.S_MAX),
+                          num_min_budget=PLAN_MIN_BUDGET.get(plan, kv_cap.NUM_MIN_BUDGET),
+                          max_draft_kv=PLAN_DRAFT_KV.get(plan, kv_cap.MAX_TOTAL_DRAFT_KV_LEN))
 
 
 def run_py_args(cell: Cell, model: str, max_mem_gb: int, result_dir: str) -> list[str]:
@@ -159,6 +313,9 @@ def run_py_args(cell: Cell, model: str, max_mem_gb: int, result_dir: str) -> lis
         "--model_name", model, "--num_requests", str(cell.num_requests), "--max_batch_size", str(cell.max_batch_size),
         "--clip_length", str(cell.clip_length), "--max_mem_per_rank", str(max_mem_gb), "--kv_cache", cell.kv_cache,
         "--budget_ratio", f"{cell.budget_ratio:g}", *COMMON_FLAGS, "--result_dir", result_dir,
+        # argparse keeps the last --temperature: only cells that differ from COMMON_FLAGS' 0.6 add one
+        *([] if cell.temperature == 0.6 else ["--temperature", f"{cell.temperature:g}"]),
+        *([] if cell.min_budget == kv_cap.NUM_MIN_BUDGET else ["--num_min_budget", str(cell.min_budget)]),
     ]
 
 
@@ -406,26 +563,48 @@ def _gib(b: int | None) -> str:
     return "unknown" if b is None else f"{b / 2**30:.0f} GiB"
 
 
-def _job_cgroup_dirs() -> list[Path]:
-    """This process's cgroup-v2 directory and its ancestors (job_X holds the --mem limit)."""
+CGROUP_ROOT = Path("/sys/fs/cgroup")
+
+
+def _job_cgroup_dirs(proc_cgroup: str | None = None, root: Path = CGROUP_ROOT) -> list[tuple[str, Path]]:
+    """(version, dir) for this process's memory cgroup and its ancestors, nearest first.
+
+    cgroup v2: the "0::<path>" line, files memory.max / memory.events. cgroup v1 (Engaging's
+    compute nodes, RHEL 8): the "<n>:...memory...:<path>" line under <root>/memory, files
+    memory.limit_in_bytes / memory.oom_control. A v2-only reader saw nothing there, so job
+    30703499's host OOM went undetected and was retried as a plain SIGKILL.
+    """
     try:
-        line = next(l for l in Path("/proc/self/cgroup").read_text().splitlines() if l.startswith("0::"))
-    except (OSError, StopIteration):
+        text = proc_cgroup if proc_cgroup is not None else Path("/proc/self/cgroup").read_text()
+    except OSError:
         return []
-    d, out = Path("/sys/fs/cgroup") / line[3:].lstrip("/"), []
-    while d != Path("/sys/fs/cgroup") and d != d.parent:
-        out.append(d)
-        d = d.parent
+    found: list[tuple[str, Path]] = []
+    for line in text.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        _, ctrls, rel = parts
+        if "memory" in ctrls.split(","):
+            found = [("v1", root / "memory" / rel.lstrip("/"))]
+            break
+        if ctrls == "" and not found:
+            found = [("v2", root / rel.lstrip("/"))]
+    out = []
+    for ver, d in found:
+        base = root / "memory" if ver == "v1" else root
+        while d != base and d != d.parent:
+            out.append((ver, d))
+            d = d.parent
     return out
 
 
-def job_mem_limit_bytes() -> int | None:
-    """The tightest memory.max above us, else Slurm's --mem; None outside a limited job."""
+def job_mem_limit_bytes(proc_cgroup: str | None = None, root: Path = CGROUP_ROOT) -> int | None:
+    """The tightest memory limit above us, else Slurm's --mem; None outside a limited job."""
     limits = []
-    for d in _job_cgroup_dirs():
+    for ver, d in _job_cgroup_dirs(proc_cgroup, root):
         with contextlib.suppress(OSError, ValueError):
-            v = (d / "memory.max").read_text().strip()
-            if v != "max":
+            v = (d / ("memory.max" if ver == "v2" else "memory.limit_in_bytes")).read_text().strip()
+            if v != "max" and int(v) < 2**60:  # v1 reports "unlimited" as ~2^63
                 limits.append(int(v))
     if limits:
         return min(limits)
@@ -433,14 +612,14 @@ def job_mem_limit_bytes() -> int | None:
     return int(mb) * 2**20 if mb and mb.isdigit() else None
 
 
-def oom_kill_count() -> int | None:
-    """Host OOM kills in this job so far (memory.events counts descendants)."""
+def oom_kill_count(proc_cgroup: str | None = None, root: Path = CGROUP_ROOT) -> int | None:
+    """Host OOM kills in this job so far (both versions count descendants' kills)."""
     counts = []
-    for d in _job_cgroup_dirs():
+    for ver, d in _job_cgroup_dirs(proc_cgroup, root):
         with contextlib.suppress(OSError, ValueError):
-            for l in (d / "memory.events").read_text().splitlines():
-                k, _, v = l.partition(" ")
-                if k == "oom_kill":
+            for l in (d / ("memory.events" if ver == "v2" else "memory.oom_control")).read_text().splitlines():
+                key, _, v = l.partition(" ")
+                if key == "oom_kill":
                     counts.append(int(v))
     return max(counts) if counts else None
 
@@ -506,12 +685,20 @@ class Runner:
                 *run_py_args(cell, cell.model_path(self.model), self.cap["max_mem_per_rank_gb"], str(rdir))]
         env = dict(os.environ, PYTHONFAULTHANDLER="1")
         env.pop("PYTHONOPTIMIZE", None)
-        for k in ("SSRL_POLICY", "SSRL_ITER_LOG", "SSRL_DATASET", "SSRL_GROUP"):
+        for k in ("SSRL_POLICY", "SSRL_ITER_LOG", "SSRL_DATASET", "SSRL_GROUP", "SSRL_PROMPT_SEED", "SSRL_PROMPT_FILE",
+                  "SSRL_IGNORE_EOS", "SSRL_MAX_DRAFT_KV"):
             env.pop(k, None)
         if cell.launcher == "ssrl":
             env.update(SSRL_POLICY=cell.policy or json.dumps({"type": "fixed"}), SSRL_ITER_LOG=str(rdir / "iterations.jsonl"))
+            draft_kv = self.cap.get("max_draft_kv", kv_cap.MAX_TOTAL_DRAFT_KV_LEN)
+            if draft_kv != kv_cap.MAX_TOTAL_DRAFT_KV_LEN:  # the pool cap assumed this buffer size
+                env["SSRL_MAX_DRAFT_KV"] = str(draft_kv)
+            if cell.prompt_file:
+                env["SSRL_PROMPT_FILE"] = os.path.expandvars(cell.prompt_file)
+            if cell.ignore_eos:
+                env["SSRL_IGNORE_EOS"] = "1"
         if cell.dataset == "dapo":
-            env.update(SSRL_DATASET="dapo", SSRL_GROUP=str(cell.group))
+            env.update(SSRL_DATASET="dapo", SSRL_GROUP=str(cell.group), SSRL_PROMPT_SEED=str(cell.prompt_seed))
         if not cell.asserts:
             env["PYTHONOPTIMIZE"] = "1"
         timeout = max(60.0, min(cell.timeout_s, self.time_left() - SAFETY_S / 2))
@@ -753,7 +940,10 @@ def cmd_probe(a: argparse.Namespace) -> int:
     return 0
 
 
-PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "adapter_smoke": "sweep_fixed.sbatch"}
+PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "adapter_smoke": "sweep_fixed.sbatch",
+                "profile_rollout": "sweep_fixed.sbatch", "exactness": "sweep_fixed.sbatch",
+                "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
+                "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch"}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")
 
@@ -876,7 +1066,7 @@ def cmd_check(a: argparse.Namespace) -> int:
     cap: dict = {}
 
     def c_kvcap() -> str:
-        cap.update(kv_cap.compute(model))
+        cap.update(plan_cap(a.plan, model))
         for c in cells:
             need(c.max_batch_size <= cap["max_batch_size"], f"{c.tag}: B {c.max_batch_size} > cap's {cap['max_batch_size']}")
             need(c.budget_ratio <= cap["s_max"] + 1e-12, f"{c.tag}: s {c.budget_ratio} > cap's s_max {cap['s_max']}")
@@ -903,7 +1093,14 @@ def cmd_check(a: argparse.Namespace) -> int:
             for c in cells:
                 if c.policy:
                     pol = json.loads(c.policy)
-                    need(pol.get("type") in {"fixed", "rotate"}, f"{c.tag}: policy type {pol.get('type')} not runnable yet")
+                    need(pol.get("type") in {"fixed", "rotate", "adaptive"}, f"{c.tag}: unknown policy type {pol.get('type')}")
+                    if pol.get("type") == "adaptive":
+                        mp = ROOT / pol["model"]
+                        need(mp.exists(), f"{c.tag}: calibration {mp} missing: run scripts/fit_window_model.py on profiling logs")
+                        from sparsespec_rl.controller.window import WindowModel  # noqa: PLC0415
+
+                        wm = WindowModel.load(mp)
+                        need(all(f"s={b:g}" in wm.alpha for b in pol["budgets"]), f"{c.tag}: calibration lacks some budgets")
                     for b in pol.get("budgets", [pol.get("budget")] if pol.get("budget") is not None else []):
                         need(0 < float(b) <= cap["s_max"] + 1e-12, f"{c.tag}: budget {b} outside (0, s_max={cap['s_max']}]")
             notes.append("hook imports")
@@ -985,7 +1182,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         signal.signal(s, _on_signal)
     model = os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
     store = Store(Path(a.out), PLANS[a.plan]())
-    cap = kv_cap.compute(model)
+    cap = plan_cap(a.plan, model)
     _atomic_write(Path(a.out) / "kv_cap.json", json.dumps(cap, indent=2))
     runner = Runner(store, model, Path(os.environ["SSRL_SPARSESPEC_DIR"]) / "serve", cap)
     try:
