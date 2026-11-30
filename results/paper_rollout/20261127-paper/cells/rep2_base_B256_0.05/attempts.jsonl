@@ -1,0 +1,1 @@
+{"t": 1795826809.635711, "job": "30753563", "host": "node3100", "pid": 1015529, "node": "node3100", "attempt": 1, "rc": 0, "duration_s": 650.1, "log": "results/paper_rollout/20261127-paper/cells/rep2_base_B256_0.05/attempt1.log", "outcome": "ok", "output_tok_s": 8173.97}

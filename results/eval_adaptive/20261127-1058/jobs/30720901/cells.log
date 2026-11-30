@@ -1,0 +1,16 @@
+==== [12:18:35] rep2_step1400_B256_0.05 attempt 1 (timeout 3600s)
+     -> ok
+==== [12:22:10] rep2_step1400_B256_0.10 attempt 1 (timeout 3600s)
+     -> ok
+==== [12:25:41] rep2_step1400_B256_adaptive attempt 1 (timeout 3600s)
+     -> ok
+==== [12:29:20] rep2_step1400_B256_dense attempt 1 (timeout 3600s)
+     -> ok
+==== [12:32:47] rep2_step1400_B256_0.03 attempt 1 (timeout 3600s)
+     -> ok
+==== [12:36:23] rep1_base_B64_0.10 attempt 1 (timeout 3600s)
+     -> ok
+==== [12:53:50] rep2_base_B64_0.10 attempt 1 (timeout 3201s)
+     -> ok
+==== [13:11:37] rep2_base_B256_adaptive attempt 1 (timeout 2134s)
+     -> ok

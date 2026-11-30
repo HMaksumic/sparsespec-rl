@@ -1,0 +1,40 @@
+Job Args:
+{'model_name': 'Qwen/Qwen3-1.7B', 'max_batch_size': 256, 'num_requests': 512, 'admit_policy': 'offloading', 'tp_ranks': 1, 'kv_cache': 'pillar', 'eos_token_id': [151645, 151643, 151645, None], 'enable_wandb': False, 'async_cpu': True, 'enable_cuda_graph': True, 'chunk_size': 2048, 'batch_policy': 'greedy', 'trace_name': 'aime', 'temperature': 1.0, 'enable_torch_profiler': False, 'profiler_result_dir': '/orcd/scratch/orcd/012/hamzamak/ssrl/results/paper_rollout/20261127-paper/cells/rep2_base_B256_0.05/attempt1', 'spec_stride': 6, 'budget_ratio': 0.05, 'num_min_budget': 192, 'num_sink_tokens': 4}
+Model Config:
+ModelArgs(max_position_embeddings=40960, scaling_factor=1.0, low_freq_factor=None, high_freq_factor=None, vocab_size=151936, num_hidden_layers=28, num_attention_heads=16, num_key_value_heads=8, hidden_size=2048, intermediate_size=6144, head_dim=128, rope_theta=1000000, rms_norm_eps=1e-06, attention_bias=False, tie_word_embeddings=True, eos_token_id=151645, original_max_position_embeddings=None, model_name='/orcd/scratch/orcd/012/hamzamak/ssrl/hf/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/config.json')
+Benchmarking Results:
++-----------------------------+-----------------+
+| Metric                      |           Value |
++=============================+=================+
+| time (s)                    |   569.238       |
++-----------------------------+-----------------+
+| Finished Requests           |   512           |
++-----------------------------+-----------------+
+| Total Input Tokens          | 76768           |
++-----------------------------+-----------------+
+| Total Output Tokens         |     4.65294e+06 |
++-----------------------------+-----------------+
+| Avg. Input Tokens           |   149.94        |
++-----------------------------+-----------------+
+| Avg. Output Tokens          |  9087.77        |
++-----------------------------+-----------------+
+| Input Throughput (tok/s)    |   134.86        |
++-----------------------------+-----------------+
+| Output Throughput (tok/s)   |  8173.97        |
++-----------------------------+-----------------+
+| Total Throughput (tok/s)    |  8308.84        |
++-----------------------------+-----------------+
+| Graph Captured Tokens       |     1.0538e+07  |
++-----------------------------+-----------------+
+| Graph Padded Tokens         |     3.33862e+06 |
++-----------------------------+-----------------+
+| Graph Captured Ratio        |    99.96        |
++-----------------------------+-----------------+
+| Graph Padded Ratio          |    31.67        |
++-----------------------------+-----------------+
+| Accepted Speculative Tokens |     3.84853e+06 |
++-----------------------------+-----------------+
+| Total Speculative Tokens    |     4.83033e+06 |
++-----------------------------+-----------------+
+| Acceptance Rate             |    79.67        |
++-----------------------------+-----------------+

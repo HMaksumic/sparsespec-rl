@@ -1,0 +1,28 @@
+{
+  "coef": [
+    0.0026099819320752515,
+    1.4734991785604103e-05,
+    4.4449804148476566e-08,
+    5.882473289795652e-09
+  ],
+  "alpha": {
+    "s=0.03": 0.7555910146176965,
+    "s=0.05": 0.7799028622218453,
+    "s=0.1": 0.822333400809113
+  },
+  "k": 6,
+  "cycle": 8,
+  "num_min_budget": 128,
+  "window": 8,
+  "meta": {
+    "windows": 20403,
+    "rmse_s": 0.0005178610504649524,
+    "mean_iter_s": 0.006793190686567639,
+    "sources": [
+      "results/profile_rollout/20261127-0900/cells/base_B256_rotate/attempt1/iterations.jsonl",
+      "results/profile_rollout/20261127-0900/cells/base_B64_rotate/attempt1/iterations.jsonl",
+      "results/profile_rollout/20261127-0900/cells/step1400_B256_rotate/attempt1/iterations.jsonl",
+      "results/profile_rollout/20261127-0900/cells/step1400_B64_rotate/attempt1/iterations.jsonl"
+    ]
+  }
+}
