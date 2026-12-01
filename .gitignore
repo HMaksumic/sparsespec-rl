@@ -7,3 +7,9 @@ __pycache__/
 logs/
 results/scratch/
 env.sh
+.conda-sparsespec/
+.cache/
+models/
+third_party/
+.inference-setup.lock
+.docs

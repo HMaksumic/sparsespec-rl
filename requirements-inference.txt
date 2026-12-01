@@ -1,0 +1,12 @@
+# Ported from the working ORCD setup. Native forks are pinned by the SparseSpec checkout.
+torch==2.8.0
+torchvision==0.23.0
+torchaudio==2.8.0
+transformers==4.55.2
+huggingface-hub>=0.34,<1
+safetensors>=0.5,<1
+setuptools>=77.0.3,<80
+setuptools-scm>=8
+wheel
+packaging>=24.2
+ninja

@@ -7,7 +7,9 @@ invariants and schedule: [.claude/agents/sparsespec-rl.md](.claude/agents/sparse
 Every design decision is explained in [docs/design-report.pdf](docs/design-report.pdf)
 (source: `docs/design-report.tex`, build with `latexmk -pdf`).
 
-## Quickstart (no GPU needed)
+## CPU quickstart (tests and synthetic simulation)
+
+The CPU tests and synthetic simulator below do not require a GPU.
 
 ```bash
 pip install -e '.[dev]'        # or just: python -m pytest  (pythonpath is configured)
@@ -20,6 +22,12 @@ python scripts/simulate.py --eval-alpha-scale 0.9  # eval checkpoint drafts wors
 calibration, then tuning C, then evaluating A–E and the ablations. It writes
 `profile_rounds.csv`, `headroom.json`, `summary.json` and per-config `traces/`.
 **Synthetic numbers are for pipeline development only.**
+
+## Real inference (GPU required)
+
+Real Qwen3-1.7B inference with fixed-budget SparseSpec or vLLM, weight loading, server sync, and GPU smoke tests: [docs/inference.md](docs/inference.md). SparseSpec has passed its server smoke test; vLLM startup is still under diagnosis. Adaptive GPU execution is still planned.
+
+On ORCD, `bash scripts/run_inference.sh sparsespec_fixed` prepares missing dependencies and Qwen weights inside this repo on the login node, then submits the inference test to Slurm for a GPU allocation. Completed setup/download steps are reused; no sibling repo is required. Use `vllm` or `diagnose_vllm` to select the other GPU test modes.
 
 ## Layout
 
