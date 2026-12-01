@@ -45,6 +45,8 @@ def startup_diagnostics(model):
     print("LD_LIBRARY_PATH:", os.environ.get("LD_LIBRARY_PATH"), flush=True)
     print("address-space limit:", resource.getrlimit(resource.RLIMIT_AS), flush=True)
     print("VLLM_USE_V1:", os.environ.get("VLLM_USE_V1", "default"), flush=True)
+    print("VLLM_ALLOW_INSECURE_SERIALIZATION:",
+          os.environ.get("VLLM_ALLOW_INSECURE_SERIALIZATION", "adapter enables for local callbacks"), flush=True)
     for package in ("torch", "vllm", "transformers", "flashinfer-python"):
         try:
             dist = importlib.metadata.distribution(package)

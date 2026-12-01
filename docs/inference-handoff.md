@@ -56,6 +56,14 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Validation and task 4: Engaging evaluation
 
+- Job `31217359` on L40S passed CUDA/native-extension checks, loaded Qwen, and
+  captured CUDA graphs. Its first generation call failed because vLLM V1 rejected
+  the Python callback sent by `collective_rpc`. The vLLM adapter now sets
+  `VLLM_ALLOW_INSECURE_SERIALIZATION=1` before importing vLLM/spawning workers;
+  memory metrics and weight updates both need this callback transport. This is
+  for trusted local worker callbacks, not an externally exposed RPC service.
+  No manual environment export is needed. The fix still needs a GPU rerun;
+  no dependency reinstall is indicated by this log.
 - After syncing/preparing the checkout, launch **one correctness suite**:
 
 ```bash

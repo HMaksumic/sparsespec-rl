@@ -2,6 +2,7 @@
 
 import gc
 import logging
+import os
 import time
 from functools import partial
 from typing import Any
@@ -31,6 +32,11 @@ class VLLM:
     def __init__(self, model_path, *, max_model_len=4096, gpu_memory_utilization=0.25,
                  enforce_eager=False):
         logger = logging.getLogger(__name__)
+        # V1 serializes our trusted local memory/weight callbacks across workers.
+        # Set this before importing vLLM and spawning its engine process.
+        os.environ["VLLM_ALLOW_INSECURE_SERIALIZATION"] = "1"
+        logger.info("vLLM local callback serialization: %s",
+                    os.environ["VLLM_ALLOW_INSECURE_SERIALIZATION"])
         logger.info("vLLM stage: import torch and LLM")
         import torch
         from vllm import LLM
