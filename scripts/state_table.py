@@ -32,6 +32,7 @@ from sparsespec_rl.analysis.iterlog import bin_label, cell_log, load_iterations,
 
 WINDOW = 8
 MIN_TIME_S = 1.0  # a (workload, config, bin) cell needs this much wall time to be reported
+CONTROLLERS = ("adaptive", "anchored")  # v1 (window.py) and v2 (anchored.py): one column each
 
 
 def cell_config(cell: Path) -> str:
@@ -41,7 +42,7 @@ def cell_config(cell: Path) -> str:
     policy = res.get("policy") or ""
     policy = json.loads(policy) if isinstance(policy, str) and policy.startswith("{") else (policy or {})
     kind = policy.get("type", "fixed") if isinstance(policy, dict) else "fixed"
-    if kind in ("rotate", "adaptive"):
+    if kind in CONTROLLERS or kind == "rotate":
         return kind
     cfg = str(res.get("config") or cell.name.rsplit("_", 1)[-1])
     return "dense" if cfg == "dense" else f"s={float(cfg):g}"
@@ -49,7 +50,7 @@ def cell_config(cell: Path) -> str:
 
 def workload(tag: str, config: str) -> str:
     tag = re.sub(r"^rep\d+_", "", tag)
-    token = {"dense": "dense", "rotate": "rotate", "adaptive": "adaptive"}.get(config)
+    token = config if config in ("dense", "rotate", *CONTROLLERS) else None
     tokens = [token] if token else [config[2:], f"{float(config[2:]):.2f}"]
     for t in tokens:
         tag = re.sub(rf"(^|_){re.escape(t)}(_|$)", lambda m: "_" if m.group(1) and m.group(2) else "", tag)
@@ -105,8 +106,9 @@ def table(acc: dict) -> dict:
                     row["best_spec_vs_dense"] = spec[best] / thr["dense"] - 1
                 if "s=0.05" in spec:
                     row["best_spec_vs_0.05"] = spec[best] / spec["s=0.05"] - 1
-                if "adaptive" in thr:
-                    row["adaptive_vs_best_spec"] = thr["adaptive"] / spec[best] - 1
+                for ctl in CONTROLLERS:
+                    if ctl in thr:
+                        row[f"{ctl}_vs_best_spec"] = thr[ctl] / spec[best] - 1
             if dense_total and "dense" in thr:
                 row["share"] = cols["dense"][b][1] / dense_total
             rows[bin_label(b)] = row
@@ -125,19 +127,17 @@ def markdown(tab: dict) -> str:
     lines = []
     for wl, t in tab.items():
         spec = sorted((c for c in t["configs"] if c.startswith("s=")), key=lambda c: float(c[2:]))
-        cols = [c for c in ("dense", *spec, "adaptive") if c in t["configs"]]
+        controllers = [c for c in CONTROLLERS if c in t["configs"]]
+        cols = [c for c in ("dense", *spec) if c in t["configs"]] + controllers
         lines += [f"### {wl}", "", "Overall committed tok/s (windows with B > 0): " +
                   ", ".join(f"{c} {t['overall_tok_s'][c]:,.0f}" for c in cols if c in t["overall_tok_s"]), ""]
-        head = ["State", *cols, "Best spec", "Best spec vs dense", "Best vs s=0.05"]
-        if "adaptive" in cols:
-            head.append("Adaptive vs best")
-        head.append("Dense time share")
+        head = ["State", *cols, "Best spec", "Best spec vs dense", "Best vs s=0.05",
+                *(f"{c.capitalize()} vs best" for c in controllers), "Dense time share"]
         lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
         for b, r in t["by_state"].items():
             cells = [b, *(f"{r['tok_s'][c]:,.0f}" if c in r["tok_s"] else "" for c in cols), r.get("best_spec", ""),
-                     pct(r.get("best_spec_vs_dense")), pct(r.get("best_spec_vs_0.05"))]
-            if "adaptive" in cols:
-                cells.append(pct(r.get("adaptive_vs_best_spec")))
+                     pct(r.get("best_spec_vs_dense")), pct(r.get("best_spec_vs_0.05")),
+                     *(pct(r.get(f"{c}_vs_best_spec")) for c in controllers)]
             cells.append("" if "share" not in r else f"{100 * r['share']:.1f}%")
             lines.append("| " + " | ".join(cells) + " |")
         lines.append("")

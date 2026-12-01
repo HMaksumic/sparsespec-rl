@@ -12,7 +12,7 @@
   },
   "k": 6,
   "cycle": 8,
-  "num_min_budget": 128,
+  "num_min_budget": 192,
   "window": 8,
   "meta": {
     "windows": 5836,
