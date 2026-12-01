@@ -1,2 +1,0 @@
-{"t": 1795801978.6968305, "job": "30722221", "host": "node4800", "pid": 2482335, "node": "node4800", "outcome": "abandoned", "reason": "owner died", "owner": {"job": "30722689", "host": "node4600", "pid": 1942775, "node": "node4600", "t": 1795801116.2192183}}
-{"t": 1795803375.2161818, "job": "30722221", "host": "node4800", "pid": 2482335, "node": "node4800", "attempt": 2, "rc": 0, "duration_s": 1396.4, "log": "results/eval_adaptive/20261127-1058/cells/rep1_base_B256_dense/attempt2.log", "outcome": "ok", "output_tok_s": 4529.5}

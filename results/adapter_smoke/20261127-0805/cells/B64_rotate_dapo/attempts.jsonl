@@ -1,1 +1,0 @@
-{"t": 1795785707.9959264, "job": "30701966", "host": "node4300", "pid": 602002, "node": "node4300", "attempt": 1, "rc": 0, "duration_s": 133.7, "log": "results/adapter_smoke/20261127-0805/cells/B64_rotate_dapo/attempt1.log", "outcome": "ok", "output_tok_s": 8729.13}

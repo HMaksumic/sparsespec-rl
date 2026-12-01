@@ -1,1 +1,0 @@
-{"t": 1795798988.6531217, "job": "30714317", "host": "node5000", "pid": 2206594, "node": "node5000", "attempt": 1, "rc": 0, "duration_s": 943.6, "log": "results/eval_adaptive/20261127-1058/cells/rep1_base_B64_0.03/attempt1.log", "outcome": "ok", "output_tok_s": 6410.29}

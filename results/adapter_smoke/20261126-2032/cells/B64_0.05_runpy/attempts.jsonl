@@ -1,1 +1,0 @@
-{"t": 1795744320.3081028, "job": "30652483", "host": "node4800", "pid": 2081928, "node": "node4800", "attempt": 1, "rc": 0, "duration_s": 153.1, "log": "results/adapter_smoke/20261126-2032/cells/B64_0.05_runpy/attempt1.log", "outcome": "ok", "output_tok_s": 8884.78}

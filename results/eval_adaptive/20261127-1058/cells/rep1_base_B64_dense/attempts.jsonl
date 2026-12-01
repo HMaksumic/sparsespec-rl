@@ -1,2 +1,0 @@
-{"t": 1795796697.0332394, "job": "30714317", "host": "node5000", "pid": 2206594, "node": "node5000", "outcome": "abandoned", "reason": "owner died", "owner": {"job": "30714314", "host": "node5000", "pid": 2202587, "node": "node5000", "t": 1795795675.6367216}}
-{"t": 1795798044.6093585, "job": "30714317", "host": "node5000", "pid": 2206594, "node": "node5000", "attempt": 2, "rc": 0, "duration_s": 1347.4, "log": "results/eval_adaptive/20261127-1058/cells/rep1_base_B64_dense/attempt2.log", "outcome": "ok", "output_tok_s": 4381.08}

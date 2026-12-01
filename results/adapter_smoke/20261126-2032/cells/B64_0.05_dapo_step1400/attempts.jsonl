@@ -1,2 +1,0 @@
-{"t": 1795744640.835997, "job": "30652483", "host": "node4800", "pid": 2081928, "node": "node4800", "attempt": 1, "rc": 1, "duration_s": 8.9, "log": "results/adapter_smoke/20261126-2032/cells/B64_0.05_dapo_step1400/attempt1.log", "outcome": "failed", "reason": "python exception"}
-{"t": 1795744650.9994502, "job": "30652483", "host": "node4800", "pid": 2081928, "node": "node4800", "attempt": 2, "rc": 1, "duration_s": 10.1, "log": "results/adapter_smoke/20261126-2032/cells/B64_0.05_dapo_step1400/attempt2.log", "outcome": "failed", "reason": "python exception"}

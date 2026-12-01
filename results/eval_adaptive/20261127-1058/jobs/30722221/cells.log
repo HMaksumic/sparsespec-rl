@@ -1,6 +1,0 @@
-==== [12:36:41] rep1_base_B64_adaptive attempt 1 (timeout 3600s)
-     -> ok
-==== [12:52:58] rep1_base_B256_dense attempt 2 (timeout 3600s)
-     -> ok
-==== [13:16:15] rep2_step1400_B64_adaptive attempt 1 (timeout 2942s)
-     -> ok
