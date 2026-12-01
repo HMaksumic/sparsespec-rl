@@ -152,14 +152,17 @@ class TauEstimator:
     def _clip(self, tau: float) -> float:
         return min(float(self.k + 1), max(1.0, tau))
 
-    def update(self, s: float, context: float, tau: float, now: float) -> None:
+    def update(self, s: float, context: float, tau: float, now: float, weight: float = 1.0) -> None:
+        """Add an observation of τ at budget ``s``, worth ``weight`` (the units of ``prior_weight``)."""
         s = float(s)
         if s not in self._drift:
             raise KeyError(f"budget {s} is not tracked by this estimator")
+        if weight <= 0:
+            return
         tau = self._clip(tau)
         p = self._clip(self.prior(s, context))
-        self._drift[s].add(tau / p, 1.0, now, self.halflife)
-        self._bin.setdefault((s, self.bins.key(context)), _Stat()).add(tau, 1.0, now, self.halflife)
+        self._drift[s].add(tau / p, weight, now, self.halflife)
+        self._bin.setdefault((s, self.bins.key(context)), _Stat()).add(tau, weight, now, self.halflife)
 
     def _raw(self, s: float, context: float, now: float) -> tuple[float, float]:
         w0 = self.prior_weight
@@ -180,6 +183,10 @@ class TauEstimator:
 
     def estimate(self, s: float, context: float, now: float) -> float:
         return self.estimates(context, now)[float(s)]
+
+    def effective_weight(self, s: float, context: float, now: float) -> float:
+        """Decayed evidence behind τ̂(s) in this context bin, prior included, in ``prior_weight`` units."""
+        return self._raw(float(s), context, now)[1]
 
     def last_seen(self, s: float, context: float) -> float:
         """Round index of the last observation of ``s`` in this context bin (-inf if never)."""
