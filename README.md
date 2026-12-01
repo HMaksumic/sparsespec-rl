@@ -42,8 +42,46 @@ scripts/simulate.py end-to-end offline pipeline
 slurm/job.sbatch    generic GPU job template for Engaging
 ```
 
-Planned: `engine/sparsespec.py` (adapter + profiling instrumentation), `grpo/` (trainer,
-rewards, weight sync), `scripts/profile_sweep.py`, `scripts/headroom.py`, `analysis/plots.py`.
+`src/sparsespec_rl/grpo/` implements synchronous training, reward grading and policy
+synchronization. Planned: `engine/sparsespec.py` (round-level adapter),
+`scripts/profile_sweep.py`, `scripts/headroom.py`, `analysis/plots.py`.
+
+## GRPO training
+
+Install `pip install -e '.[grpo,dev]'` for the Hugging Face control. Native rollouts
+use the pinned SparseSpec and CUDA environment from `scripts/engaging/setup.sh`.
+Run from that environment on one allocated GPU and use the local Qwen3-1.7B
+checkpoint from `SSRL_MODEL`. Prepare the input JSONL with `scripts/prep_dapo.py`
+or use a prepared training split with `prompt_id`, `messages` and `answer` fields.
+
+~~~bash
+python -m sparsespec_rl.grpo.train --backend hf --model "$SSRL_MODEL" \
+  --data "$train_jsonl" --out results/scratch/grpo-hf.jsonl
+python -m sparsespec_rl.grpo.train --backend fixed --budget 0.05 --model "$SSRL_MODEL" \
+  --data "$train_jsonl" --out results/scratch/grpo-fixed.jsonl \
+  --export results/scratch/grpo-fixed-Qwen3-1.7B
+python -m sparsespec_rl.grpo.train --backend adaptive --model "$SSRL_MODEL" \
+  --data "$train_jsonl" --controller-model "$window_model" \
+  --out results/scratch/grpo-adaptive.jsonl
+~~~
+
+`--backend dense` runs the native dense baseline. Adaptive rollouts use the
+existing anchored controller and SparseSpec hook to choose sparse budgets within a
+batch. All native training uses synchronous scheduling. Fit its window model
+from separate calibration prompts by running fixed budgets with `--steps 1` and
+distinct `--profile-dir` paths under the same generation settings. Profile at
+least two budgets, including the intended default. With the default draft length
+and KV floor, fit with `python scripts/fit_window_model.py --window 7 --cycle 7
+--out "$window_model" results/scratch/grpo-profile-*/*.jsonl`. Use matching
+`--draft-length` and `--min-budget` when training with a different calibration.
+
+The trainer generates a group per prompt, scores EOS-terminated answers, and
+optimizes the clipped group-relative objective. Native rollouts use one frozen
+policy throughout the batch. After a nonzero update, the trainer copies the
+fused weights in-process and publishes the next policy version after CUDA
+synchronizes. The step log records both versions and the adaptive budget
+decisions. Start with an output cap long enough to see final answers and mixed
+rewards. New result and export directories belong under `results/scratch/`.
 
 ## How the pieces fit
 

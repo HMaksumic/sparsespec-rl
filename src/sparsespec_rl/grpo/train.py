@@ -1,0 +1,287 @@
+"""Train a Qwen policy with synchronous GRPO rollouts."""
+
+import argparse
+from dataclasses import asdict
+from hashlib import sha256
+import json
+from math import isfinite
+import os
+from pathlib import Path
+import random
+from statistics import mean
+from time import perf_counter
+
+import torch
+
+from .rewards import DAPO_SUFFIX, score_completion
+from .rollouts import Generation, HFDenseBackend, Prompt, chat_tokens, response_logprobs
+
+
+def group_advantages(rewards):
+    centered = rewards - rewards.mean(dim=-1, keepdim=True)
+    return centered / rewards.std(dim=-1, keepdim=True, unbiased=False).clamp_min(1e-6)
+
+
+def grpo_loss(current, old, advantage, clip, reference=None, beta=0.0):
+    ratio = (current - old).exp()
+    objective = torch.minimum(ratio * advantage, ratio.clamp(1 - clip, 1 + clip) * advantage)
+    if reference is None:
+        return -objective.mean(), None
+    difference = reference - current
+    kl = (difference.expm1() - difference).mean()
+    return -objective.mean() + beta * kl, kl
+
+
+def synchronize(device):
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+
+
+def optimize(model, optimizer, trajectories, rewards, generation, args, reference=None):
+    """Averages masked response losses without retaining a whole rollout batch's logits."""
+    temperature = generation.temperature
+    advantages = group_advantages(rewards).reshape(-1)
+    amp = model.device.type == "cuda" and args.backend != "hf"
+    synchronize(model.device)
+    start = perf_counter()
+    with torch.no_grad():
+        old = [response_logprobs(model, p.token_ids, c.token_ids, temperature, amp)
+               for p, c in trajectories]
+        ref = ([response_logprobs(reference, p.token_ids, c.token_ids, temperature, amp)
+                for p, c in trajectories] if reference is not None else [None] * len(old))
+    synchronize(model.device)
+    score_time = perf_counter() - start
+    start = perf_counter()
+    losses, kls, norms = [], [], []
+    updated = False
+    for _ in range(args.epochs):
+        optimizer.zero_grad(set_to_none=True)
+        epoch_losses, epoch_kls = [], []
+        for (prompt, result), adv, prior, baseline in zip(trajectories, advantages, old, ref, strict=True):
+            current = response_logprobs(model, prompt.token_ids, result.token_ids, temperature, amp)
+            loss, kl = grpo_loss(current, prior, adv, args.clip_epsilon, baseline, args.beta)
+            (loss / len(trajectories)).backward()
+            epoch_losses.append(loss.detach())
+            if kl is not None:
+                epoch_kls.append(kl.detach())
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm, error_if_nonfinite=True)
+        batch_loss = torch.stack(epoch_losses).mean().item()
+        batch_kl = torch.stack(epoch_kls).mean().item() if epoch_kls else None
+        if not torch.isfinite(torch.stack(epoch_losses)).all().item():
+            raise RuntimeError("nonfinite GRPO loss")
+        magnitude = norm.item()
+        if magnitude > 0:
+            optimizer.step()
+            updated = True
+        losses.append(batch_loss)
+        if batch_kl is not None:
+            kls.append(batch_kl)
+        norms.append(magnitude)
+    optimizer.zero_grad(set_to_none=True)
+    synchronize(model.device)
+    return {
+        "loss": mean(losses), "kl": mean(kls) if kls else None, "grad_norm": max(norms),
+        "updated": updated, "scoring_seconds": score_time, "optimization_seconds": perf_counter() - start,
+    }
+
+
+def train_step(model, backend, optimizer, tokenizer, examples, generation, args, version, reference=None):
+    group = args.group_size
+    batch = [
+        Prompt(row["prompt_id"], f"{row['prompt_id']}:{i}", tokens)
+        for row in examples
+        for tokens in [chat_tokens(tokenizer, row["messages"], thinking=not args.no_thinking)]
+        for i in range(group)
+    ]
+    with backend.lock:
+        step_start = perf_counter()
+        rollouts = backend.generate(batch, generation)
+        trajectories = list(zip(batch, rollouts.completions, strict=True))
+        snapshot = backend.policy_version
+        if any(p.rollout_id != c.rollout_id or c.policy_version != snapshot for p, c in trajectories):
+            raise RuntimeError("rollout ordering or policy snapshot mismatch")
+        reward_start = perf_counter()
+        rewards = [
+            score_completion(tokenizer, result, examples[i // group]["answer"])
+            for i, result in enumerate(rollouts.completions)
+        ]
+        reward_seconds = perf_counter() - reward_start
+        reward_tensor = torch.tensor(rewards, device=model.device, dtype=torch.float32).reshape(-1, group)
+        model.train(args.gradient_checkpointing)
+        try:
+            logs = optimize(model, optimizer, trajectories, reward_tensor, generation, args, reference)
+        finally:
+            model.eval()
+        sync_start = perf_counter()
+        if logs["updated"]:
+            state = None if args.backend == "hf" else model.state_dict()
+            backend.update_policy(state, version)
+        sync_seconds = perf_counter() - sync_start if logs["updated"] else 0.0
+    return logs | {
+        "rollout_seconds": rollouts.total_seconds, "reward_seconds": reward_seconds, "sync_seconds": sync_seconds,
+        "step_seconds": perf_counter() - step_start, "reward_mean": mean(rewards),
+        "reward_nonconstant_groups": (reward_tensor.var(dim=-1, unbiased=False) > 0).sum().item(),
+        "committed_tokens": rollouts.token_count,
+        "truncated": sum(result.finish_reason == "length" for result in rollouts.completions),
+        "rollout_method": rollouts.method, "rollout_policy": snapshot, "next_policy": backend.policy_version,
+        "prompt_ids": [row["prompt_id"] for row in examples],
+        "budget_decisions": rollouts.decisions,
+    }
+
+
+def load_examples(path):
+    examples = []
+    seen = set()
+    with path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            prompt_id = row.get("prompt_id", row.get("id"))
+            messages = row.get("messages", row.get("prompt"))
+            answer = row.get("answer", row.get("ground_truth"))
+            if (prompt_id is None or not isinstance(messages, list) or not messages
+                    or any(not isinstance(m, dict) or not isinstance(m.get("role"), str)
+                           or not isinstance(m.get("content"), str) for m in messages)
+                    or messages[-1]["role"] != "user" or not isinstance(answer, (str, int, float))
+                    or isinstance(answer, bool) or not str(answer).strip()):
+                raise ValueError(f"{path}:{line_number}: expected a prompt ID, chat messages and an answer")
+            prompt_id = str(prompt_id)
+            if prompt_id in seen:
+                raise ValueError(f"{path}:{line_number}: duplicate prompt ID {prompt_id}")
+            seen.add(prompt_id)
+            content = messages[-1]["content"]
+            if not content.endswith(DAPO_SUFFIX):
+                messages = [*messages[:-1], {**messages[-1], "content": content + DAPO_SUFFIX}]
+            examples.append({"prompt_id": prompt_id, "messages": messages, "answer": str(answer)})
+    return examples
+
+
+def controller_settings(path, budget, draft_length, minimum):
+    from ..controller.anchored import AnchoredConfig
+    from ..controller.window import WindowModel
+    from ..types import parse_budget
+
+    model = WindowModel.load(path)
+    if (model.k, model.cycle, model.window, model.num_min_budget) != (
+        draft_length, draft_length + 1, draft_length + 1, minimum
+    ):
+        raise ValueError("calibration must match the synchronous sampler's draft length, cycle, window and KV floor")
+    budgets = tuple(sorted(parse_budget(label) for label in model.alpha))
+    if len(budgets) < 2 or budget not in budgets:
+        raise ValueError("calibration must cover at least two sparse budgets including --budget")
+    if (len(model.coef) != 4 or not all(isfinite(coef) for coef in model.coef)
+            or not all(isfinite(alpha) and 0 <= alpha <= 1 for alpha in model.alpha.values())):
+        raise ValueError("invalid coefficients or acceptance rates in calibration")
+    return model, AnchoredConfig(budgets=budgets, default=budget)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("hf", "dense", "fixed", "adaptive"), default="hf")
+    parser.add_argument("--model", default=os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B"))
+    parser.add_argument("--data", type=Path, required=True, help="JSONL from scripts/prep_dapo.py")
+    parser.add_argument("--out", type=Path, required=True, help="new step-log path")
+    parser.add_argument("--export", type=Path, help="new directory for the trained checkpoint")
+    parser.add_argument("--controller-model", type=Path, help="synchronous window calibration JSON for adaptive")
+    parser.add_argument("--profile-dir", type=Path, help="new directory for sparse iteration logs")
+    parser.add_argument("--device", choices=("cpu", "cuda"))
+    parser.add_argument("--steps", type=int, default=3)
+    parser.add_argument("--prompts-per-step", type=int, default=2)
+    parser.add_argument("--group-size", type=int, default=4)
+    parser.add_argument("--epochs", type=int, default=2)
+    parser.add_argument("--learning-rate", type=float, default=1e-6)
+    parser.add_argument("--clip-epsilon", type=float, default=0.2)
+    parser.add_argument("--beta", type=float, default=0.0)
+    parser.add_argument("--max-grad-norm", type=float, default=1.0)
+    parser.add_argument("--gradient-checkpointing", action="store_true")
+    parser.add_argument("--max-new-tokens", type=int, default=256)
+    parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--no-thinking", action="store_true")
+    parser.add_argument("--budget", type=float, default=0.05)
+    parser.add_argument("--draft-length", type=int, default=6)
+    parser.add_argument("--min-budget", type=int, default=128)
+    parser.add_argument("--kv-capacity", type=int, default=8192)
+    parser.add_argument("--chunk-size", type=int, default=256)
+    args = parser.parse_args(argv)
+
+    positive = (args.temperature, args.learning_rate, args.max_grad_norm)
+    if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.chunk_size) < 1
+            or args.group_size < 2 or args.kv_capacity < 2
+            or not all(isfinite(x) and x > 0 for x in positive)
+            or not 0 < args.clip_epsilon < 1 or not isfinite(args.beta) or args.beta < 0
+            or not 0 < args.budget <= 1):
+        parser.error("invalid training settings")
+    if any(path is not None and path.exists() for path in (args.out, args.export, args.profile_dir)):
+        parser.error("log, profile and export paths must be new")
+    if (args.backend == "adaptive") != (args.controller_model is not None):
+        parser.error("--controller-model is required for adaptive rollouts and only used there")
+    if args.profile_dir and args.backend not in ("fixed", "adaptive"):
+        parser.error("--profile-dir requires sparse rollouts")
+    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    if (device == "cuda" and not torch.cuda.is_available()) or (device == "cpu" and args.backend != "hf"):
+        parser.error("CUDA is required by the selected device or rollout backend")
+    if args.backend != "hf" and not Path(args.model).is_dir():
+        parser.error("native rollouts require a local SparseSpec-compatible checkpoint directory")
+    try:
+        Generation(args.max_new_tokens, args.temperature, args.draft_length, args.seed)
+        rows = load_examples(args.data)
+        settings = controller_settings(args.controller_model, args.budget, args.draft_length, args.min_budget) \
+            if args.controller_model else ()
+    except (OSError, TypeError, ValueError) as error:
+        parser.error(str(error))
+    if len(rows) < args.prompts_per_step:
+        parser.error("dataset is smaller than the prompt batch")
+
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    torch.manual_seed(args.seed)
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32).to(device).eval()
+    if args.gradient_checkpointing:
+        if model.config.attention_dropout != 0:
+            parser.error("gradient checkpointing requires a zero-dropout policy")
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    reference = None
+    if args.beta:
+        reference = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32)
+        reference.to(device).eval().requires_grad_(False)
+    if args.profile_dir:
+        args.profile_dir.mkdir(parents=True, exist_ok=False)
+    if args.backend == "hf":
+        backend = HFDenseBackend(model, tokenizer, args.model)
+    else:
+        from .sparse import SparseSpecBackend
+
+        backend = SparseSpecBackend(args, tokenizer, *settings)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0)
+    rng = random.Random(args.seed)
+    run = {
+        "parameters": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
+        "data_sha256": sha256(args.data.read_bytes()).hexdigest(),
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    start = perf_counter()
+    with args.out.open("x", encoding="utf-8") as stream:
+        for step in range(1, args.steps + 1):
+            examples = rng.sample(rows, args.prompts_per_step)
+            generation = Generation(args.max_new_tokens, args.temperature, args.draft_length, rng.randrange(2**63))
+            row = train_step(model, backend, optimizer, tokenizer, examples, generation, args,
+                             f"{args.model}@grpo-{step}", reference)
+            row.update(step=step, wall_seconds=perf_counter() - start, generation=asdict(generation), run=run)
+            stream.write(json.dumps(row, allow_nan=False) + "\n")
+            stream.flush()
+            print(f"step {step} reward {row['reward_mean']:.3f} grad norm {row['grad_norm']:.3g} "
+                  f"rollout {row['rollout_seconds']:.2f}s updated {row['updated']}", flush=True)
+    if args.export:
+        args.export.mkdir(parents=True, exist_ok=False)
+        model.save_pretrained(args.export, safe_serialization=True)
+        tokenizer.save_pretrained(args.export)
+        (args.export / "training_run.json").write_text(
+            json.dumps(run | {"final_policy": backend.policy_version}, indent=2) + "\n", encoding="utf-8",
+        )
+
+
+if __name__ == "__main__":
+    main()
