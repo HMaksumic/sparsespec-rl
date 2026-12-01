@@ -51,10 +51,8 @@ scripts/simulate.py end-to-end offline pipeline
 slurm/job.sbatch    generic GPU job template for Engaging
 ```
 
-Real inference lives in `inference/`; adaptive execution uses verified-window hooks
-in the native scheduler. `scripts/inference_tools.py` provides profiling, headroom,
-validation, benchmarking, and an example. The round-level `EngineAdapter` remains
-the simulator contract. GRPO/training integration and publication plots remain separate work.
+Planned: `engine/sparsespec.py` (adapter + profiling instrumentation), `grpo/` (trainer,
+rewards, weight sync), `scripts/profile_sweep.py`, `scripts/headroom.py`, `analysis/plots.py`.
 
 ## How the pieces fit
 
