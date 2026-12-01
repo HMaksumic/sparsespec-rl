@@ -4,6 +4,7 @@
 #
 #   bash scripts/engaging/submit.sh smoke
 #   bash scripts/engaging/submit.sh sweep_fixed|adapter_smoke|profile_rollout|exactness [--after JOBID] [--parallel N] [--time HH:MM:SS] [--id NAME]
+#   bash scripts/engaging/submit.sh controller_v2|overhead_ladder [...]   (paper settings; need results/calibration/window_model_paper.json)
 #
 #   --after JOBID   start only after that smoke job succeeds (afterok; failed smoke cancels them)
 #   --parallel N    chunks running at once (default 3); each chunk resubmits until the plan is done
@@ -44,7 +45,7 @@ case $PLAN in
       --export=ALL,SSRL_RESUBMITS_LEFT=3,SSRL_CHAIN_LEFT=2,SSRL_PARALLEL=1 scripts/engaging/smoke.sbatch)
     echo "submitted smoke: $id${PARTITION:+ on $PARTITION}   (log: logs/ssrl-smoke-$id.out)"
     ;;
-  sweep_fixed|adapter_smoke|profile_rollout|exactness|eval_adaptive|paper_rollout|bundles|budget_sweep)
+  sweep_fixed|adapter_smoke|profile_rollout|exactness|eval_adaptive|paper_rollout|bundles|budget_sweep|controller_v2|overhead_ladder)
     if [ -z "$AFTER" ] && ! python scripts/engaging/runner.py smoke-ok; then
       echo "no passing smoke for this environment: submit one and pass --after <its job id>"; exit 1
     fi

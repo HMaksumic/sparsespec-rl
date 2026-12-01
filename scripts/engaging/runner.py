@@ -35,6 +35,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import signal
 import socket
@@ -98,6 +99,7 @@ class Cell:
     min_budget: int = kv_cap.NUM_MIN_BUDGET  # SparseSpec --num_min_budget (S3R paper: 192)
     prompt_file: str = ""  # launcher=ssrl: JSONL {"text"} prompts used verbatim ($VARS expanded at run time)
     ignore_eos: bool = False  # launcher=ssrl: every request generates exactly clip_length tokens
+    hook: str = ""  # launcher=ssrl: SSRL_HOOK, "" (ssrl_run's default, "fast"), "legacy" or "none"
 
     @property
     def kv_cache(self) -> str:
@@ -287,13 +289,55 @@ def plan_budget_sweep(new_tokens: int = 2048) -> list[Cell]:
     return cells
 
 
+# --- controller v2 and overhead accounting, at the paper's rollout settings ------------------
+# Fit with scripts/fit_window_model.py --num_min_budget 192 on paper_rollout's rotate log.
+CALIB_PAPER = "results/calibration/window_model_paper.json"
+ANCHORED_V2 = {"type": "anchored", "model": CALIB_PAPER, "budgets": [0.03, 0.05], "default": 0.05}
+ADAPTIVE_V1_PAPER = {"type": "adaptive", "model": CALIB_PAPER, "budgets": list(kv_cap.BUDGETS), "explore_every": 16}
+SHADOW_V2 = {"type": "shadow", "inner": ANCHORED_V2, "budget": 0.05}
+
+
+def _rounds(plan: str, arms: list[tuple[str, str, str, dict | None]], reps: int) -> list[Cell]:
+    """Every arm once per round, in an order shuffled per round (seeded) against drift on shared
+    nodes. Paper settings with B = 256, 512 requests and the evaluation prompts (seed 1)."""
+    cells = []
+    for rep in range(1, reps + 1):
+        order = list(arms)
+        random.Random(f"{plan}:{rep}").shuffle(order)
+        cells += [Cell(f"rep{rep}_{name}", f"rep{rep}", config, max_batch_size=256, num_requests=512,
+                       clip_length=16384, rep=rep, est_s=1200, timeout_s=3600, asserts=False, launcher="ssrl",
+                       dataset="dapo", group=8, prompt_seed=1, hook=hook, policy=json.dumps(policy) if policy else "",
+                       **PAPER)
+                  for name, config, hook, policy in order]
+    return cells
+
+
+def plan_controller_v2(reps: int = 3) -> list[Cell]:
+    # v2 against fixed 0.05 on the same hook; the stock engine for the hook's cost; v1 on the old hook,
+    # to see whether its loss reproduces at paper settings; dense (A) with matched instrumentation.
+    arms = [("none_0.05", "0.05", "none", None), ("fast_0.05", "0.05", "fast", None),
+            ("fast_v2", "0.05", "fast", ANCHORED_V2), ("legacy_v1", "0.05", "legacy", ADAPTIVE_V1_PAPER),
+            ("fast_dense", "dense", "fast", None)]
+    return _rounds("controller_v2", arms, reps)
+
+
+def plan_overhead_ladder(reps: int = 2) -> list[Cell]:
+    # Stock -> old hook -> new hook -> v2 deciding without applying, all at fixed 0.05, plus dense with
+    # and without the hook. Gaps between consecutive rungs attribute instrumentation and decision cost.
+    arms = [("none_0.05", "0.05", "none", None), ("legacy_0.05", "0.05", "legacy", None),
+            ("fast_0.05", "0.05", "fast", None), ("shadow_v2", "0.05", "fast", SHADOW_V2),
+            ("none_dense", "dense", "none", None), ("fast_dense", "dense", "fast", None)]
+    return _rounds("overhead_ladder", arms, reps)
+
+
 PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed": plan_sweep_fixed,
                                               "adapter_smoke": plan_adapter_smoke,
                                               "profile_rollout": plan_profile_rollout, "exactness": plan_exactness,
                                               "eval_adaptive": plan_eval_adaptive,
                                               "paper_rollout": plan_paper_rollout, "bundles": plan_bundles,
-                                              "budget_sweep": plan_budget_sweep}
-PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep")
+                                              "budget_sweep": plan_budget_sweep, "controller_v2": plan_controller_v2,
+                                              "overhead_ladder": plan_overhead_ladder}
+PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "overhead_ladder")
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
 PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS))}
 # Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
@@ -686,8 +730,10 @@ class Runner:
         env = dict(os.environ, PYTHONFAULTHANDLER="1")
         env.pop("PYTHONOPTIMIZE", None)
         for k in ("SSRL_POLICY", "SSRL_ITER_LOG", "SSRL_DATASET", "SSRL_GROUP", "SSRL_PROMPT_SEED", "SSRL_PROMPT_FILE",
-                  "SSRL_IGNORE_EOS", "SSRL_MAX_DRAFT_KV"):
+                  "SSRL_IGNORE_EOS", "SSRL_MAX_DRAFT_KV", "SSRL_HOOK"):
             env.pop(k, None)
+        if cell.launcher == "ssrl" and cell.hook:
+            env["SSRL_HOOK"] = cell.hook
         if cell.launcher == "ssrl":
             env.update(SSRL_POLICY=cell.policy or json.dumps({"type": "fixed"}), SSRL_ITER_LOG=str(rdir / "iterations.jsonl"))
             draft_kv = self.cap.get("max_draft_kv", kv_cap.MAX_TOTAL_DRAFT_KV_LEN)
@@ -943,7 +989,8 @@ def cmd_probe(a: argparse.Namespace) -> int:
 PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "adapter_smoke": "sweep_fixed.sbatch",
                 "profile_rollout": "sweep_fixed.sbatch", "exactness": "sweep_fixed.sbatch",
                 "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
-                "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch"}
+                "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch",
+                "controller_v2": "sweep_fixed.sbatch", "overhead_ladder": "sweep_fixed.sbatch"}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")
 
@@ -1090,19 +1137,37 @@ def cmd_check(a: argparse.Namespace) -> int:
             need((HERE / "ssrl_run.py").exists(), "scripts/engaging/ssrl_run.py missing")
             p = _sh([sys.executable, "-c", "import sparsespec_rl.sparsespec_hook, sparsespec_rl.controller.base"])
             need(p.returncode == 0, f"sparsespec_rl hook does not import: {p.stderr[-300:]}")
+            def check_policy(tag: str, pol: dict) -> None:
+                kind = pol.get("type")
+                need(kind in {"fixed", "rotate", "adaptive", "anchored", "shadow"},
+                     f"{tag}: unknown policy type {kind}")
+                for b in pol.get("budgets", [pol["budget"]] if pol.get("budget") is not None else []):
+                    need(0 < float(b) <= cap["s_max"] + 1e-12, f"{tag}: budget {b} outside (0, s_max={cap['s_max']}]")
+                if kind == "shadow":
+                    need(isinstance(pol.get("inner"), dict), f"{tag}: shadow policy needs an inner policy")
+                    check_policy(tag, pol["inner"])
+                elif kind in ("adaptive", "anchored"):
+                    from sparsespec_rl.controller.anchored import AnchoredConfig  # noqa: PLC0415
+                    from sparsespec_rl.controller.window import WindowModel  # noqa: PLC0415
+
+                    mp = ROOT / pol["model"]
+                    need(mp.exists(),
+                         f"{tag}: calibration {mp} missing: run scripts/fit_window_model.py on profiling logs")
+                    wm = WindowModel.load(mp)
+                    need(all(f"s={b:g}" in wm.alpha for b in pol["budgets"]), f"{tag}: calibration lacks some budgets")
+                    if kind == "anchored":
+                        try:
+                            AnchoredConfig(budgets=tuple(pol["budgets"]), default=pol.get("default", 0.05))
+                        except ValueError as e:
+                            need(False, f"{tag}: anchored policy: {e}")
+
             for c in cells:
+                need(c.hook in ("", "fast", "legacy", "none"), f"{c.tag}: unknown hook {c.hook!r}")
                 if c.policy:
                     pol = json.loads(c.policy)
-                    need(pol.get("type") in {"fixed", "rotate", "adaptive"}, f"{c.tag}: unknown policy type {pol.get('type')}")
-                    if pol.get("type") == "adaptive":
-                        mp = ROOT / pol["model"]
-                        need(mp.exists(), f"{c.tag}: calibration {mp} missing: run scripts/fit_window_model.py on profiling logs")
-                        from sparsespec_rl.controller.window import WindowModel  # noqa: PLC0415
-
-                        wm = WindowModel.load(mp)
-                        need(all(f"s={b:g}" in wm.alpha for b in pol["budgets"]), f"{c.tag}: calibration lacks some budgets")
-                    for b in pol.get("budgets", [pol.get("budget")] if pol.get("budget") is not None else []):
-                        need(0 < float(b) <= cap["s_max"] + 1e-12, f"{c.tag}: budget {b} outside (0, s_max={cap['s_max']}]")
+                    need(c.hook != "none" or pol.get("type") == "fixed",
+                         f"{c.tag}: hook none runs stock SparseSpec, which only supports a fixed budget")
+                    check_policy(c.tag, pol)
             notes.append("hook imports")
         if any(c.dataset == "dapo" for c in cells):
             f = Path(env.get("SSRL_DAPO_FILE") or Path(env.get("SSRL_SCRATCH", "/nonexistent")) / "data" / "dapo_math17k_unique.jsonl")

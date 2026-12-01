@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import time
 from enum import Enum
 from types import SimpleNamespace
 
 import pytest
 
-from sparsespec_rl.controller.base import CausalityError, FixedController, RotatingController
-from sparsespec_rl.sparsespec_hook import install
+from sparsespec_rl import sparsespec_hook
+from sparsespec_rl.controller.anchored import AnchoredWindowController
+from sparsespec_rl.controller.base import CausalityError, FixedController, RotatingController, ShadowController
+from sparsespec_rl.controller.window import WindowModel
+from sparsespec_rl.sparsespec_hook import IMPLS, install, install_dense, install_sync_timer
 from sparsespec_rl.types import DENSE
 
 
@@ -145,8 +149,6 @@ class FakeBaseScheduler:
 
 
 def test_dense_logger_counts_committed_tokens_per_iteration(tmp_path):
-    from sparsespec_rl.sparsespec_hook import install_dense
-
     cls = type("Base", (FakeBaseScheduler,), {})
     hooks = []
     install_dense(cls, log_path=tmp_path / "d.jsonl", registry=hooks)
@@ -159,3 +161,92 @@ def test_dense_logger_counts_committed_tokens_per_iteration(tmp_path):
     out = hooks[0].finish({"run": "d"})
     assert out["committed_tokens"] == 8 and set(out["by_budget"]) == {"dense"}
     assert json.loads((tmp_path / "d.jsonl").read_text().splitlines()[-1])["controller"] == "dense"
+
+
+# ---- overhead accounting ----------------------------------------------------------------
+def _measured(iterations):
+    """Every field up to committed_tokens: what was measured, without wall time or hook timers."""
+    return [it[:13] for it in iterations]
+
+
+def test_fast_and_legacy_hooks_record_the_same_iterations_and_windows():
+    runs = []
+    for impl in IMPLS:
+        cls = type("Sched", (FakeSpecScheduler,), {})
+        hooks = []
+        install(cls, lambda: RotatingController([0.03, 0.05, 0.10], period=2), registry=hooks, impl=impl)
+        s = cls(n_requests=16)
+        for _ in range(50):
+            s.update_requests()
+        hook = hooks[0]
+        hook.finish()
+        windows = [(w.round_index, w.budget, w.committed_tokens, w.accepted_tokens, w.draft_kv_tokens)
+                   for w in hook.windows]
+        runs.append((_measured(hook.iterations), windows))
+    assert runs[0] == runs[1]
+
+
+def test_dense_fast_and_legacy_loggers_record_the_same_iterations():
+    runs = []
+    for impl in IMPLS:
+        cls = type("Base", (FakeBaseScheduler,), {})
+        hooks = []
+        install_dense(cls, registry=hooks, impl=impl)
+        s = cls()
+        for _ in range(3):
+            s.update_requests()
+        runs.append(_measured(hooks[0].iterations))
+    assert runs[0] == runs[1]
+
+
+def test_hook_time_is_recorded_per_iteration_and_summarized():
+    cls, hooks = _patched(lambda: FixedController(0.05))
+    s = cls()
+    for _ in range(24):
+        s.update_requests()
+    out = hooks[0].finish()
+    its = hooks[0].iterations
+    assert all(i.t_hook_s >= i.t_snapshot_s > 0 for i in its)
+    assert [i.iteration for i in its if i.t_observe_s > 0] == [7, 15, 23]  # each window closes once
+    assert out["overhead"]["hook_s"] == pytest.approx(sum(i.t_hook_s for i in its))
+
+
+def test_sync_timer_charges_each_wait_to_the_iteration_it_precedes(monkeypatch):
+    class Stream:
+        def synchronize(self):
+            time.sleep(0.002)
+
+    module = SimpleNamespace(stream_forward=Stream())
+    monkeypatch.setattr(sparsespec_hook, "SYNC", sparsespec_hook.SyncTimer())
+    assert install_sync_timer(module) == "installed"
+    cls, hooks = _patched(lambda: FixedController(0.05))
+    s = cls()
+    for i in range(6):
+        if i % 2:
+            module.stream_forward.synchronize()  # the engine waiting for the previous forward pass
+        s.update_requests()
+    waits = [it.sync_wait_s for it in hooks[0].iterations]
+    assert min(waits[1::2]) >= 0.0015 and max(waits[0::2]) == 0
+
+
+def test_sync_timer_reports_a_failure_instead_of_raising(monkeypatch):
+    monkeypatch.setattr(sparsespec_hook, "SYNC", sparsespec_hook.SyncTimer())
+    assert install_sync_timer(SimpleNamespace()).startswith("unavailable")
+
+
+def test_shadow_runs_its_fixed_budget_while_the_inner_controller_decides():
+    cls, hooks = _patched(lambda: ShadowController(RotatingController([0.03, 0.10], period=1), 0.05))
+    s = cls()
+    for _ in range(24):
+        s.update_requests()
+    assert {b for r in s.active_requests for b in r.budget_used} == {0.05}
+    assert {(d["budget"], d["reason"]) for d in hooks[0].decisions} == {("s=0.05", "shadow")}
+
+
+def test_controller_stats_reach_the_summary():
+    model = WindowModel(coef=[2.7e-3, 1.2e-5, 4.3e-8, 6.3e-9], alpha={"s=0.03": 0.755, "s=0.05": 0.78})
+    cls, hooks = _patched(lambda: AnchoredWindowController(model))
+    s = cls()
+    for _ in range(64):
+        s.update_requests()
+    assert hooks[0].finish()["controller_stats"]["decisions_by_reason"] == {"default": 8}

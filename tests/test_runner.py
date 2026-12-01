@@ -273,6 +273,16 @@ def test_every_plan_has_a_job_script_and_submit_entry():
         assert name in submit, name
 
 
+@pytest.mark.parametrize("make, arms, reps", [(runner.plan_controller_v2, 5, 3), (runner.plan_overhead_ladder, 6, 2)])
+def test_round_plans_run_every_arm_once_per_round_in_a_shuffled_order(make, arms, reps):
+    cells = make()
+    rounds = [[c.tag.split("_", 1)[1] for c in cells if c.rep == r] for r in range(1, reps + 1)]
+    assert all(len(set(r)) == arms and sorted(r) == sorted(rounds[0]) for r in rounds)
+    assert len({tuple(r) for r in rounds}) > 1
+    assert all(c.launcher == "ssrl" and c.min_budget == 192 and c.temperature == 1.0 and c.prompt_seed == 1
+               for c in cells)
+
+
 def test_paper_settings_reach_run_py_and_keep_the_pool():
     from sparsespec_rl.controller.budget import kv_pool_cap_tokens
 
@@ -503,3 +513,41 @@ def test_ignore_eos_clears_the_stop_tokens_after_init():
 
     ssrl.patch_ignore_eos(Base)
     assert Base(eos_token_id=[151645]).eos_token_id == [] and Spec(eos_token_id=[151645]).eos_token_id == []
+
+
+@pytest.mark.parametrize("spec, impl", [(None, "fast"), ("fast", "fast"), ("legacy", "legacy"), ("none", "none")])
+def test_hook_impl(spec, impl):
+    assert _ssrl_run().hook_impl(spec) == impl
+
+
+def test_hook_impl_rejects_unknown_values():
+    with pytest.raises(ValueError):
+        _ssrl_run().hook_impl("fast:window")
+
+
+def test_arg_returns_the_last_occurrence_like_argparse():
+    ssrl = _ssrl_run()
+    argv = ["--num_min_budget", "128", "--spec_stride", "6", "--num_min_budget", "192"]
+    assert ssrl._arg(argv, "--num_min_budget") == "192" and ssrl._arg(argv, "--missing", "x") == "x"
+
+
+def test_v2_policies_take_k_and_the_floor_from_the_runs_args(tmp_path):
+    from sparsespec_rl.controller.anchored import AnchoredWindowController
+    from sparsespec_rl.controller.base import ShadowController
+    from sparsespec_rl.controller.window import WindowModel
+
+    model = WindowModel(coef=[2.7e-3, 1.2e-5, 4.3e-8, 6.3e-9], alpha={"s=0.03": 0.755, "s=0.05": 0.78})
+    model.save(tmp_path / "m.json")
+    cell = next(c for c in runner.plan_controller_v2(reps=1) if c.tag.endswith("fast_v2"))
+    argv = runner.run_py_args(cell, "Qwen/Qwen3-1.7B", 87, "/r")
+    assert argv.count("--num_min_budget") == 2  # COMMON_FLAGS' 128, then the paper's 192
+    anchored = {**runner.ANCHORED_V2, "model": str(tmp_path / "m.json"), "margin": 0.03}
+    ssrl = _ssrl_run()
+
+    ctl = ssrl.make_controller_factory(anchored, argv)()
+    assert isinstance(ctl, AnchoredWindowController)
+    assert (ctl.k, ctl.num_min_budget, ctl.config.margin) == (6, 192, 0.03)
+
+    shadow = ssrl.make_controller_factory({**runner.SHADOW_V2, "inner": anchored}, argv)()
+    assert isinstance(shadow, ShadowController)
+    assert shadow.budget == 0.05 and shadow.inner.num_min_budget == 192

@@ -61,6 +61,28 @@ class RotatingController:
         pass
 
 
+class ShadowController:
+    """Decides with ``inner`` but always runs ``budget``, so an overhead ladder can measure the
+    cost of deciding apart from the effect of switching. ``inner`` observes outcomes it did not
+    choose, so nothing here says how well it would perform."""
+
+    def __init__(self, inner: Controller, budget: Budget, name: str | None = None):
+        self.inner = inner
+        self.budget = validate_budget(budget)
+        self.name = name or f"shadow[{inner.name}]@{budget_label(self.budget)}"
+
+    def decide(self, state: WorkloadState) -> Decision:
+        d = self.inner.decide(state)
+        return Decision(self.budget, "shadow", d.predicted)
+
+    def observe(self, result: RoundResult) -> None:
+        self.inner.observe(result)
+
+    def stats(self) -> dict | None:
+        stats = getattr(self.inner, "stats", None)
+        return stats() if callable(stats) else None
+
+
 class CausalityError(RuntimeError):
     """Raised when the decide/observe protocol would let a decision see its own round."""
 
