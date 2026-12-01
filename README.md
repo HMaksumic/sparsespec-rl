@@ -9,7 +9,8 @@ Every design decision is explained in [docs/design-report.pdf](docs/design-repor
 
 ## CPU quickstart (tests and synthetic simulation)
 
-The CPU tests and synthetic simulator below do not require a GPU.
+The controller algorithm tests and synthetic simulator below do not require a GPU.
+Inference API and scheduler integration are checked by the GPU `validate` command.
 
 ```bash
 pip install -e '.[dev]'        # or just: python -m pytest  (pythonpath is configured)
@@ -25,9 +26,9 @@ calibration, then tuning C, then evaluating A–E and the ablations. It writes
 
 ## Real inference (GPU required)
 
-Real Qwen3-1.7B inference with fixed-budget SparseSpec or vLLM, weight loading, server sync, and GPU smoke tests: [docs/inference.md](docs/inference.md). SparseSpec has passed its server smoke test; vLLM startup is still under diagnosis. Adaptive GPU execution is still planned.
+See the [inference handoff](docs/inference-handoff.md) for Qwen3-1.7B backends, weight loading, GRPO/controller contracts, setup, and validation. The original fixed SparseSpec smoke passed; the new full GPU suite and paper-performance comparison remain pending.
 
-On ORCD, `bash scripts/run_inference.sh sparsespec_fixed` prepares missing dependencies and Qwen weights inside this repo on the login node, then submits the inference test to Slurm for a GPU allocation. Completed setup/download steps are reused; no sibling repo is required. Use `vllm` or `diagnose_vllm` to select the other GPU test modes.
+On ORCD, `bash scripts/run_inference.sh validate` prepares missing dependencies and Qwen weights on the login node, then submits one GPU correctness suite covering all backends. Startup diagnostics and any needed adaptive calibration run in the same allocation. Completed setup/download steps are reused; no sibling repo is required. Profiling and benchmarking are separate measurement commands, not additional correctness suites.
 
 ## Layout
 
@@ -50,8 +51,10 @@ scripts/simulate.py end-to-end offline pipeline
 slurm/job.sbatch    generic GPU job template for Engaging
 ```
 
-Planned: `engine/sparsespec.py` (adapter + profiling instrumentation), `grpo/` (trainer,
-rewards, weight sync), `scripts/profile_sweep.py`, `scripts/headroom.py`, `analysis/plots.py`.
+Real inference lives in `inference/`; adaptive execution uses verified-window hooks
+in the native scheduler. `scripts/inference_tools.py` provides profiling, headroom,
+validation, benchmarking, and an example. The round-level `EngineAdapter` remains
+the simulator contract. GRPO/training integration and publication plots remain separate work.
 
 ## How the pieces fit
 
@@ -61,9 +64,9 @@ rewards, weight sync), `scripts/profile_sweep.py`, `scripts/headroom.py`, `analy
 2. **Headroom (go/no-go).** `analysis.headroom(rounds, weights=trajectory_weights(dense_rollout))`
    compares the best fixed `s` with the per-cell oracle on the same table.
 3. **Calibrate.** `LatencyModel.from_results(rounds, k)` and `TauPrior.from_results(rounds)`.
-4. **Evaluate.** Implement `EngineAdapter` for SparseSpec and call
-   `run_rollout(engine, controller)` with each config, using the same prompts, sampling
-   params, seed and GPU.
+4. **Evaluate.** Use the shared inference API and native verified-window hooks for
+   real SparseSpec; keep `run_rollout` for round-based simulation. Benchmark each
+   configuration with the same prompts, sampling settings, seed and GPU.
 
 ## Invariants the code enforces
 

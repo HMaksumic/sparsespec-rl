@@ -4,12 +4,14 @@ import gc
 import logging
 import time
 from functools import partial
+from typing import Any
 
 from .weights import validate_weights, weight_schema
-from .backend import Completion
+from .backend import Response
 
 
 def _load_model_weights(model, weights):
+    """Run inside vLLM's model worker and acknowledge only after device copies finish."""
     import torch
     with torch.inference_mode():
         model.load_weights(weights.items())
@@ -17,6 +19,7 @@ def _load_model_weights(model, weights):
 
 
 def _memory(worker, reset=False):
+    """Read/reset memory in the process owning GPU allocations, not the API client."""
     import torch
     if reset:
         torch.cuda.reset_peak_memory_stats()
@@ -24,6 +27,7 @@ def _memory(worker, reset=False):
 
 
 class VLLM:
+    """Persistent vLLM adapter; InferenceBackend serializes public model access."""
     def __init__(self, model_path, *, max_model_len=4096, gpu_memory_utilization=0.25,
                  enforce_eager=False):
         logger = logging.getLogger(__name__)
@@ -51,10 +55,14 @@ class VLLM:
         self.config = dict(max_model_len=max_model_len, gpu_memory_utilization=gpu_memory_utilization,
                            enforce_eager=enforce_eager)
 
-    def generate(self, prompts, max_tokens, temperature, seed):
+    def generate(self, prompts: list[list[int]], max_tokens: int, temperature: float,
+                 seed: int | None) -> tuple[list[Response], dict[str, Any]]:
+        """Use native batching with one request per flattened prompt/sample pair."""
         from vllm import SamplingParams
         self.llm.collective_rpc(partial(_memory, reset=True))
         # Distinct streams for repeated prompts, even with an explicit batch seed.
+        # Keep extra sampling filters disabled: the common API currently exposes
+        # temperature only, which must describe the same target distribution.
         params = [SamplingParams(n=1, max_tokens=max_tokens, temperature=temperature,
                   top_p=1.0, top_k=-1, min_p=0.0,
                   seed=None if seed is None else (seed + i) % 2**32,
@@ -62,15 +70,29 @@ class VLLM:
                   for i in range(len(prompts))]
         rows = self.llm.generate([{"prompt_token_ids": tokens} for tokens in prompts],
                                  params, use_tqdm=False)
-        return [Completion(list(r.outputs[0].token_ids),
+        # Native timing metadata is optional. Convert all rows to one arrival-time
+        # origin for group aggregation, preserving None when a field is unavailable.
+        origins = [getattr(getattr(row, 'metrics', None), 'arrival_time', None) for row in rows]
+        origin = min((t for t in origins if t is not None), default=None)
+        request_metrics = []
+        for i, row in enumerate(rows):
+            timing = getattr(row, 'metrics', None)
+            first = getattr(timing, 'first_token_time', None)
+            finished = getattr(timing, 'finished_time', None)
+            request_metrics.append(dict(request_id=i,
+                ttft_s=first - origin if first is not None and origin is not None else None,
+                latency_s=finished - origin if finished is not None and origin is not None else None))
+        return [Response(list(r.outputs[0].token_ids),
                            "length" if r.outputs[0].finish_reason == "length" else "eos")
                 for r in rows], {"backend": "vllm", "model_load_s": self.load_s,
+                    "requests": request_metrics, "timing_origin": "first vLLM request arrival",
                     "peak_gpu_memory_bytes": max(self.llm.collective_rpc(_memory)), **self.config}
 
     def validate_weights(self, weights):
         validate_weights(weights, self.schema, self.tied)
 
     def load_weights(self, weights):
+        """Send a full snapshot to native model workers between generation calls."""
         # CPU tensors are also safe when vLLM executes the callable in a worker process.
         weights = {k: v.detach().cpu() for k, v in weights.items()}
         self.llm.apply_model(partial(_load_model_weights, weights=weights))

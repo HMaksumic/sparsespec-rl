@@ -6,12 +6,14 @@ from pathlib import Path
 
 
 def read_weights(source):
+    """Read a full state dict or local checkpoint, independent of trainer transport."""
     import torch
     if isinstance(source, Mapping):
         return dict(source)
     path = Path(source)
     if path.is_dir():
         index = path / "model.safetensors.index.json"
+        # Several parameter names can point to one shard; load each shard once.
         names = sorted(set(json.loads(index.read_text())["weight_map"].values())) if index.exists() else ["model.safetensors"]
         files = [path / name for name in names]
     else:
@@ -30,6 +32,7 @@ def read_weights(source):
 
 
 def weight_schema(model_path):
+    """Get canonical HF names/shapes on meta tensors without loading another model."""
     import torch
     from transformers import AutoConfig, AutoModelForCausalLM
     with torch.device("meta"):
@@ -38,8 +41,11 @@ def weight_schema(model_path):
 
 
 def validate_weights(weights, schema, tied):
+    """Check a complete compatible snapshot before the resident engine is modified."""
     import torch
     if tied and "lm_head.weight" not in weights and "model.embed_tokens.weight" in weights:
+        # HF checkpoints may store tied embeddings only once; expose the alias
+        # expected by state_dict validation without inventing a second parameter.
         weights["lm_head.weight"] = weights["model.embed_tokens.weight"]
     if weights.keys() != schema.keys():
         raise ValueError(f"weight keys differ: missing={schema.keys() - weights.keys()}, extra={weights.keys() - schema.keys()}")
@@ -55,6 +61,8 @@ def sparsespec_weights(weights):
     """HF names -> SparseSpec's merged projection layout, with original ordering."""
     import torch
     result = {k.removeprefix("model."): v for k, v in weights.items()}
+    # Upstream uses fused projections; concatenate HF components in its exact
+    # Q/K/V and gate/up order so a trainer's ordinary HF snapshot can be installed.
     for name in list(result):
         if ".q_proj." in name:
             result[name.replace("q_proj", "wqkv")] = torch.cat([

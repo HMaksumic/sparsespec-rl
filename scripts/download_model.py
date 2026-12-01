@@ -7,6 +7,10 @@ from pathlib import Path
 
 
 def model_ready(path):
+    """Check local completeness, including every indexed shard, without network I/O.
+
+    Nonempty files establish availability, not cryptographic weight integrity.
+    """
     path = Path(path)
     try:
         index = path / "model.safetensors.index.json"
@@ -18,9 +22,12 @@ def model_ready(path):
 
 
 def ensure_model(path, check_only=False):
+    """Reuse complete assets; only login-node setup may download/resume missing ones."""
     path = Path(path)
     if not model_ready(path):
         if check_only:
+            # Allocated GPU time should run tests, not wait on downloads. Surface
+            # missing preparation immediately so the login-node setup can fix it.
             raise SystemExit(f"Incomplete model at {path}; run scripts/prepare_inference.sh on the login node first.")
         from huggingface_hub import snapshot_download
         print(f"Downloading/resuming Qwen/Qwen3-1.7B into {path}", flush=True)

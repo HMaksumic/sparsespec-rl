@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Login node: prepare/download once. GPU job: build missing native headers once.
+# setup (default): make assets ready without submitting a job or needing a GPU.
+# build: reuse those assets inside the allocation and install missing RAFT headers.
 set -eo pipefail
 # Module/Conda hooks read optional unset variables, including NVCC_PREPEND_FLAGS.
 set +u
@@ -10,6 +12,8 @@ case "${1:-setup}" in
   *) echo "Usage: bash scripts/prepare_inference.sh [setup|build]" >&2; exit 2 ;;
 esac
 base=${SSRL_BASE:-$repo}
+# Keep the checkout self-contained by default; SSRL_BASE can reuse this account's
+# already prepared environment/source/model assets without copying Conda prefixes.
 mkdir -p "$base"
 base=$(cd "$base" && pwd)
 env_path="$base/.conda-sparsespec"
@@ -20,11 +24,14 @@ wheel_name=vllm-0.11.0-cp38-abi3-manylinux1_x86_64.whl
 wheel_sha=3861c75ff2b12e24f6d179ff5c084d791b42ded8675d76c8706697c79f68cd62
 wheel_url=https://files.pythonhosted.org/packages/47/33/d19e0763c34392ec956534536fa837c060495bfff31ed83452135ea7608d/$wheel_name
 exec 9>"$base/.inference-setup.lock"
+# Serialize setup/build writers sharing one prefix; this does not allocate a GPU.
 flock 9
 module load miniforge
 source "$(conda info --base)/etc/profile.d/conda.sh"
 
 if [[ "$mode" == setup ]]; then
+  # Bootstrap missing pieces only. Existing compatible environments keep their
+  # absolute install paths and do not get recreated for every experiment.
   if [[ ! -x "$env_path/bin/python" || ! -x "$env_path/bin/nvcc" || ! -f "$env_path/lib/librmm.so" ]] ||
      ! "$env_path/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'; then
     action=create
@@ -53,18 +60,37 @@ fi
   echo "SparseSpec submodules are incomplete; run setup on the login node first." >&2; exit 1;
 }
 conda activate "$env_path"
+# Native builds and pip installs must use the same CUDA toolchain and package pins
+# as the working environment; the runtime job activates this prefix independently.
 export HF_HOME="${HF_HOME:-$base/.cache/huggingface}"
 export CUDA_HOME="$CONDA_PREFIX" INSTALL_PREFIX="$CONDA_PREFIX"
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export PIP_CONSTRAINT="$repo/requirements-inference.txt"
 export MAX_JOBS="${SLURM_CPUS_PER_TASK:-4}" PARALLEL_LEVEL="${SLURM_CPUS_PER_TASK:-4}"
-for name in sparsespec-lazy-allreduce sparsespec-persistent; do
-  patch_file="$repo/patches/$name.patch"
-  if ! git -C "$ss_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
-    git -C "$ss_dir" apply --check "$patch_file"
-    git -C "$ss_dir" apply "$patch_file"
-  fi
-done
+# One patch per pinned checkout: optional TP import, persistent runtime, controller
+# hooks, termination fixes, and profiling. Repeated setup only checks its presence.
+# One-time migration of older patches, while no inference job is running:
+# 1. Review `git -C "$ss_dir" diff HEAD --` for the four Python paths listed below.
+# 2. Archive those exact files outside the checkout before changing anything.
+# 3. Only if they contain our older integration changes, restore those four with
+#    `git -C "$ss_dir" restore --source=HEAD --worktree -- <the four paths>` and
+#    rerun setup. Reconcile any custom edits instead of restoring over them.
+# Environment, weights, and compiled assets outside those four files are preserved.
+patch_file="$repo/patches/sparsespec-integration.patch"
+if git -C "$ss_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
+  echo "SparseSpec integration patch already applied."
+elif git -C "$ss_dir" diff --quiet HEAD -- \
+    serve/distribute/communicator.py serve/run.py \
+    serve/scheduler/scheduler.py serve/scheduler/spec_scheduler.py &&
+    git -C "$ss_dir" apply --check "$patch_file"; then
+  git -C "$ss_dir" apply "$patch_file"
+else
+  # Earlier partial patches/custom changes need the documented migration. Never
+  # restore source files automatically just to make patch application succeed.
+  echo "Native source has earlier patches or custom edits; nothing was overwritten." >&2
+  echo "See the migration comments in scripts/prepare_inference.sh before rerunning setup." >&2
+  exit 1
+fi
 
 if [[ "$mode" == setup ]]; then
   # Metadata/path checks do not import CUDA extensions on the login node.
@@ -100,6 +126,8 @@ PY
     dependencies_changed=1
   fi
   if [[ "${dependencies_changed:-0}" == 1 || "$(cat "$ss_dir/.ssrl-vllm-wheel" 2>/dev/null)" != "$wheel_sha" ]]; then
+    # Install the release matching the fork, not its detached-HEAD nightly fallback.
+    # The marker records a completed installation so later setup can reuse it.
     python -m pip download --no-deps --dest "$base/.cache/vllm" "$wheel_url#sha256=$wheel_sha"
     VLLM_USE_PRECOMPILED=1 VLLM_PRECOMPILED_WHEEL_LOCATION="$base/.cache/vllm/$wheel_name" \
       python -m pip install --no-build-isolation -e "$ss_dir/3rdparty/vllm"
@@ -109,6 +137,8 @@ PY
     python -m pip install --no-build-isolation -e "$ss_dir/3rdparty/flashinfer"
   fi
   python -m pip check
+  # Editable package discovery must resolve this checkout, not another clone that
+  # happens to export the same sparsespec_rl import name in the environment.
   if ! python - "$repo/src/sparsespec_rl/__init__.py" <<'PY'
 import importlib.util
 import sys
@@ -121,6 +151,8 @@ PY
   fi
   python scripts/download_model.py "$base/models/Qwen3-1.7B"
 else
+  # GPU phase: require local weights and derive architecture from the actual GPU.
+  # Only missing native headers are built; no model download happens in this phase.
   python scripts/download_model.py "$base/models/Qwen3-1.7B" --check-only
   export TORCH_CUDA_ARCH_LIST
   TORCH_CUDA_ARCH_LIST=$(python -c 'import torch; assert torch.cuda.is_available(), "GPU build requires a Slurm GPU allocation"; print(".".join(map(str, torch.cuda.get_device_capability())))')

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Isolate native startup failures, then run the full vLLM smoke in one allocation."""
+"""Startup-probe helper used by the single inference validation suite.
+
+The direct CLI delegates correctness checks to inference_tools.py validate for
+compatibility with already submitted diagnostic jobs.
+"""
 
 import argparse
 import hashlib
@@ -16,6 +20,7 @@ from pathlib import Path
 
 
 def run(command, *, timeout=120):
+    """Run one crash-prone probe; return its status while keeping the coordinator alive."""
     # A native abort must not kill this diagnostic or suppress the other probes.
     process = subprocess.Popen(command, start_new_session=True)
     try:
@@ -30,11 +35,12 @@ def run(command, *, timeout=120):
         return 124
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
+def startup_diagnostics(model):
+    """Collect environment and independent startup probes, without loading a rollout engine.
+
+    The validator uses this as an internal stage. Success here proves only startup
+    prerequisites; the separate model-generation/weight checks must still pass.
+    """
     print("Python:", sys.executable, sys.version, flush=True)
     print("LD_LIBRARY_PATH:", os.environ.get("LD_LIBRARY_PATH"), flush=True)
     print("address-space limit:", resource.getrlimit(resource.RLIMIT_AS), flush=True)
@@ -45,6 +51,8 @@ def main():
             print(package, dist.version, dist.read_text("direct_url.json"), flush=True)
         except importlib.metadata.PackageNotFoundError:
             print(package, "not installed", flush=True)
+    # Locate and inspect libraries before importing them: an ABI mismatch can abort
+    # the interpreter before Python can produce an ordinary exception traceback.
     spec = importlib.util.find_spec("vllm")
     if spec and spec.origin:
         root = Path(spec.origin).parent
@@ -60,12 +68,14 @@ def main():
 
     python = [sys.executable, "-u", "-X", "faulthandler", "-c"]
     native = "import torch; import vllm._C; print('native extension imported')"
+    # Separate processes distinguish driver, extension import, Python entry-point,
+    # and metadata failures. Continue collecting evidence after a failed probe.
     probes = [
         ("package consistency", [sys.executable, "-m", "pip", "check"]),
         ("Torch/CUDA", python + ["import torch; print(torch.__file__, torch.__version__, torch.version.cuda, 'ABI', torch._C._GLIBCXX_USE_CXX11_ABI); print(torch.cuda.get_device_name()); print(torch.ones(1, device='cuda')); torch.cuda.synchronize()"]),
         ("native extension", python + [native]),
         ("LLM import", python + ["from vllm import LLM; print(LLM.__module__)"]),
-        ("HF weight schema", python + ["import sys; from sparsespec_rl.inference.weights import weight_schema; schema, tied = weight_schema(sys.argv[1]); print(len(schema), tied)", args.model]),
+        ("HF weight schema", python + ["import sys; from sparsespec_rl.inference.weights import weight_schema; schema, tied = weight_schema(sys.argv[1]); print(len(schema), tied)", model]),
     ]
     results = []
     for stage, command in probes:
@@ -77,19 +87,37 @@ def main():
             print("Stage: native backtrace (gdb)", flush=True)
             run(["gdb", "--batch", "-ex", "run", "-ex", "thread apply all bt 20", "--args", *python, native])
 
-    smoke = args.out.with_suffix(".smoke.json")
-    if all(result["exit_code"] == 0 for result in results):
-        print("Stage: full generation and weight-loading smoke", flush=True)
+    return {"passed": all(result["exit_code"] == 0 for result in results),
+            "scope": "startup_only", "stages": results}
+
+
+def main():
+    """Support internal probe-only use and older queued diagnostic command lines."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--startup-only", action="store_true")
+    args = parser.parse_args()
+    report = startup_diagnostics(args.model)
+    if report["passed"] and not args.startup_only:
+        # One shared correctness implementation, including legacy diagnostic jobs.
+        directory = args.out.with_suffix(".validation")
+        print("Stage: canonical vLLM validation", flush=True)
         code = run([sys.executable, "-u", "-X", "faulthandler",
-                    str(Path(__file__).with_name("smoke_inference.py")), "--mode", "vllm",
-                    "--model", args.model, "--out", str(smoke)], timeout=900)
-        results.append({"stage": "full smoke", "exit_code": code})
-    passed = len(results) == len(probes) + 1 and all(r["exit_code"] == 0 for r in results)
+                    str(Path(__file__).with_name("inference_tools.py")), "validate",
+                    "--modes", "vllm", "--skip-startup-probes",
+                    "--model", args.model, "--out", str(directory)], timeout=1500)
+        summary = directory / "summary.json"
+        report["stages"].append({"stage": "validation", "exit_code": code})
+        report["validation_report"] = str(summary)
+        report["scope"] = "selected_backends"
+        # A successful subprocess exit alone is insufficient; require its canonical
+        # correctness report before this compatibility wrapper can claim a pass.
+        report["passed"] = code == 0 and summary.exists() and json.loads(summary.read_text()).get("passed") is True
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    report = {"passed": passed, "stages": results, "smoke_report": str(smoke)}
     args.out.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
-    return 0 if passed else 1
+    return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":

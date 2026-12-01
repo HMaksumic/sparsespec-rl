@@ -1,24 +1,65 @@
-"""Use the pinned upstream helper with patches/sparsespec-persistent.patch."""
+"""Adapt the patched native SparseSpec runtime to the shared inference API.
+
+The patch supplies persistence and scheduling callbacks. This wrapper handles
+configuration, tokens, weight conversion, and cleanup without replacing kernels.
+"""
 
 import gc
 import inspect
 import time
+from typing import Any
 
 from .weights import sparsespec_weights, validate_weights, weight_schema
-from .backend import Completion
+from .backend import Response
+from .controller_integration import ControllerIntegration
+from .telemetry import InferenceTelemetry
+from ..controller.base import FixedController
+from ..types import DENSE
 
 
 class SparseSpec:
+    """One resident native model, shared by fixed/adaptive/dense-reference modes."""
     def __init__(self, model_path, *, budget_ratio=0.05, max_batch_size=32,
                  max_mem_per_rank=8, cuda_graph=True, async_cpu=False, spec_stride=6,
-                 max_model_len=4096):
+                 max_model_len=4096, mode="sparsespec_fixed", controller=None,
+                 controller_profile=None, trace=False, cohort=False):
+        # Accept the controller owner's object or reconstruct it from measured
+        # calibration. Do not silently substitute synthetic phase-cost estimates.
+        if mode == 'sparsespec_adaptive' and controller is None:
+            if controller_profile is None:
+                raise ValueError('adaptive mode requires controller or controller_profile from GPU calibration')
+        if cohort and (mode == 'sparsespec_adaptive' or async_cpu):
+            raise ValueError('cohort profiling requires fixed/dense mode with async_cpu=False')
+        # Deferred async host updates need a different verified-window accounting
+        # contract. Preserve the original fixed async path without claiming traces.
+        if async_cpu and (mode != 'sparsespec_fixed' or trace):
+            raise ValueError('adaptive/dense window accounting and tracing require async_cpu=False')
+        if mode != 'sparsespec_adaptive' and (controller is not None or controller_profile is not None):
+            raise ValueError('controller settings require sparsespec_adaptive mode')
         import torch
+        if mode == 'sparsespec_adaptive' and controller is None:
+            from .profiling import controller_from_profile
+            controller = controller_from_profile(controller_profile, k=spec_stride,
+                gpu_name=torch.cuda.get_device_name())
+        if mode == 'sparsespec_adaptive' and not all(callable(getattr(controller, method, None))
+                for method in ('decide_native_window', 'observe_native_window')):
+            raise NotImplementedError(
+                'adaptive controller interface mismatch: native per-request callbacks are pending; '
+                'see docs/inference-handoff.md, Task 3')
         from serve.run import run_inference
-        if "runtime" not in inspect.signature(run_inference).parameters:
-            raise RuntimeError("Apply patches/sparsespec-persistent.patch to the pinned SparseSpec checkout first")
+        if "native_hooks" not in inspect.signature(run_inference).parameters:
+            raise RuntimeError("Apply patches/sparsespec-integration.patch via scripts/prepare_inference.sh first")
         if not 0 < budget_ratio <= 1 or not 1 <= spec_stride <= 15 or max_batch_size < 1 or max_model_len < 1:
             raise ValueError("invalid budget, spec_stride, or max_batch_size")
         self.torch, self.run = torch, run_inference
+        self.mode, self.trace, self.cohort = mode, trace, cohort
+        self.controller = controller or FixedController(DENSE if mode == 'sparsespec_dense' else budget_ratio)
+        config = getattr(self.controller, 'config', None)
+        if config is not None and (config.k != spec_stride or config.num_min_budget != 128 or config.decision_interval != 1):
+            raise ValueError('native controller requires matching k, num_min_budget=128, and decision_interval=1')
+        self.dense_steps = config.dense_steps_per_round if config is not None else spec_stride + 1
+        # Native run_inference fills this once with model/pool/graphs and refreshes
+        # per-call outputs/metrics thereafter; generate() does not rebuild the model.
         self.runtime = {}
         self.schema, self.tied = weight_schema(model_path)
         self.vocab_size = self.schema["model.embed_tokens.weight"][0]
@@ -27,11 +68,16 @@ class SparseSpec:
                            budget_ratio=budget_ratio, spec_stride=spec_stride,
                            max_batch_size=max_batch_size, max_mem_per_rank=max_mem_per_rank,
                            cuda_graph=cuda_graph, async_cpu=async_cpu, clip_length=max_model_len)
+        if cohort:
+            # Uniform profiling requires whole prompts to prefill together, then
+            # aligned k-draft/verify cohorts. Normal native admission is unchanged.
+            self.config['chunk_size'] = max_model_len
         start = time.perf_counter()
         self._run([])
         self.load_s = time.perf_counter() - start
 
     def _run(self, requests, **sampling):
+        """Call upstream while restoring process-wide Torch defaults it changes."""
         device, dtype = self.torch.get_default_device(), self.torch.get_default_dtype()
         try:
             return self.run(requests, runtime=self.runtime, seed=None, **self.config, **sampling)
@@ -39,34 +85,50 @@ class SparseSpec:
             self.torch.set_default_device(device)
             self.torch.set_default_dtype(dtype)
 
-    def generate(self, prompts, max_tokens, temperature, seed):
+    def generate(self, prompts: list[list[int]], max_tokens: int, temperature: float,
+                 seed: int | None) -> tuple[list[Response], dict[str, Any]]:
+        """Execute fresh requests against the resident model and return committed IDs."""
         from serve.request.request import Request
         from serve.utils import setup_seed
         if seed is not None:
             setup_seed(seed)
         requests = [Request(tokens, max_tokens) for tokens in prompts]
+        # Reject an individually impossible request before native admission could
+        # wait forever. The scheduler handles capacity sharing across the batch.
         limit = min(self.config["clip_length"], self.runtime["model"].model.config.max_position_embeddings)
         if any(len(tokens) + max_tokens + self.config["spec_stride"] + 1 > limit for tokens in prompts):
             raise ValueError("prompt + output + speculative headroom exceeds model context")
         if any(len(tokens) + max_tokens + self.config["spec_stride"] + 1 >= self.runtime["kv_pool"].capacity for tokens in prompts):
             raise ValueError("request cannot fit in the KV pool; reduce max_new_tokens or increase max_mem_per_rank")
         self.torch.cuda.reset_peak_memory_stats()
+        # Hook bookkeeping is per generation call; the policy itself persists so
+        # its online acceptance estimates survive across rollout batches.
+        hooks = None if self.config['async_cpu'] else InferenceTelemetry(
+            ControllerIntegration(self.controller, dense_steps=self.dense_steps),
+            torch=self.torch, k=self.config['spec_stride'], trace=self.trace, cohort=self.cohort)
         try:
-            finished = self._run(requests.copy(), temperature=temperature)
+            finished = self._run(requests.copy(), temperature=temperature, native_hooks=hooks)
+            if hooks is None:
+                self.runtime['metrics'].update(scheduling_mode='native_async_fixed',
+                    requests=[], native_trace=None, forward_events=None, profile_rounds=None)
             finished.sort(key=lambda r: r.request_id)
-            completions = []
+            responses = []
             eos = self.runtime["eos_token_ids"]
             for r in finished:
+                # Discard prompt tokens; the patched scheduler has already removed
+                # rejected drafts. Keep EOS and enforce the caller's visible limit.
                 tokens = list(r.token_ids[r.len_input:r.len_input + max_tokens])
                 if any(t < 0 for t in tokens):
                     raise RuntimeError("SparseSpec returned an uncommitted dummy token")
                 stop = next((i for i, t in enumerate(tokens) if t in eos), None)
-                completions.append(Completion(tokens if stop is None else tokens[:stop + 1],
+                responses.append(Response(tokens if stop is None else tokens[:stop + 1],
                                               "length" if stop is None else "eos"))
-            return completions, {**self.runtime["metrics"], "backend": "sparsespec_fixed",
+            return responses, {**self.runtime["metrics"], "backend": self.mode,
                 "model_load_s": self.load_s, "peak_gpu_memory_bytes": self.torch.cuda.max_memory_allocated(),
                 **{k: v for k, v in self.config.items() if k != "model_name"}}
         finally:
+            # Completed requests retire natively; errors still need to release
+            # any remaining request-owned KV pages before another batch is tried.
             for request in requests:
                 if request.kv_cache_ptr is not None:
                     request.retire()
@@ -75,6 +137,7 @@ class SparseSpec:
         validate_weights(weights, self.schema, self.tied)
 
     def load_weights(self, weights):
+        """Copy converted full weights in place, retaining graph parameter storage."""
         with self.torch.inference_mode():
             self.runtime["model"].model.load_state_dict(sparsespec_weights(weights), strict=True)
             self.torch.cuda.synchronize()

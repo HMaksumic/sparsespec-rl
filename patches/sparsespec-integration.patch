@@ -1,0 +1,281 @@
+--- a/serve/distribute/communicator.py
++++ b/serve/distribute/communicator.py
+@@ -4,7 +4,6 @@
+ import torch.distributed as dist
+ from torch.distributed import ProcessGroup
+ 
+-from serve.distribute.custom_all_reduce import CustomAllreduce
+ from serve.distribute.pynccl import PyNcclCommunicator
+ from serve.utils import get_local_rank, get_world_size
+ 
+@@ -36,6 +35,9 @@
+                 self.communicator = PyNcclCommunicator(customized_group, self.device)
+                 self.reducer = lambda x: self.communicator.all_reduce(x)
+             case "customized":
++                # SSRL: single-GPU inference must not import the optional TP reducer.
++                from serve.distribute.custom_all_reduce import CustomAllreduce
++
+                 ranks = list(range(self.world_size))
+                 customized_group = torch.distributed.new_group(ranks, backend="gloo")
+                 self.communicator = CustomAllreduce(
+--- a/serve/run.py
++++ b/serve/run.py
+@@ -158,6 +158,10 @@
+     vanilla_attn: bool = False,
+     dataset_name: str = "unknown",
+     enable_torch_profiler: bool = False,
++    # SSRL: keep one resident runtime; hooks connect the existing controller.
++    runtime: dict | None = None,
++    seed: int | None = 330,
++    native_hooks=None,
+ ):
+     # Ensure logging is configured for library use
+     if not logging.getLogger().hasHandlers():
+@@ -232,7 +236,9 @@
+     torch.set_default_dtype(default_dtype)
+ 
+     # reproducibility
+-    setup_seed(330)
++    # SSRL: seed=None preserves RNG progression between resident-engine calls.
++    if seed is not None:
++        setup_seed(seed)
+ 
+     # allocate kv cache memory
+     if max_mem_per_rank is None:
+@@ -289,6 +295,9 @@
+         "profiler_result_dir": result_dir,
+     }
+ 
++    if native_hooks is not None:
++        job_args["native_hooks"] = native_hooks
++
+     additional_args = {
+         "spec_stride": spec_stride,
+         "budget_ratio": budget_ratio,
+@@ -300,7 +309,8 @@
+ 
+     # Below this point, actual model is created.
+     with torch.inference_mode():
+-        if not debug:
++        # SSRL: reuse model, KV pool, and valid CUDA graphs across batches.
++        if not debug and (runtime is None or "model" not in runtime):
+             assert torch.cuda.device_count() >= tp_ranks
+ 
+             # load
+@@ -400,6 +410,19 @@
+ 
+             # record init elapsed (local variable; not exported globally)
+             init_elapsed_seconds = time.time() - time_init_start
++
++            if runtime is not None:
++                runtime.update(model=model, kv_pool=kv_pool)
++        elif not debug:
++            model, kv_pool = runtime["model"], runtime["kv_pool"]
++
++        if runtime is not None:
++            # Retain native model/graphs/pool, but use fresh requests and metrics.
++            runtime["eos_token_ids"] = [t for t in job_args["eos_token_id"] if t is not None and t >= 0]
++            if not reqs:
++                return []
++            wandb_logger.log_data.log_data.clear()
++            model.num_total_tokens = model.num_captured_tokens = model.num_padded_tokens = 0
+ 
+         # start executing requests
+         time_engine_start = time.time()
+@@ -418,6 +441,22 @@
+ 
+     # post-processing for statistics
+     engine_elapsed_seconds = time_engine_end - time_engine_start
++
++    # SSRL: library callers consume token batches/metrics instead of CLI tables.
++    if runtime is not None:
++        torch.cuda.synchronize()
++        runtime["metrics"] = {
++            **wandb_logger.log_data.data,
++            "engine_wall_s": time.time() - time_engine_start,
++            "graph_captured_tokens": model.num_captured_tokens,
++            "graph_padded_tokens": model.num_padded_tokens,
++        }
++        if native_hooks is not None:
++            runtime["metrics"].update(native_hooks.metrics())
++        for req in ret_reqs:
++            if req.token_ids[-1] == -233:
++                req.token_ids.pop()
++        return ret_reqs
+ 
+     num_finished_req = len(ret_reqs)
+     num_total_input_tokens = sum([req.len_input for req in ret_reqs])
+--- a/serve/scheduler/scheduler.py
++++ b/serve/scheduler/scheduler.py
+@@ -46,6 +46,9 @@
+         self.admit_policy = kwargs["admit_policy"]
+         self.async_on = kwargs["async_cpu"]
+         self._args = kwargs
++        # SSRL: optional controller/telemetry callbacks; keep native scheduling.
++        self.native_hooks = kwargs.get("native_hooks")
++        self._ssrl_execution_stream = stream_forward if self.async_on else torch.cuda.current_stream()
+ 
+         # construct sampler
+         self.sampler = Sampler(tp_ranks=kwargs["tp_ranks"])
+@@ -553,10 +556,15 @@
+                 == total_requests
+             )
+ 
++            # SSRL: a mixed forward is an event, not a completed controller round.
++            if self.native_hooks is not None:
++                self.native_hooks.before_step(self)
+             nvtx.range_push("Prepare forward inputs")
+             input_metadata, input_metadata_tensors = self.prepare_forward_inputs()
+             nvtx.range_pop()
+ 
++            if self.native_hooks is not None:
++                self.native_hooks.prepared(self)
+             if input_metadata is not None:
+                 # Feed in input metadata if input_metadata is not None
+                 self.model.register_input(**input_metadata_tensors)
+@@ -668,6 +676,8 @@
+             last_gen_input_metadata = input_metadata
+             output_snapshot_barrier = torch.cuda.current_stream().record_event()
+             self.model.kv_cache.step()  # flip phase
++            if self.native_hooks is not None:
++                self.native_hooks.after_step(self, newly_completed_requests)
+             nvtx.range_pop()
+ 
+             nvtx.range_push("Log throughput metrics")
+--- a/serve/scheduler/spec_scheduler.py
++++ b/serve/scheduler/spec_scheduler.py
+@@ -1,6 +1,7 @@
+ import array
+ import logging
+ import random
++import time
+ from typing import List, Tuple, Type
+ 
+ import numpy as np
+@@ -47,6 +48,18 @@
+         # init RejectionSampler
+         assert self.spec_stride + 1 <= RejectionSampler.MAX_SPEC_LEN
+         self.rejection_sampler = RejectionSampler()
++
++    def admit_requests(self, pending_requests):
++        if self.native_hooks is None or not self.native_hooks.cohort:
++            return super().admit_requests(pending_requests)
++        # Explicit diagnostic/profile mode; native admission remains the default.
++        if self.active_requests:
++            return
++        while pending_requests and len(self.active_requests) < self.max_batch_size:
++            before = len(pending_requests)
++            super().admit_requests(pending_requests)
++            if len(pending_requests) == before:
++                break
+ 
+     def add_request(self, request: Request, is_restore: bool = False) -> None:
+         """
+@@ -89,6 +102,8 @@
+                 request.cur_spec_idx = _max_idx
+             else:
+                 raise ValueError(f"Unknown batch policy: {self._args['batch_policy']}")
++            if self.native_hooks is not None and self.native_hooks.cohort:
++                request.cur_spec_idx = 0
+             request.initial_idx = request.cur_spec_idx
+ 
+     def is_request_complete(self, request: Request, check_idx=-1) -> bool:
+@@ -114,19 +129,17 @@
+             return False
+ 
+         elif request.status in (Request.ReqExecType.VERIFY, Request.ReqExecType.STALL):
+-            if (
+-                request.len_oracle_ctx is not None
+-                and request.len_kv_cache >= request.len_oracle_ctx
+-            ):
++            # Keep EOS in committed output and inspect short initial blocks too.
++            begin = max(request.len_input, len(request.token_ids) - self.spec_stride - 1)
++            for i in range(begin, len(request.token_ids)):
++                if request.token_ids[i] in self.eos_token_id:
++                    del request.token_ids[i + 1:]
++                    return True
++            # A corrective/bonus token is committed but has not entered KV yet.
++            # Stop on committed token count, not cached token count.
++            if request.len_oracle_ctx is not None and len(request.token_ids) >= request.len_oracle_ctx:
++                del request.token_ids[request.len_oracle_ctx:]
+                 return True
+-            # Check for EOS token in last spec_stride+1 tokens
+-            for i in range(self.spec_stride + 1, 0, -1):
+-                if len(request.token_ids) - request.len_input < i:
+-                    break
+-                if request.token_ids[-i] in self.eos_token_id:
+-                    # clear tokens after the EOS token
+-                    request.token_ids = request.token_ids[:-i]
+-                    return True
+             return False
+         else:
+             assert False, f"Unknown request status: {request.status}"
+@@ -290,7 +303,16 @@
+         request.kv_cache_ptr.retract_tokens(num_retracted_kv_cache_tokens)
+         # Metadata for selected-indices update when everything is accepted.
+         kwargs["num_accepted_tokens"] = accepted_tokens
++        # SSRL: observe committed output, then select the next window's KV budget.
++        if self.native_hooks is not None:
++            self.native_hooks.verified(self, request, spec_tokens_count, accepted_tokens - 1)
++            budget = getattr(request, "_ssrl_budget", kwargs["budget_ratio"])
++            if budget != "dense":
++                kwargs["budget_ratio"] = budget
++        switch_start = time.perf_counter()
+         selected_indices_metadata = request.kv_cache_ptr.get_select_metadata(**kwargs)
++        if self.native_hooks is not None:
++            self.native_hooks.switch_timing(request, time.perf_counter() - switch_start)
+         selected_indices_metadata["len_kv_indices"] = request.kv_cache_ptr.len_kv_cache
+ 
+         # log Specgen metrics
+@@ -517,6 +539,9 @@
+             # Step 2. Check if the request is complete
+             # record token_indptr for `update_metadata`
+             if self.is_request_complete(request, -2 if self.async_on else -1):
++                # SSRL: finish policy accounting before releasing the request's KV.
++                if self.native_hooks is not None:
++                    self.native_hooks.completed(self, request)
+                 request.retire()
+                 completed_requests.append(request)
+                 continue
+@@ -540,6 +565,14 @@
+                 # NOTE (Yilong): This potentially can be adaptive
+                 # Only draft after fully prefilled
+                 if request.prefilled:
++                    # SSRL: connect the existing policy at a verified boundary.
++                    if self.native_hooks is not None:
++                        budget = self.native_hooks.boundary(self, request)
++                        if budget == "dense":
++                            # NORMAL uses full history and emits one target token.
++                            # No sparse drafting or rejection sampler is involved.
++                            continue
++                    switch_start = time.perf_counter()
+                     assert request.len_draft_probs == 0
+                     request.status = Request.ReqExecType.DRAFT
+ 
+@@ -556,6 +589,8 @@
+                         request.kv_cache_ptr.len_kv_cache
+                     )
+                     selected_indices_metadatas.append(selected_indices_metadata)
++                    if self.native_hooks is not None:
++                        self.native_hooks.switch_timing(request, time.perf_counter() - switch_start)
+             elif request.status == Request.ReqExecType.DRAFT:
+                 request.cur_spec_idx += 1
+                 assert request.cur_spec_idx <= self.spec_stride
+@@ -579,11 +614,15 @@
+                 else:
+                     # directly verify as synchronous CPU
+                     request.len_draft_probs = 0  # update the length
+-                    request.status = Request.ReqExecType.DRAFT
++                    request.status = (Request.ReqExecType.NORMAL
++                        if getattr(request, "_ssrl_budget", None) == "dense"
++                        else Request.ReqExecType.DRAFT)
+             elif request.status == Request.ReqExecType.STALL:
+                 assert self.async_on == True
+                 request.len_draft_probs = 0  # update the length
+-                request.status = Request.ReqExecType.DRAFT
++                request.status = (Request.ReqExecType.NORMAL
++                    if getattr(request, "_ssrl_budget", None) == "dense"
++                    else Request.ReqExecType.DRAFT)
+             else:
+                 raise ValueError(f"Unknown request status: {request.status}")
+         assert output_token_ids_host is None or cnt_verify_idx == len(
