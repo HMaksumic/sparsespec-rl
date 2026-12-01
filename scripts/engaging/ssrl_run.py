@@ -8,7 +8,8 @@ own parser). Our options come from the environment, so they can't collide:
 
   SSRL_POLICY    JSON: {"type": "fixed", "budget": 0.05}                (A..C; budget defaults
                  to --budget_ratio), {"type": "rotate", "budgets": [...], "period": 4}
-                 (profiling), {"type": "adaptive", "model": "<calibration json>", "budgets": [...]} (D)
+                 (profiling), {"type": "adaptive", "model": "<calibration json>", "budgets": [...]}
+                 (D, v1), {"type": "anchored", "model": "<calibration json>", <AnchoredConfig fields>} (D, v2)
   SSRL_WINDOW    iterations per controller decision (default 8 = one async draft cycle, k=6)
   SSRL_ITER_LOG  JSONL output: one row per iteration, then decisions, then a summary
   SSRL_DATASET   "dapo" to replace run.py's prompts with DAPO-Math-17k, chat-templated,
@@ -32,6 +33,7 @@ datasets.load_dataset, which run.py's get_req_queue calls.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import random
@@ -41,13 +43,18 @@ import time
 from pathlib import Path
 
 from sparsespec_rl.controller.base import FixedController, RotatingController
-from sparsespec_rl.sparsespec_hook import install, install_dense
+from sparsespec_rl.sparsespec_hook import install, install_dense, install_sync_timer
 
 DAPO_REPO = "BytedTsinghua-SIA/DAPO-Math-17k"
 
 
 def _arg(argv: list[str], name: str, default=None):
-    return argv[argv.index(name) + 1] if name in argv else default
+    """The value argparse uses: the last occurrence (the runner appends plan flags, e.g. the paper's
+    --num_min_budget 192, after COMMON_FLAGS' defaults)."""
+    for i in range(len(argv) - 2, -1, -1):
+        if argv[i] == name:
+            return argv[i + 1]
+    return default
 
 
 def make_controller_factory(policy: dict, argv: list[str]):
@@ -66,6 +73,16 @@ def make_controller_factory(policy: dict, argv: list[str]):
         budgets = policy.get("budgets", [0.03, 0.05, 0.10])
         kw = {k: policy[k] for k in ("explore_every", "explore_max_regret", "alpha_halflife", "refit_every") if k in policy}
         return lambda: WindowAdaptiveController(WindowModel.load(path), budgets, **kw)
+    if kind == "anchored":  # (D, v2): AnchoredWindowController on the same calibration file, never refit
+        from sparsespec_rl.controller.anchored import AnchoredConfig, AnchoredWindowController
+        from sparsespec_rl.controller.window import WindowModel
+
+        path = Path(policy["model"])
+        path = path if path.is_absolute() else Path(__file__).resolve().parents[2] / path
+        fields = {f.name for f in dataclasses.fields(AnchoredConfig)}
+        cfg = AnchoredConfig(**{k: v for k, v in policy.items() if k in fields})
+        k, floor = int(_arg(argv, "--spec_stride", 0)) or None, int(_arg(argv, "--num_min_budget", 0)) or None
+        return lambda: AnchoredWindowController(WindowModel.load(path), cfg, k=k, num_min_budget=floor)
     raise ValueError(f"unknown SSRL_POLICY type {kind!r}")
 
 
@@ -174,16 +191,17 @@ def main() -> int:
         from serve.scheduler.scheduler import BaseScheduler
 
         install_dense(BaseScheduler, log_path=log_path, registry=hooks)
+    meta["sync_timer"] = install_sync_timer()  # how long the host waits on the GPU: is hook time hidden?
 
     sys.argv = [str(run_py), *argv]
     sys.path.insert(0, str(serve))
     try:
         runpy.run_path(str(run_py), run_name="__main__")
     finally:
+        keys = ("controller", "iterations", "committed_tok_s", "decide_s", "by_budget", "overhead", "controller_stats")
         for h in hooks:
             s = h.finish(meta)
-            print("SSRL_SUMMARY " + json.dumps({k: s[k] for k in ("controller", "iterations", "committed_tok_s",
-                                                                  "decide_s", "by_budget")}), flush=True)
+            print("SSRL_SUMMARY " + json.dumps({k: s.get(k) for k in keys}), flush=True)
     return 0
 
 

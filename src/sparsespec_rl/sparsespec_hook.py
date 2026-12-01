@@ -26,9 +26,10 @@ changes. It is used by ``scripts/engaging/ssrl_run.py``.
 
 from __future__ import annotations
 
+import importlib
 import json
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -55,6 +56,48 @@ class IterationStats:
     committed_tokens: int  # tokens committed by verification (accepted + bonus/recovered)
     wall_s: float  # time since the previous iteration's update_requests (fused fwd + host)
     t_decide_s: float
+    # Host time spent in the hook (already part of wall_s), and host time blocked waiting on the GPU.
+    t_snapshot_s: float = 0.0
+    t_observe_s: float = 0.0  # closing a window: the controller's observe, refits included
+    t_hook_s: float = 0.0
+    sync_wait_s: float = 0.0
+
+
+class SyncTimer:
+    """Host time blocked in SparseSpec's ``stream_forward.synchronize()``. With --async_cpu the host
+    runs one iteration ahead of the GPU: near-zero waits mean the loop is CPU-bound, so hook time
+    costs throughput; long waits mean the GPU is the bottleneck and hides it."""
+
+    def __init__(self) -> None:
+        self.wait_s = 0.0
+        self.status = "not installed"
+
+
+SYNC = SyncTimer()
+
+
+def install_sync_timer(module: Any = None) -> str:
+    """Time every ``synchronize()`` on the forward stream (a module global, scheduler.py:24).
+    Returns a status for the run metadata; a failure only disables the measurement."""
+    if SYNC.status == "installed":
+        return SYNC.status
+    try:
+        module = module or importlib.import_module("serve.scheduler.scheduler")
+        stream = module.stream_forward
+        synchronize = stream.synchronize
+
+        def timed_synchronize(*args, **kwargs):
+            t0 = time.perf_counter()
+            try:
+                return synchronize(*args, **kwargs)
+            finally:
+                SYNC.wait_s += time.perf_counter() - t0
+
+        stream.synchronize = timed_synchronize
+        SYNC.status = "installed"
+    except Exception as e:  # noqa: BLE001 - a run must never fail over a measurement
+        SYNC.status = f"unavailable: {type(e).__name__}: {e}"
+    return SYNC.status
 
 
 class SpecSchedulerHook:
@@ -77,16 +120,38 @@ class SpecSchedulerHook:
         self._decided: dict[int, float] = {}
         self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
         self._win: list[IterationStats] = []
+        self._sync_seen = SYNC.wait_s
+        self._t_snapshot = self._t_before = 0.0
 
     # -- called from the patched scheduler -------------------------------------------
     def before_update(self, sched) -> tuple[dict, float]:
         """Decide (at window starts) and apply the budget; snapshot the pre-iteration state."""
-        reqs = list(sched.active_requests)
-        contexts = tuple(int(r.len_kv_cache) for r in reqs)
+        t_in = self.clock()
+        # One pass over the requests: this runs every iteration, on the host's critical path.
+        # With --async_cpu a request is verified by update_requests while it is STALL.
+        verifying = "STALL" if getattr(sched, "async_on", False) else "VERIFY"
+        contexts: list[int] = []
+        n_draft = n_verify = n_normal = draft_kv = verify_kv = 0
+        for r in sched.active_requests:
+            length = int(r.len_kv_cache)
+            status = _status(r)
+            contexts.append(length)
+            if status == "DRAFT":
+                n_draft += 1
+                draft_kv += int(getattr(r.kv_cache_ptr, "len_loading_indices", 0) or 0)
+            elif status == verifying:
+                n_verify += 1
+                verify_kv += length
+            elif status == "NORMAL":
+                n_normal += 1
+        snap = {"batch_size": len(contexts), "kv_tokens": sum(contexts), "n_draft": n_draft, "n_verify": n_verify,
+                "n_normal": n_normal, "draft_kv_tokens": draft_kv, "verify_kv_tokens": verify_kv}
+        self._t_snapshot = self.clock() - t_in
         t_decide = 0.0
         if self._iter % self.window == 0:
             w = self._iter // self.window
-            state = WorkloadState(round_index=w, batch_size=len(reqs), kv_tokens=sum(contexts), contexts=contexts)
+            state = WorkloadState(round_index=w, batch_size=snap["batch_size"], kv_tokens=snap["kv_tokens"],
+                                  contexts=tuple(contexts))
             t0 = self.clock()
             d = self.guard.decide(state)
             t_decide = self.clock() - t0
@@ -98,19 +163,8 @@ class SpecSchedulerHook:
             self.decisions.append({"window": w, "iteration": self._iter, "batch_size": state.batch_size,
                                    "kv_tokens": state.kv_tokens, "budget": budget_label(d.budget),
                                    "reason": d.reason, "predicted": dict(d.predicted), "t_decide_s": t_decide})
-        # with --async_cpu a request is verified by update_requests while it is STALL
-        verifying = "STALL" if getattr(sched, "async_on", False) else "VERIFY"
-        snap = {
-            "batch_size": len(reqs),
-            "kv_tokens": sum(contexts),
-            "n_draft": sum(1 for r in reqs if _status(r) == "DRAFT"),
-            "n_verify": sum(1 for r in reqs if _status(r) == verifying),
-            "n_normal": sum(1 for r in reqs if _status(r) == "NORMAL"),
-            "draft_kv_tokens": sum(int(getattr(r.kv_cache_ptr, "len_loading_indices", 0) or 0)
-                                   for r in reqs if _status(r) == "DRAFT"),
-            "verify_kv_tokens": sum(int(r.len_kv_cache) for r in reqs if _status(r) == verifying),
-        }
         self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
+        self._t_before = self.clock() - t_in
         return snap, t_decide
 
     def on_verified(self, num_total_spec_tokens: int, num_acc_spec_tokens: int, num_acc_tokens: int) -> None:
@@ -122,16 +176,21 @@ class SpecSchedulerHook:
         now = self.clock()
         wall = 0.0 if self._t_prev is None else now - self._t_prev
         self._t_prev = now
+        sync_wait, self._sync_seen = SYNC.wait_s - self._sync_seen, SYNC.wait_s
         ran = sched.spec_cache_args.get("budget_ratio")  # what verifications actually read, not what we meant
         it = IterationStats(iteration=self._iter, window=self._iter // self.window,
                             budget=float(ran) if ran is not None else None,
                             drafted_tokens=self._acc["drafted"], accepted_tokens=self._acc["accepted"],
-                            committed_tokens=self._acc["committed"], wall_s=wall, t_decide_s=t_decide, **snap)
-        self.iterations.append(it)
+                            committed_tokens=self._acc["committed"], wall_s=wall, t_decide_s=t_decide,
+                            t_snapshot_s=self._t_snapshot, sync_wait_s=sync_wait, **snap)
         self._win.append(it)
         self._iter += 1
+        t_observe = 0.0
         if self._iter % self.window == 0:
+            t0 = self.clock()
             self._close_window()
+            t_observe = self.clock() - t0
+        self.iterations.append(replace(it, t_observe_s=t_observe, t_hook_s=self._t_before + self.clock() - now))
 
     # -- windows -> controller ---------------------------------------------------------
     def _close_window(self) -> None:
@@ -159,6 +218,10 @@ class SpecSchedulerHook:
         out = summarize(self.iterations)
         out["controller"] = self.guard.name
         out["window"] = self.window
+        out["sync_timer"] = SYNC.status
+        stats = getattr(self.guard.controller, "stats", None)
+        if callable(stats):
+            out["controller_stats"] = stats()
         if meta:
             out["meta"] = meta
         write_log(self.log_path, self.iterations, self.decisions, out)
@@ -261,9 +324,17 @@ def summarize(iterations: list[IterationStats]) -> dict:
         b["committed_tok_s"] = b["committed"] / b["wall_s"] if b["wall_s"] > 0 else None
     wall = sum(i.wall_s for i in iterations)
     committed = sum(i.committed_tokens for i in iterations)
+    hook = sum(i.t_hook_s for i in iterations)
+    sync_wait = sum(i.sync_wait_s for i in iterations)
     return {"iterations": len(iterations), "wall_s": wall, "committed_tokens": committed,
             "committed_tok_s": committed / wall if wall > 0 else None,
-            "decide_s": sum(i.t_decide_s for i in iterations), "by_budget": by_budget}
+            "decide_s": sum(i.t_decide_s for i in iterations), "by_budget": by_budget,
+            "overhead": {"hook_s": hook, "hook_share": hook / wall if wall > 0 else None,
+                         "hook_us_per_iteration": 1e6 * hook / len(iterations) if iterations else None,
+                         "snapshot_s": sum(i.t_snapshot_s for i in iterations),
+                         "observe_s": sum(i.t_observe_s for i in iterations),
+                         "max_observe_ms": 1e3 * max((i.t_observe_s for i in iterations), default=0.0),
+                         "sync_wait_s": sync_wait, "sync_wait_share": sync_wait / wall if wall > 0 else None}}
 
 
 def install(spec_scheduler_cls, controller_factory: Callable[[], Controller], window: int = 8,

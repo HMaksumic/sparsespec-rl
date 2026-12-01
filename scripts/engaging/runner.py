@@ -287,13 +287,32 @@ def plan_budget_sweep(new_tokens: int = 2048) -> list[Cell]:
     return cells
 
 
+CALIB_PAPER = "results/calibration/window_model_paper.json"  # fit_window_model.py --num_min_budget 192, rotate log
+
+
+def plan_controller_v2(reps: int = 3) -> list[Cell]:
+    # D (v2, anchored) against B (fixed 0.05), the 11-27 controller (v1) and A (dense) at the paper's rollout
+    # settings, on the evaluation prompts (seed 1). Config order rotates per repetition against drift.
+    v2 = json.dumps({"type": "anchored", "model": CALIB_PAPER, "budgets": [0.03, 0.05]})
+    v1 = json.dumps({"type": "adaptive", "model": CALIB_PAPER, "budgets": list(kv_cap.BUDGETS), "explore_every": 16})
+    arms = [("0.05", "0.05", ""), ("anchored", "0.05", v2), ("adaptive", "0.05", v1), ("dense", "dense", "")]
+    cells = []
+    for rep in range(1, reps + 1):
+        base = dict(block=f"rep{rep}", max_batch_size=256, num_requests=512, clip_length=16384, rep=rep, est_s=1200,
+                    timeout_s=3600, asserts=False, launcher="ssrl", dataset="dapo", group=8, prompt_seed=1, **PAPER)
+        for i in range(len(arms)):
+            name, config, policy = arms[(i + rep) % len(arms)]
+            cells.append(Cell(f"rep{rep}_paper_{name}", config=config, policy=policy, **base))
+    return cells
+
+
 PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed": plan_sweep_fixed,
                                               "adapter_smoke": plan_adapter_smoke,
                                               "profile_rollout": plan_profile_rollout, "exactness": plan_exactness,
                                               "eval_adaptive": plan_eval_adaptive,
                                               "paper_rollout": plan_paper_rollout, "bundles": plan_bundles,
-                                              "budget_sweep": plan_budget_sweep}
-PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep")
+                                              "budget_sweep": plan_budget_sweep, "controller_v2": plan_controller_v2}
+PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2")
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
 PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS))}
 # Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
@@ -943,7 +962,8 @@ def cmd_probe(a: argparse.Namespace) -> int:
 PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "adapter_smoke": "sweep_fixed.sbatch",
                 "profile_rollout": "sweep_fixed.sbatch", "exactness": "sweep_fixed.sbatch",
                 "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
-                "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch"}
+                "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch",
+                "controller_v2": "sweep_fixed.sbatch"}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")
 
@@ -1093,8 +1113,9 @@ def cmd_check(a: argparse.Namespace) -> int:
             for c in cells:
                 if c.policy:
                     pol = json.loads(c.policy)
-                    need(pol.get("type") in {"fixed", "rotate", "adaptive"}, f"{c.tag}: unknown policy type {pol.get('type')}")
-                    if pol.get("type") == "adaptive":
+                    need(pol.get("type") in {"fixed", "rotate", "adaptive", "anchored"},
+                         f"{c.tag}: unknown policy type {pol.get('type')}")
+                    if pol.get("type") in ("adaptive", "anchored"):
                         mp = ROOT / pol["model"]
                         need(mp.exists(), f"{c.tag}: calibration {mp} missing: run scripts/fit_window_model.py on profiling logs")
                         from sparsespec_rl.controller.window import WindowModel  # noqa: PLC0415

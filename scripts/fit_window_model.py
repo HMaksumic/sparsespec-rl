@@ -25,6 +25,9 @@ def main() -> int:
     ap.add_argument("logs", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--window", type=int, default=8)
+    # Predictions recompute draft KV from contexts with this floor: match the runs' (paper settings: 192).
+    ap.add_argument("--num_min_budget", type=int, default=128)
+    ap.add_argument("--k", type=int, default=6)
     a = ap.parse_args()
     rows = []
     for f in a.logs:
@@ -32,8 +35,8 @@ def main() -> int:
             r = json.loads(line)
             if r.get("kind") == "iteration":
                 rows.append({**r, "run": str(f)})
-    model = fit_window_model(rows, window=a.window)
-    model.meta["sources"] = [str(f) for f in a.logs]
+    model = fit_window_model(rows, window=a.window, k=a.k, num_min_budget=a.num_min_budget)
+    model.meta["sources"] = [f.as_posix() for f in a.logs]
     model.save(a.out)
     print(json.dumps({"coef": dict(zip(("a", "b_per_req", "c_per_draft_kv", "d_per_kv"), model.coef)),
                       "alpha": model.alpha, **model.meta}, indent=2))
