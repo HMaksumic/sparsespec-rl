@@ -67,30 +67,41 @@ export CUDA_HOME="$CONDA_PREFIX" INSTALL_PREFIX="$CONDA_PREFIX"
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export PIP_CONSTRAINT="$repo/requirements-inference.txt"
 export MAX_JOBS="${SLURM_CPUS_PER_TASK:-4}" PARALLEL_LEVEL="${SLURM_CPUS_PER_TASK:-4}"
-# One patch per pinned checkout: optional TP import, persistent runtime, controller
-# hooks, termination fixes, and profiling. Repeated setup only checks its presence.
-# One-time migration of older patches, while no inference job is running:
-# 1. Review `git -C "$ss_dir" diff HEAD --` for the four Python paths listed below.
-# 2. Archive those exact files outside the checkout before changing anything.
-# 3. Only if they contain our older integration changes, restore those four with
-#    `git -C "$ss_dir" restore --source=HEAD --worktree -- <the four paths>` and
-#    rerun setup. Reconcile any custom edits instead of restoring over them.
-# Environment, weights, and compiled assets outside those four files are preserved.
+# Build the exact expected files from pinned upstream plus our current patch.
+# Conflicting patches/custom edits in these four files are replaced automatically.
+# Validate the patch in isolation before touching the installed source.
 patch_file="$repo/patches/sparsespec-integration.patch"
-if git -C "$ss_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
+native_files=(serve/distribute/communicator.py serve/run.py
+              serve/scheduler/scheduler.py serve/scheduler/spec_scheduler.py)
+patch_stage=$(mktemp -d)
+trap 'rm -rf -- "$patch_stage"' EXIT
+for file in "${native_files[@]}"; do
+  mkdir -p "$patch_stage/$(dirname "$file")"
+  git -C "$ss_dir" show "$revision:$file" > "$patch_stage/$file"
+done
+git -C "$patch_stage" apply --check "$patch_file"
+git -C "$patch_stage" apply "$patch_file"
+patch_matches=1
+for file in "${native_files[@]}"; do
+  if ! cmp -s "$patch_stage/$file" "$ss_dir/$file"; then patch_matches=0; fi
+done
+if [[ "$patch_matches" == 1 ]]; then
   echo "SparseSpec integration patch already applied."
-elif git -C "$ss_dir" diff --quiet HEAD -- \
-    serve/distribute/communicator.py serve/run.py \
-    serve/scheduler/scheduler.py serve/scheduler/spec_scheduler.py &&
-    git -C "$ss_dir" apply --check "$patch_file"; then
-  git -C "$ss_dir" apply "$patch_file"
 else
-  # Earlier partial patches/custom changes need the documented migration. Never
-  # restore source files automatically just to make patch application succeed.
-  echo "Native source has earlier patches or custom edits; nothing was overwritten." >&2
-  echo "See the migration comments in scripts/prepare_inference.sh before rerunning setup." >&2
-  exit 1
+  mkdir -p "$base/.cache/native-patch-backups"
+  patch_backup=$(mktemp -d "$base/.cache/native-patch-backups/backup.XXXXXX")
+  for file in "${native_files[@]}"; do
+    mkdir -p "$patch_backup/$(dirname "$file")"
+    if [[ -f "$ss_dir/$file" ]]; then cp "$ss_dir/$file" "$patch_backup/$file"; fi
+  done
+  echo "Replacing native integration files; previous versions saved in $patch_backup"
+  for file in "${native_files[@]}"; do
+    mkdir -p "$ss_dir/$(dirname "$file")"
+    cp "$patch_stage/$file" "$ss_dir/$file"
+  done
 fi
+rm -rf -- "$patch_stage"
+trap - EXIT
 
 if [[ "$mode" == setup ]]; then
   # Metadata/path checks do not import CUDA extensions on the login node.
