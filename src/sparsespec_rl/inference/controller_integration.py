@@ -6,7 +6,8 @@ from typing import Any
 import math
 import time
 
-from ..types import Budget, DENSE, WorkloadState, is_dense, validate_budget
+from ..controller.adaptive import AdaptiveController
+from ..types import Budget, DENSE, RoundResult, WorkloadState, is_dense, validate_budget
 
 
 @dataclass(frozen=True)
@@ -36,11 +37,41 @@ class ControllerWindow:
     cold_start: bool = False
 
 
+class RoundControllerAdapter:
+    """Use the existing AdaptiveController's decide/observe with native requests.
+
+    Decisions use the whole verified workload; feedback describes one request
+    (B=1), so its committed-token count is already a per-request yield. Phase
+    timings and draft KV reads are unavailable here and must not train latency.
+    The underlying policy persists across generation calls.
+    """
+    def __init__(self, controller: AdaptiveController) -> None:
+        self.controller = controller
+
+    def decide_native_window(self, state, current_budget):
+        return self.controller.decide(state, current_budget=current_budget)
+
+    def observe_native_window(self, window: ControllerWindow) -> None:
+        complete_yield = (not window.cold_start
+                          and window.drafted_tokens == self.controller.config.k
+                          and window.committed_tokens == window.accepted_tokens + 1)
+        result = RoundResult(
+            round_index=window.window_id, budget=window.budget, batch_size=1,
+            kv_tokens=window.context, committed_tokens=window.committed_tokens,
+            drafted_tokens=window.drafted_tokens, accepted_tokens=window.accepted_tokens,
+            dense_steps=window.committed_tokens if is_dense(window.budget) else 0,
+            t_decide_s=window.decide_s, t_switch_s=window.switch_s)
+        self.controller.observe(result, update_latency=False, update_yield=complete_yield)
+
+
 class ControllerIntegration:
     """Choose budgets and return verified outcomes to the existing controller."""
     def __init__(self, controller: Any, *, dense_steps: int = 7,
                  on_window: Callable[[ControllerWindow], None] | None = None) -> None:
-        self.controller = controller
+        native = all(callable(getattr(controller, method, None))
+                     for method in ('decide_native_window', 'observe_native_window'))
+        self.controller = (RoundControllerAdapter(controller)
+                           if isinstance(controller, AdaptiveController) and not native else controller)
         self.dense_steps = dense_steps
         self.on_window = on_window
         self.pending = {}

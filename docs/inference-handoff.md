@@ -41,10 +41,21 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Task 3: controller optimization
 
-- Keep the native contract compatible: `decide_native_window(state, current_budget)`
+- The shared API accepts the existing `AdaptiveController` through its `decide`
+  and `observe` methods. `RoundControllerAdapter` converts each verified request
+  window to a `RoundResult` with B=1 and that request's starting context. Full,
+  warm windows train yield; cold, shortened, or EOS/length-clipped windows do not.
+  Host overhead and the observation clock still update. Mixed forwards supply no
+  exclusive phase times, so latency costs stay at their measured calibration.
+  Decisions use the whole verified workload and each request's previous budget
+  for hysteresis/switch costs. The policy persists between generation calls.
+- Custom native controllers can continue using the existing contract:
+  `decide_native_window(state, current_budget)`
   returns a `Decision` with a KV fraction or `DENSE`;
   `observe_native_window(window)` receives a completed verified outcome. Policy
   changes should work without changing the native patch when these meanings stay the same.
+  The aggregate-window `WindowAdaptiveController` and `AnchoredWindowController`
+  used by the Engaging benchmark are separate policies and are not adapted by this API.
 - Decisions see only past/verified state. Feedback is **per request window**, not
   per mixed GPU forward; the native learning clock advances per observed window.
 - Acceptance adapts online. Phase costs come from calibration; cold/short draft
