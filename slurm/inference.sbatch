@@ -47,6 +47,11 @@ export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"
 stage=gpu_preflight
 python --version
 nvidia-smi
+# Export in the job shell so both the build subprocess and inference workers
+# inherit this target. An export inside prepare_inference.sh cannot reach srun.
+export TORCH_CUDA_ARCH_LIST
+TORCH_CUDA_ARCH_LIST=$(python -c 'import torch; assert torch.cuda.is_available(), "GPU allocation required"; print(".".join(map(str, torch.cuda.get_device_capability())))')
+echo "CUDA architecture target: $TORCH_CUDA_ARCH_LIST"
 stage=assets
 needs_native=1
 if [[ "$1" == vllm || "$1" == diagnose_vllm ]]; then

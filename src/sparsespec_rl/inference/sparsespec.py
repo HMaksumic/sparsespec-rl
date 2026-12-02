@@ -13,6 +13,7 @@ from .weights import sparsespec_weights, validate_weights, weight_schema
 from .backend import Response
 from .controller_integration import ControllerIntegration
 from .telemetry import InferenceTelemetry
+from ..controller.adaptive import AdaptiveController
 from ..controller.base import FixedController
 from ..types import DENSE
 
@@ -41,11 +42,11 @@ class SparseSpec:
             from .profiling import controller_from_profile
             controller = controller_from_profile(controller_profile, k=spec_stride,
                 gpu_name=torch.cuda.get_device_name())
-        if mode == 'sparsespec_adaptive' and not all(callable(getattr(controller, method, None))
-                for method in ('decide_native_window', 'observe_native_window')):
-            raise NotImplementedError(
-                'adaptive controller interface mismatch: native per-request callbacks are pending; '
-                'see docs/inference-handoff.md, Task 3')
+        if (mode == 'sparsespec_adaptive' and not isinstance(controller, AdaptiveController)
+                and not all(callable(getattr(controller, method, None))
+                            for method in ('decide_native_window', 'observe_native_window'))):
+            raise TypeError('adaptive mode requires AdaptiveController or a controller with '
+                            'decide_native_window and observe_native_window callbacks')
         from serve.run import run_inference
         if "native_hooks" not in inspect.signature(run_inference).parameters:
             raise RuntimeError("Apply patches/sparsespec-integration.patch via scripts/prepare_inference.sh first")

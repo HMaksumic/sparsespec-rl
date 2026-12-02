@@ -32,6 +32,8 @@ from .budget import DEFAULT_NUM_MIN_BUDGET, draft_kv_tokens
 from .latency import LatencyModel
 from .tau import TauEstimator
 
+_KEEP_CURRENT = object()
+
 
 @dataclass(frozen=True)
 class AdaptiveConfig:
@@ -118,7 +120,12 @@ class AdaptiveController:
         return self._now - last
 
     # -- Controller protocol --------------------------------------------------------
-    def decide(self, state: WorkloadState) -> Decision:
+    def decide(self, state: WorkloadState, *, current_budget=_KEEP_CURRENT) -> Decision:
+        # Native requests can have different budgets in flight. At their boundary,
+        # hysteresis and switch costs must use that request's previous choice.
+        # Ordinary round-based callers retain the existing sequential behavior.
+        if current_budget is not _KEEP_CURRENT:
+            self._current = current_budget
         c = self.config
         if state.batch_size <= 0:
             choice = self._current if self._current is not None else self.options[0]
@@ -151,7 +158,14 @@ class AdaptiveController:
         self._current = choice
         return Decision(choice, reason, {budget_label(o): preds[o] for o in self.options})
 
-    def observe(self, result: RoundResult) -> None:
+    def observe(self, result: RoundResult, *, update_latency: bool = True,
+                update_yield: bool = True) -> None:
+        """Learn from completed feedback; native adapters may mask unavailable evidence.
+
+        Mixed GPU forwards have no exclusive per-request phase times. Cold or
+        shortened draft windows also do not measure a full sparse round's yield.
+        Both still advance the observation clock and report measured host costs.
+        """
         c = self.config
         a = self._overhead_alpha
         if result.t_decide_s > 0:
@@ -159,9 +173,10 @@ class AdaptiveController:
         if result.t_switch_s > 0:
             self._switch_est += a * (result.t_switch_s - self._switch_est)
         if result.batch_size > 0:
-            self.latency.observe(result, c.k)
+            if update_latency:
+                self.latency.observe(result, c.k)
             if is_dense(result.budget):
                 self._dense_last_seen = self._now
-            elif self.tau.tracks(float(result.budget)):
+            elif update_yield and self.tau.tracks(float(result.budget)):
                 self.tau.update(float(result.budget), result.kv_tokens / result.batch_size, result.tokens_per_request, self._now)
         self._now += 1

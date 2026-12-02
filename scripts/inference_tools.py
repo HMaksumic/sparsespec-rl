@@ -302,7 +302,11 @@ def profile(args):
     if passed:
         print('Stage: calibrate phase costs and tau', flush=True)
         try:
-            payload = calibration(all_rounds, k=6, budgets=args.budgets, meta=meta)
+            measured_cells = {(row['batch_size'], row['context_tokens'])
+                              for report in reports for row in report['rows']
+                              if row['metrics'].get('profile_rounds')}
+            payload = calibration(all_rounds, k=6, budgets=args.budgets, meta=meta,
+                                  cells=measured_cells)
         except ValueError as error:
             write_json(args.out / 'summary.json', dict(passed=False, error=str(error), rounds=len(all_rounds)), meta)
             return False
@@ -407,18 +411,21 @@ def validate(args):
     # A persistent B load and a fresh constructor reading B must agree. Temporary
     # checkpoint storage is reclaimed even on validation failure.
     with tempfile.TemporaryDirectory(prefix='weights-B-', dir=args.out) as temp:
+        # Native ModelArgs.element_size() parses the model-size suffix from the
+        # directory name. Preserve the original basename inside the temp parent.
+        changed_model = str(Path(temp) / Path(args.model).name)
         # Stage 3: compare live A->B->A with a fresh constructor reading B. Isolate
         # engines because native class metadata cannot be safely reset in-process.
         if any(mode not in blocked for mode in args.modes):
-            changed_checkpoint(args.model, temp)
+            changed_checkpoint(args.model, changed_model)
         for mode in args.modes:
             if mode in blocked:
                 reports[mode] = dict(persistent={'passed': False, 'reason': blocked[mode]},
                                      fresh=None, fresh_B_equal=False)
                 continue
-            config = dict(common_config(args), mode=mode, validate=True, changed_model=temp)
+            config = dict(common_config(args), mode=mode, validate=True, changed_model=changed_model)
             report = launch(config, args.out, f'validate-{mode}')
-            fresh = launch(dict(common_config(args), mode=mode, model=temp),
+            fresh = launch(dict(common_config(args), mode=mode, model=changed_model),
                            args.out, f'fresh-B-{mode}')
             equal = report['passed'] and fresh['passed'] and report['changed'] == fresh['rows'][0]['tokens']
             reports[mode] = dict(persistent=report, fresh=fresh, fresh_B_equal=equal)

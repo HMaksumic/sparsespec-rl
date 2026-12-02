@@ -38,19 +38,19 @@ def summarize_request_timings(metrics: Mapping[str, Any]) -> dict[str, Any]:
     return summary
 
 
-def calibration(results, *, k, budgets, meta):
+def calibration(results, *, k, budgets, meta, cells):
     """Fit existing phase-cost/yield models and record their measurement provenance."""
     results = list(results)
     if not meta.get('gpus'):
         raise ValueError('GPU calibration requires hardware metadata')
     if not {DENSE, *budgets}.issubset({r.budget for r in results}):
         raise ValueError('profiling has no complete windows for one or more requested budgets')
-    # Separate batch-size and context effects: increasing both together confounds
-    # the fit. Require shared context points across multiple request batch sizes.
+    # Check the workload design, not exact KV lengths after generation: decoding
+    # grows contexts, and different batches can finish at different lengths.
+    # The fit below still consumes the actual measured KV lengths.
     contexts = {}
-    for r in results:
-        if r.batch_size > 0:
-            contexts.setdefault(r.batch_size, set()).add(r.kv_tokens / r.batch_size)
+    for batch_size, context_tokens in cells:
+        contexts.setdefault(batch_size, set()).add(context_tokens)
     if len(contexts) < 2 or len(set.intersection(*contexts.values())) < 2:
         raise ValueError('calibration must vary batch size and per-request context independently')
     # Reuse the controller owner's models and budget options; this adds measured
