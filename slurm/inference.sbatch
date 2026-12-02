@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Prefer scripts/run_inference.sh, which prepares missing assets before submission.
+# This file runs inside the allocation: activate assets, verify GPU readiness, then
+# launch one Python experiment. Resource directives below are the allocation request.
+#SBATCH --job-name=inference
+#SBATCH --partition=mit_normal_gpu
+#SBATCH --gpus=h200:1
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=64G
+#SBATCH --time=00:30:00
+#SBATCH --output=logs/inference-%j.out
+#SBATCH --error=logs/inference-%j.err
+set -euo pipefail
+stage=launcher
+trap 'exit_status=$?; echo "Job ${SLURM_JOB_ID:-unknown}: stage=$stage exit=$exit_status" >&2' EXIT
+case "${1:-}" in
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example) ;;
+  *) echo "Unknown inference mode" >&2; exit 2 ;;
+esac
+cd "${SLURM_SUBMIT_DIR:?}"
+export SSRL_BASE="${SSRL_BASE:-$PWD}"
+echo "job=${SLURM_JOB_ID:-unknown} host=$(hostname) mode=$1 base=$SSRL_BASE"
+[[ -x "$SSRL_BASE/.conda-sparsespec/bin/python" ]] || {
+  echo "Run bash scripts/run_inference.sh ${1:-sparsespec_fixed} on the login node first." >&2; exit 1;
+}
+# Conda CUDA activation hooks may read unset optional variables.
+stage=conda_activation
+set +u
+module load miniforge
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate "$SSRL_BASE/.conda-sparsespec"
+set -u
+export CUDA_HOME="$CONDA_PREFIX" INSTALL_PREFIX="$CONDA_PREFIX"
+# Give native extensions the Conda CUDA libraries; keep model access offline so
+# an incomplete preparation fails instead of downloading during allocated GPU time.
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export HF_HOME="${HF_HOME:-$SSRL_BASE/.cache/huggingface}"
+export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+export PYTHONFAULTHANDLER=1 TORCH_SHOW_CPP_STACKTRACES=1
+export SSRL_SPARSESPEC_COMMIT
+SSRL_SPARSESPEC_COMMIT=$(git -C "$SSRL_BASE/third_party/SparseSpec" rev-parse HEAD)
+export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"
+# Match CPU/build concurrency to the scheduler allocation and print GPU evidence
+# before engine construction, so early native failures still leave useful logs.
+stage=gpu_preflight
+python --version
+nvidia-smi
+stage=assets
+needs_native=1
+if [[ "$1" == vllm || "$1" == diagnose_vllm ]]; then
+  needs_native=0
+elif [[ "$1" == validate || "$1" == benchmark ]]; then
+  # A focused vLLM run uses the same validator without SparseSpec/RAFT setup.
+  selected_modes=()
+  collecting_modes=0
+  for argument in "${@:2}"; do
+    case "$argument" in
+      --modes) collecting_modes=1; selected_modes=() ;;
+      --*) collecting_modes=0 ;;
+      *) if [[ "$collecting_modes" == 1 ]]; then selected_modes+=("$argument"); fi ;;
+    esac
+  done
+  if [[ "${#selected_modes[@]}" -gt 0 ]]; then
+    needs_native=0
+    for mode in "${selected_modes[@]}"; do
+      if [[ "$mode" != vllm ]]; then needs_native=1; fi
+    done
+  fi
+fi
+if [[ "$needs_native" == 1 ]]; then
+  # SparseSpec's missing RAFT headers require the allocated GPU architecture.
+  # vLLM-only validation checks local weights and avoids this unrelated build.
+  bash scripts/prepare_inference.sh build
+else
+  python scripts/download_model.py "$SSRL_BASE/models/Qwen3-1.7B" --check-only
+fi
+if [[ "$1" == profile || "$1" == benchmark || "$1" == validate || "$1" == example ]]; then
+  # All public experiments share the Python coordinator. Its child workers inherit
+  # this allocation; neither the coordinator nor those workers submit more jobs.
+  stage="$1"
+  srun python -u scripts/inference_tools.py "$1" --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out "results/scratch/${1}-${SLURM_JOB_ID}" "${@:2}"
+else
+  # Legacy backend names are focused selections of the one validation suite.
+  selected_mode="$1"
+  if [[ "$selected_mode" == diagnose_vllm ]]; then selected_mode=vllm; fi
+  stage=validate
+  srun python -u scripts/inference_tools.py validate --modes "$selected_mode" \
+    --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out "results/scratch/validate-${SLURM_JOB_ID}" "${@:2}"
+fi
