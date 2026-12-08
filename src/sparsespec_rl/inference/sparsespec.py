@@ -7,6 +7,8 @@ configuration, tokens, weight conversion, and cleanup without replacing kernels.
 import gc
 import inspect
 import time
+from contextlib import nullcontext
+from pathlib import Path
 from typing import Any
 
 from .weights import sparsespec_weights, validate_weights, weight_schema
@@ -22,26 +24,36 @@ class SparseSpec:
     def __init__(self, model_path, *, budget_ratio=0.05, max_batch_size=32,
                  max_mem_per_rank=8, cuda_graph=True, async_cpu=False, spec_stride=6,
                  max_model_len=4096, mode="sparsespec_fixed", controller=None,
-                 controller_profile=None, trace=False, cohort=False):
+                 controller_profile=None, trace=False, cohort=False,
+                 window_controller_factory=None, controller_window=8,
+                 num_min_budget=128, profile_dir=None):
         # Accept the controller owner's object or reconstruct it from measured
         # calibration. Do not silently substitute synthetic phase-cost estimates.
-        if mode == 'sparsespec_adaptive' and controller is None:
+        aggregate = window_controller_factory is not None
+        if aggregate and (mode not in ('sparsespec_fixed', 'sparsespec_adaptive')
+                          or not async_cpu or cohort or controller is not None or controller_profile is not None):
+            raise ValueError('window controller requires async sparse mode without per-request controller/cohort')
+        if aggregate and (controller_window < 1 or num_min_budget < 1):
+            raise ValueError('controller window and KV floor must be positive')
+        if profile_dir is not None and not aggregate:
+            raise ValueError('profile_dir requires an aggregate window controller')
+        if mode == 'sparsespec_adaptive' and controller is None and not aggregate:
             if controller_profile is None:
                 raise ValueError('adaptive mode requires controller or controller_profile from GPU calibration')
         if cohort and (mode == 'sparsespec_adaptive' or async_cpu):
             raise ValueError('cohort profiling requires fixed/dense mode with async_cpu=False')
         # Deferred async host updates need a different verified-window accounting
         # contract. Preserve the original fixed async path without claiming traces.
-        if async_cpu and (mode != 'sparsespec_fixed' or trace):
+        if async_cpu and not aggregate and (mode != 'sparsespec_fixed' or trace):
             raise ValueError('adaptive/dense window accounting and tracing require async_cpu=False')
         if mode != 'sparsespec_adaptive' and (controller is not None or controller_profile is not None):
             raise ValueError('controller settings require sparsespec_adaptive mode')
         import torch
-        if mode == 'sparsespec_adaptive' and controller is None:
+        if mode == 'sparsespec_adaptive' and controller is None and not aggregate:
             from .profiling import controller_from_profile
             controller = controller_from_profile(controller_profile, k=spec_stride,
                 gpu_name=torch.cuda.get_device_name())
-        if mode == 'sparsespec_adaptive' and not all(callable(getattr(controller, method, None))
+        if mode == 'sparsespec_adaptive' and not aggregate and not all(callable(getattr(controller, method, None))
                 for method in ('decide_native_window', 'observe_native_window')):
             raise NotImplementedError(
                 'adaptive controller interface mismatch: native per-request callbacks are pending; '
@@ -53,10 +65,14 @@ class SparseSpec:
             raise ValueError("invalid budget, spec_stride, or max_batch_size")
         self.torch, self.run = torch, run_inference
         self.mode, self.trace, self.cohort = mode, trace, cohort
+        self.window_controller_factory = window_controller_factory
+        self.controller_window = controller_window
+        self.profile_dir = Path(profile_dir) if profile_dir is not None else None
+        self.batch_index = 0
         self.controller = controller or FixedController(DENSE if mode == 'sparsespec_dense' else budget_ratio)
         config = getattr(self.controller, 'config', None)
-        if config is not None and (config.k != spec_stride or config.num_min_budget != 128 or config.decision_interval != 1):
-            raise ValueError('native controller requires matching k, num_min_budget=128, and decision_interval=1')
+        if config is not None and (config.k != spec_stride or config.num_min_budget != num_min_budget or config.decision_interval != 1):
+            raise ValueError('native controller requires matching k, KV floor, and decision_interval=1')
         self.dense_steps = config.dense_steps_per_round if config is not None else spec_stride + 1
         # Native run_inference fills this once with model/pool/graphs and refreshes
         # per-call outputs/metrics thereafter; generate() does not rebuild the model.
@@ -64,7 +80,7 @@ class SparseSpec:
         self.schema, self.tied = weight_schema(model_path)
         self.vocab_size = self.schema["model.embed_tokens.weight"][0]
         self.config = dict(model_name=str(model_path), tp_ranks=1, kv_cache="pillar",
-                           admit_policy="oracle", dtype="bfloat16", num_min_budget=128,
+                           admit_policy="oracle", dtype="bfloat16", num_min_budget=num_min_budget,
                            budget_ratio=budget_ratio, spec_stride=spec_stride,
                            max_batch_size=max_batch_size, max_mem_per_rank=max_mem_per_rank,
                            cuda_graph=cuda_graph, async_cpu=async_cpu, clip_length=max_model_len)
@@ -107,8 +123,24 @@ class SparseSpec:
             ControllerIntegration(self.controller, dense_steps=self.dense_steps),
             torch=self.torch, k=self.config['spec_stride'], trace=self.trace, cohort=self.cohort)
         try:
-            finished = self._run(requests.copy(), temperature=temperature, native_hooks=hooks)
-            if hooks is None:
+            self.batch_index += 1
+            scope = nullcontext([])
+            if self.window_controller_factory is not None:
+                from serve.scheduler.spec_scheduler import SpecScheduler
+                from .window_integration import window_control
+                log = self.profile_dir / f'batch-{self.batch_index:04d}.jsonl' if self.profile_dir else None
+                scope = window_control(SpecScheduler, self.window_controller_factory,
+                                       window=self.controller_window, log_path=log)
+            with scope as window_hooks:
+                finished = self._run(requests.copy(), temperature=temperature, native_hooks=hooks)
+                if window_hooks:
+                    if len(window_hooks) != 1:
+                        raise RuntimeError('expected one native scheduler per generation call')
+                    summary = window_hooks[0].finish()
+                    self.runtime['metrics'].update(
+                        scheduling_mode='native_async_window', controller_window=self.controller_window,
+                        controller_summary=summary, budget_decisions=window_hooks[0].decisions)
+            if hooks is None and self.window_controller_factory is None:
                 self.runtime['metrics'].update(scheduling_mode='native_async_fixed',
                     requests=[], native_trace=None, forward_events=None, profile_rounds=None)
             finished.sort(key=lambda r: r.request_id)

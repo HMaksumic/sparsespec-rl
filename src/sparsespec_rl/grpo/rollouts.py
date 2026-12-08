@@ -1,6 +1,6 @@
 """Tokenized rollout data and the Hugging Face control backend."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from threading import RLock
 from time import perf_counter
@@ -24,7 +24,7 @@ class Generation:
     def __post_init__(self):
         if (self.max_new_tokens < 1 or self.draft_length < 1
                 or not isfinite(self.temperature) or self.temperature < 0
-                or not 0 <= self.seed < 2**63):
+                or not 0 <= self.seed < 2**32):
             raise ValueError("invalid generation settings")
 
 
@@ -47,6 +47,7 @@ class Rollouts:
     total_seconds: float
     method: Budget
     decisions: tuple[dict, ...] = ()
+    metrics: dict = field(default_factory=dict)
 
     @property
     def token_count(self):

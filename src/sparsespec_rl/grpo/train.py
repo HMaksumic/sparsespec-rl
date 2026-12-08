@@ -95,6 +95,7 @@ def train_step(model, backend, optimizer, tokenizer, examples, generation, args,
     ]
     with backend.lock:
         step_start = perf_counter()
+        print(f"GRPO stage: generate policy={backend.policy_version}", flush=True)
         rollouts = backend.generate(batch, generation)
         trajectories = list(zip(batch, rollouts.completions, strict=True))
         snapshot = backend.policy_version
@@ -109,11 +110,13 @@ def train_step(model, backend, optimizer, tokenizer, examples, generation, args,
         reward_tensor = torch.tensor(rewards, device=model.device, dtype=torch.float32).reshape(-1, group)
         model.train(args.gradient_checkpointing)
         try:
+            print("GRPO stage: score and optimize", flush=True)
             logs = optimize(model, optimizer, trajectories, reward_tensor, generation, args, reference)
         finally:
             model.eval()
         sync_start = perf_counter()
         if logs["updated"]:
+            print(f"GRPO stage: load_weights policy={version}", flush=True)
             state = None if args.backend == "hf" else model.state_dict()
             backend.update_policy(state, version)
         sync_seconds = perf_counter() - sync_start if logs["updated"] else 0.0
@@ -126,6 +129,7 @@ def train_step(model, backend, optimizer, tokenizer, examples, generation, args,
         "rollout_method": rollouts.method, "rollout_policy": snapshot, "next_policy": backend.policy_version,
         "prompt_ids": [row["prompt_id"] for row in examples],
         "budget_decisions": rollouts.decisions,
+        "inference_metrics": rollouts.metrics,
     }
 
 
@@ -157,33 +161,14 @@ def load_examples(path):
     return examples
 
 
-def controller_settings(path, budget, draft_length, minimum):
-    from ..controller.anchored import AnchoredConfig
-    from ..controller.window import WindowModel
-    from ..types import parse_budget
-
-    model = WindowModel.load(path)
-    if (model.k, model.cycle, model.window, model.num_min_budget) != (
-        draft_length, draft_length + 1, draft_length + 1, minimum
-    ):
-        raise ValueError("calibration must match the synchronous sampler's draft length, cycle, window and KV floor")
-    budgets = tuple(sorted(parse_budget(label) for label in model.alpha))
-    if len(budgets) < 2 or budget not in budgets:
-        raise ValueError("calibration must cover at least two sparse budgets including --budget")
-    if (len(model.coef) != 4 or not all(isfinite(coef) for coef in model.coef)
-            or not all(isfinite(alpha) and 0 <= alpha <= 1 for alpha in model.alpha.values())):
-        raise ValueError("invalid coefficients or acceptance rates in calibration")
-    return model, AnchoredConfig(budgets=budgets, default=budget)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend", choices=("hf", "dense", "fixed", "adaptive"), default="hf")
+    parser.add_argument("--backend", choices=("hf", "dense", "fixed", "adaptive", "vllm"), default="hf")
     parser.add_argument("--model", default=os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B"))
     parser.add_argument("--data", type=Path, required=True, help="JSONL from scripts/prep_dapo.py")
     parser.add_argument("--out", type=Path, required=True, help="new step-log path")
     parser.add_argument("--export", type=Path, help="new directory for the trained checkpoint")
-    parser.add_argument("--controller-model", type=Path, help="synchronous window calibration JSON for adaptive")
+    parser.add_argument("--controller-model", type=Path, help="async window calibration JSON for adaptive")
     parser.add_argument("--profile-dir", type=Path, help="new directory for sparse iteration logs")
     parser.add_argument("--device", choices=("cpu", "cuda"))
     parser.add_argument("--steps", type=int, default=3)
@@ -201,17 +186,20 @@ def main(argv=None):
     parser.add_argument("--no-thinking", action="store_true")
     parser.add_argument("--budget", type=float, default=0.05)
     parser.add_argument("--draft-length", type=int, default=6)
-    parser.add_argument("--min-budget", type=int, default=128)
-    parser.add_argument("--kv-capacity", type=int, default=8192)
-    parser.add_argument("--chunk-size", type=int, default=256)
+    parser.add_argument("--min-budget", type=int, default=192)
+    parser.add_argument("--controller-window", type=int, default=8)
+    parser.add_argument("--max-model-len", type=int, default=4096)
+    parser.add_argument("--inference-memory-gb", type=float, default=8)
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.25)
     args = parser.parse_args(argv)
 
-    positive = (args.temperature, args.learning_rate, args.max_grad_norm)
-    if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.chunk_size) < 1
-            or args.group_size < 2 or args.kv_capacity < 2
+    positive = (args.temperature, args.learning_rate, args.max_grad_norm, args.inference_memory_gb)
+    if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget) < 1
+            or args.group_size < 2
             or not all(isfinite(x) and x > 0 for x in positive)
             or not 0 < args.clip_epsilon < 1 or not isfinite(args.beta) or args.beta < 0
-            or not 0 < args.budget <= 1):
+            or not 0 < args.budget <= 1 or args.controller_window < 1 or args.max_model_len < 1
+            or not 0 < args.gpu_memory_utilization < 1 or not 0 <= args.seed < 2**32):
         parser.error("invalid training settings")
     if any(path is not None and path.exists() for path in (args.out, args.export, args.profile_dir)):
         parser.error("log, profile and export paths must be new")
@@ -227,8 +215,11 @@ def main(argv=None):
     try:
         Generation(args.max_new_tokens, args.temperature, args.draft_length, args.seed)
         rows = load_examples(args.data)
-        settings = controller_settings(args.controller_model, args.budget, args.draft_length, args.min_budget) \
-            if args.controller_model else ()
+        if args.controller_model:
+            from ..inference.window_integration import window_controller_factory
+
+            window_controller_factory(args.controller_model, budget=args.budget, k=args.draft_length,
+                                      minimum=args.min_budget, window=args.controller_window)
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     if len(rows) < args.prompts_per_step:
@@ -237,6 +228,7 @@ def main(argv=None):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     torch.manual_seed(args.seed)
+    print(f"GRPO stage: load tokenizer and training policy model={args.model} device={device}", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32).to(device).eval()
     if args.gradient_checkpointing:
@@ -252,35 +244,41 @@ def main(argv=None):
     if args.backend == "hf":
         backend = HFDenseBackend(model, tokenizer, args.model)
     else:
-        from .sparse import SparseSpecBackend
+        from .inference import create_rollout_backend
 
-        backend = SparseSpecBackend(args, tokenizer, *settings)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0)
-    rng = random.Random(args.seed)
-    run = {
-        "parameters": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
-        "data_sha256": sha256(args.data.read_bytes()).hexdigest(),
-    }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    start = perf_counter()
-    with args.out.open("x", encoding="utf-8") as stream:
-        for step in range(1, args.steps + 1):
-            examples = rng.sample(rows, args.prompts_per_step)
-            generation = Generation(args.max_new_tokens, args.temperature, args.draft_length, rng.randrange(2**63))
-            row = train_step(model, backend, optimizer, tokenizer, examples, generation, args,
-                             f"{args.model}@grpo-{step}", reference)
-            row.update(step=step, wall_seconds=perf_counter() - start, generation=asdict(generation), run=run)
-            stream.write(json.dumps(row, allow_nan=False) + "\n")
-            stream.flush()
-            print(f"step {step} reward {row['reward_mean']:.3f} grad norm {row['grad_norm']:.3g} "
-                  f"rollout {row['rollout_seconds']:.2f}s updated {row['updated']}", flush=True)
-    if args.export:
-        args.export.mkdir(parents=True, exist_ok=False)
-        model.save_pretrained(args.export, safe_serialization=True)
-        tokenizer.save_pretrained(args.export)
-        (args.export / "training_run.json").write_text(
-            json.dumps(run | {"final_policy": backend.policy_version}, indent=2) + "\n", encoding="utf-8",
-        )
+        print(f"GRPO stage: construct resident inference backend={args.backend}", flush=True)
+        backend = create_rollout_backend(args, args.model)
+    try:
+        optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0)
+        rng = random.Random(args.seed)
+        run = {
+            "parameters": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
+            "data_sha256": sha256(args.data.read_bytes()).hexdigest(),
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        start = perf_counter()
+        with args.out.open("x", encoding="utf-8") as stream:
+            for step in range(1, args.steps + 1):
+                examples = rng.sample(rows, args.prompts_per_step)
+                generation = Generation(args.max_new_tokens, args.temperature, args.draft_length, rng.randrange(2**32))
+                row = train_step(model, backend, optimizer, tokenizer, examples, generation, args,
+                                 f"{args.model}@grpo-{step}", reference)
+                row.update(step=step, wall_seconds=perf_counter() - start, generation=asdict(generation), run=run)
+                stream.write(json.dumps(row, allow_nan=False) + "\n")
+                stream.flush()
+                print(f"step {step} reward {row['reward_mean']:.3f} grad norm {row['grad_norm']:.3g} "
+                      f"rollout {row['rollout_seconds']:.2f}s updated {row['updated']}", flush=True)
+        if args.export:
+            args.export.mkdir(parents=True, exist_ok=False)
+            model.save_pretrained(args.export, safe_serialization=True)
+            tokenizer.save_pretrained(args.export)
+            (args.export / "training_run.json").write_text(
+                json.dumps(run | {"final_policy": backend.policy_version}, indent=2) + "\n", encoding="utf-8",
+            )
+    finally:
+        close = getattr(backend, "close", None)
+        if close is not None:
+            close()
 
 
 if __name__ == "__main__":

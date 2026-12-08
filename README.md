@@ -51,8 +51,56 @@ scripts/simulate.py end-to-end offline pipeline
 slurm/job.sbatch    generic GPU job template for Engaging
 ```
 
-Planned: `engine/sparsespec.py` (adapter + profiling instrumentation), `grpo/` (trainer,
-rewards, weight sync), `scripts/profile_sweep.py`, `scripts/headroom.py`, `analysis/plots.py`.
+## GRPO through the shared inference API
+
+The trainer owns rewards, scoring, loss, optimizer steps and policy versions.
+All GPU rollout modes (`dense`, `fixed`, `adaptive`, `vllm`) use the shared
+`generate()` / `load_weights()` API and keep the engine resident across updates.
+`hf` remains a CPU-capable control path. The earlier direct scheduler backend in
+`grpo/sparse.py` is retained for reference; the training entrypoint no longer uses it.
+
+For sparse GRPO, the API engine runs the existing aggregate-window scheduler hook:
+draft length **6**, native async cycle **8**, controller window **8**, and KV floor
+**192**. The v2 controller chooses the next sparse budget from completed windows;
+SparseSpec owns drafting and full-attention verification. Controller state resets
+per rollout batch so acceptance evidence does not cross a policy update.
+This path does not require the separate per-request `AdaptiveController` adapter.
+Dense AR is available as a separate backend; v2 does not select dense fallback.
+
+Adaptive mode requires measured calibration matching these settings.
+`results.tar.gz` already contains `results/calibration/window_model_paper.json`
+with k=6, cycle=8, window=8 and floor=192. Extract that file to reuse the existing
+paper-workload calibration (its fit is specific to the profiled hardware/workload):
+
+```bash
+tar -xzf results.tar.gz results/calibration/window_model_paper.json
+```
+
+128-token-floor or synchronous-cycle calibration is rejected. For a new fit,
+collect rotation logs at the target settings, then run:
+
+```bash
+python scripts/fit_window_model.py --window 8 --cycle 8 --k 6 --num_min_budget 192 \
+  --out results/calibration/grpo-window.json PATH_TO_ROTATION_ITERATIONS.jsonl
+```
+
+After preparing local DAPO JSONL with `scripts/prep_dapo.py`, submit a short run
+from the cluster checkout (these commands submit GPU jobs):
+
+```bash
+bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl \
+  --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 256
+bash scripts/run_inference.sh grpo --backend adaptive --data data/dapo.jsonl \
+  --controller-model results/calibration/window_model_paper.json \
+  --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 256
+```
+
+Use `--backend dense` or `--backend vllm` for comparisons, with matched prompts,
+seed and sampling. Reserve GPU memory for both the HF training model/optimizer
+and resident inference engine (`--inference-memory-gb` for SparseSpec,
+`--gpu-memory-utilization` for vLLM). Step JSONL includes inference measurements,
+controller decisions, generation/scoring/optimization/sync times and policy IDs.
+Local CPU contract tests do not establish native GPU correctness or speedup.
 
 ## How the pieces fit
 

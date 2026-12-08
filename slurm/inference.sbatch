@@ -16,7 +16,7 @@ set -euo pipefail
 stage=launcher
 trap 'exit_status=$?; echo "Job ${SLURM_JOB_ID:-unknown}: stage=$stage exit=$exit_status" >&2' EXIT
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo) ;;
   *) echo "Unknown inference mode" >&2; exit 2 ;;
 esac
 cd "${SLURM_SUBMIT_DIR:?}"
@@ -47,6 +47,10 @@ export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"
 stage=gpu_preflight
 python --version
 nvidia-smi
+# FlashInfer JIT also runs during generation, outside the build subprocess.
+export TORCH_CUDA_ARCH_LIST
+TORCH_CUDA_ARCH_LIST=$(python -c 'import torch; print("%d.%d" % torch.cuda.get_device_capability())')
+python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, "GPU", torch.cuda.get_device_name(), flush=True)'
 stage=assets
 needs_native=1
 if [[ "$1" == vllm || "$1" == diagnose_vllm ]]; then
@@ -76,7 +80,11 @@ if [[ "$needs_native" == 1 ]]; then
 else
   python scripts/download_model.py "$SSRL_BASE/models/Qwen3-1.7B" --check-only
 fi
-if [[ "$1" == profile || "$1" == benchmark || "$1" == validate || "$1" == example ]]; then
+if [[ "$1" == grpo ]]; then
+  stage=grpo
+  srun python -u -m sparsespec_rl.grpo.train --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out "results/scratch/grpo-${SLURM_JOB_ID}.jsonl" "${@:2}"
+elif [[ "$1" == profile || "$1" == benchmark || "$1" == validate || "$1" == example ]]; then
   # All public experiments share the Python coordinator. Its child workers inherit
   # this allocation; neither the coordinator nor those workers submit more jobs.
   stage="$1"

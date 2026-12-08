@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo) ;;
   *) echo "Usage: bash scripts/run_inference.sh MODE [tool arguments]" >&2; exit 2 ;;
 esac
 export SSRL_BASE="${SSRL_BASE:-$PWD}"

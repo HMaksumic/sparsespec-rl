@@ -14,6 +14,15 @@
 
 ## Task 2: GRPO integration
 
+- The training entrypoint now routes `dense`, `fixed`, `adaptive`, and `vllm`
+  through the shared API via `grpo/inference.py`. Rewards, optimization, versions,
+  and the between-batch update lock remain in the trainer.
+- Sparse GRPO uses the existing aggregate-window hook inside the resident engine,
+  with async scheduling, k=6, 8-iteration windows and a 192-token KV floor.
+  This differs from the per-request native callback path described under task 3.
+  Matching calibration is required; see the README for fitting and launch commands.
+  GPU verification of this combined training path is pending.
+
 - Import [the shared inference API](../src/sparsespec_rl/inference/backend.py).
   Change the backend name while keeping the same rollout collection code.
 - Tokenize with the same Qwen chat template. Pass `{prompt_id: token_ids}`;

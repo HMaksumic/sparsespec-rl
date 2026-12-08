@@ -123,6 +123,38 @@ class TestGrpo(unittest.TestCase):
         torch.testing.assert_close(group_advantages(torch.tensor([[0., 1.], [1., 1.]])),
                                    torch.tensor([[-1., 1.], [0., 0.]]))
 
+        # Exercise the actual optimizer/weight-delivery loop through the public
+        # inference API twice. The CPU engine scripts answers; scoring and GRPO
+        # updates use real tiny Qwen weights.
+        from sparsespec_rl.grpo.inference import SharedAPIBackend
+        from sparsespec_rl.inference.backend import InferenceBackend, Response
+
+        class RolloutEngine:
+            def __init__(self):
+                self.updates = []
+                self.observed_updates = []
+
+            def generate(self, prompts, max_tokens, temperature, seed):
+                self.observed_updates.append(len(self.updates))
+                return [Response([4 + i % 2, 2], 'eos') for i in range(len(prompts))], {}
+
+            def validate_weights(self, state):
+                self.assert_shape = state['lm_head.weight'].shape
+
+            def load_weights(self, state):
+                self.updates.append(state['lm_head.weight'].detach().clone())
+
+        engine = RolloutEngine()
+        shared = SharedAPIBackend(InferenceBackend(engine), 'shared-A', 'fixed')
+        args.backend = 'fixed'
+        for version in ('shared-B', 'shared-C'):
+            row = train_step(model, shared, optim, tokenizer, examples, generation, args, version)
+            self.assertTrue(row['updated'])
+            self.assertEqual(row['next_policy'], version)
+        self.assertEqual(engine.observed_updates, [0, 1])
+        self.assertEqual(len(engine.updates), 2)
+        self.assertFalse(torch.equal(engine.updates[0], engine.updates[1]))
+
         entered, release, updating = Event(), Event(), Event()
         generate = model.generate
 
@@ -149,17 +181,18 @@ class TestGrpo(unittest.TestCase):
             sync.result(timeout=10)
             self.assertEqual(backend.policy_version, "next-snapshot")
 
-    def test_adaptive_calibration_matches_synchronous_window(self):
+    def test_adaptive_calibration_matches_async_window(self):
         from sparsespec_rl.controller.window import WindowModel
-        from sparsespec_rl.grpo.train import controller_settings
+        from sparsespec_rl.inference.window_integration import window_controller_factory
 
         model = WindowModel([0.001, 0.0, 0.0, 0.0], {"s=0.03": 0.7, "s=0.05": 0.8},
-                            cycle=7, window=7)
+                            cycle=8, window=8, num_min_budget=192)
         with TemporaryDirectory() as directory:
             path = Path(directory) / "model.json"
             model.save(path)
-            loaded, config = controller_settings(path, 0.05, 6, 128)
-            self.assertEqual(loaded.cycle, 7)
+            controller = window_controller_factory(path)()
+            loaded, config = controller.model, controller.config
+            self.assertEqual(loaded.cycle, 8)
             self.assertEqual(config.budgets, (0.03, 0.05))
-            with self.assertRaisesRegex(ValueError, "synchronous"):
-                controller_settings(path, 0.05, 6, 192)
+            with self.assertRaisesRegex(ValueError, "async cycle"):
+                window_controller_factory(path, minimum=128)
