@@ -1,0 +1,91 @@
+import json
+from pathlib import Path
+import random
+from types import SimpleNamespace
+
+import pytest
+
+torch = pytest.importorskip('torch')
+pytest.importorskip('transformers')
+
+from sparsespec_rl.grpo.checkpoints import load_checkpoint, save_checkpoint
+from sparsespec_rl.grpo.train import main
+
+
+@pytest.fixture
+def training_case(tmp_path):
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import WhitespaceSplit
+    from transformers import PreTrainedTokenizerFast, Qwen3Config, Qwen3ForCausalLM
+
+    torch.set_num_threads(1)
+    vocab = {'[pad]': 0, '[bos]': 1, '[eos]': 2, 'Question': 3,
+             'Answer: 5': 4, 'Answer: 6': 5, '[unk]': 6}
+    base = Tokenizer(WordLevel(vocab, unk_token='[unk]'))
+    base.pre_tokenizer = WhitespaceSplit()
+    tokenizer = PreTrainedTokenizerFast(
+        tokenizer_object=base, pad_token='[pad]', bos_token='[bos]', eos_token='[eos]',
+        unk_token='[unk]', chat_template="{{ bos_token }} {{ messages[0]['content'].split('\\n')[0] }}")
+    model = Qwen3ForCausalLM(Qwen3Config(
+        vocab_size=7, hidden_size=32, intermediate_size=48, num_hidden_layers=1,
+        num_attention_heads=4, num_key_value_heads=2, head_dim=8, max_position_embeddings=64,
+        bos_token_id=1, eos_token_id=2, pad_token_id=0, tie_word_embeddings=False)).eval()
+    with torch.no_grad():
+        for name, param in model.named_parameters():
+            param.fill_(1 if 'norm' in name else 0)
+        model.model.embed_tokens.weight[:, :7].copy_(torch.eye(7))
+        model.lm_head.weight[:, 3:6] = -4
+        model.lm_head.weight[4:6, 3] = 4
+        model.lm_head.weight[2, 4:6] = 4
+    source = tmp_path / 'base'
+    model.save_pretrained(source)
+    tokenizer.save_pretrained(source)
+    data = tmp_path / 'data.jsonl'
+    data.write_text(''.join(json.dumps(dict(id=i, prompt=[dict(role='user', content='Question')],
+                                            ground_truth=str(5 + i % 2))) + '\n' for i in range(3)))
+    return ['--backend', 'hf', '--device', 'cpu', '--model', str(source), '--data', str(data),
+            '--prompts-per-step', '2', '--group-size', '8', '--max-new-tokens', '4', '--beta', '0.01']
+
+
+def test_resume_matches_uninterrupted_training(training_case, tmp_path):
+    full, first, resumed = [tmp_path / name for name in ('full.jsonl', 'first.jsonl', 'resumed.jsonl')]
+    main(training_case + ['--out', str(full), '--steps', '4', '--checkpoint-every', '2'])
+    main(training_case + ['--out', str(first), '--steps', '2'])
+    checkpoint = tmp_path / 'first-checkpoints' / 'step-000002'
+    main(training_case + ['--out', str(resumed), '--resume', str(checkpoint), '--steps', '4'])
+    full_rows = [json.loads(line) for line in full.read_text().splitlines()]
+    resumed_rows = [json.loads(line) for line in resumed.read_text().splitlines()]
+    assert [row['step'] for row in resumed_rows] == [3, 4]
+    for expected, actual in zip(full_rows[2:], resumed_rows, strict=True):
+        for key in ('generation', 'prompt_ids', 'reward_mean', 'loss', 'kl', 'grad_norm', 'next_policy'):
+            assert actual[key] == expected[key], key
+    full_state = torch.load(tmp_path / 'full-checkpoints/step-000004/trainer.pt', weights_only=True)
+    resumed_state = torch.load(tmp_path / 'resumed-checkpoints/step-000004/trainer.pt', weights_only=True)
+    for key, values in full_state['optimizer']['state'].items():
+        for name, value in values.items():
+            torch.testing.assert_close(value, resumed_state['optimizer']['state'][key][name], rtol=0, atol=0)
+    from safetensors.torch import load_file
+
+    expected = load_file(str(tmp_path / 'full-checkpoints/step-000004/model/model.safetensors'))
+    actual = load_file(str(tmp_path / 'resumed-checkpoints/step-000004/model/model.safetensors'))
+    for name in expected:
+        torch.testing.assert_close(expected[name], actual[name], rtol=0, atol=0)
+    assert [row['step'] for row in resumed_state['history']] == [1, 2, 3, 4]
+    assert resumed_rows[0]['wall_seconds'] > json.loads(first.read_text().splitlines()[-1])['wall_seconds']
+    with pytest.raises(SystemExit):
+        main(training_case + ['--out', str(tmp_path / 'bad.jsonl'), '--resume', str(checkpoint),
+                              '--steps', '4', '--temperature', '0.5'])
+    with pytest.raises(ValueError, match='dataset'):
+        load_checkpoint(checkpoint, config=full_state['config'], data_sha256='changed')
+
+
+def test_failed_checkpoint_is_not_published(tmp_path):
+    def fail(*args, **kwargs):
+        raise OSError('disk full')
+
+    model = SimpleNamespace(save_pretrained=fail)
+    with pytest.raises(OSError, match='disk full'):
+        save_checkpoint(tmp_path, model=model, tokenizer=None, optimizer=None, rng=random.Random(0),
+                        step=1, policy_version='A', config={}, data_sha256='', run={}, history=[], wall_seconds=0)
+    assert list(tmp_path.iterdir()) == []

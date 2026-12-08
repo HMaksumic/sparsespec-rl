@@ -15,6 +15,8 @@ import torch
 
 from .rewards import DAPO_SUFFIX, score_completion
 from .rollouts import Generation, HFDenseBackend, Prompt, chat_tokens, response_logprobs
+from .checkpoints import (compact_record, load_checkpoint, restore_random_states,
+                          save_checkpoint, training_config)
 
 
 def group_advantages(rewards):
@@ -168,6 +170,9 @@ def main(argv=None):
     parser.add_argument("--data", type=Path, required=True, help="JSONL from scripts/prep_dapo.py")
     parser.add_argument("--out", type=Path, required=True, help="new step-log path")
     parser.add_argument("--export", type=Path, help="new directory for the trained checkpoint")
+    parser.add_argument("--resume", type=Path, help="completed step-NNNNNN checkpoint directory")
+    parser.add_argument("--checkpoint-dir", type=Path, help="defaults to OUT-stem-checkpoints")
+    parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--controller-model", type=Path, help="async window calibration JSON for adaptive")
     parser.add_argument("--profile-dir", type=Path, help="new directory for sparse iteration logs")
     parser.add_argument("--device", choices=("cpu", "cuda"))
@@ -194,7 +199,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     positive = (args.temperature, args.learning_rate, args.max_grad_norm, args.inference_memory_gb)
-    if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget) < 1
+    if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.checkpoint_every) < 1
             or args.group_size < 2
             or not all(isfinite(x) and x > 0 for x in positive)
             or not 0 < args.clip_epsilon < 1 or not isfinite(args.beta) or args.beta < 0
@@ -220,8 +225,20 @@ def main(argv=None):
 
             window_controller_factory(args.controller_model, budget=args.budget, k=args.draft_length,
                                       minimum=args.min_budget, window=args.controller_window)
+        config = training_config(args)
+        config['controller_sha256'] = (sha256(args.controller_model.read_bytes()).hexdigest()
+                                       if args.controller_model else None)
+        data_sha256 = sha256(args.data.read_bytes()).hexdigest()
+        checkpoint = load_checkpoint(args.resume, config=config, data_sha256=data_sha256) if args.resume else None
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
+    if checkpoint and args.steps <= checkpoint['step']:
+        parser.error('--steps is the total target and must exceed the resumed step')
+    checkpoint_dir = args.checkpoint_dir or args.out.with_name(args.out.stem + '-checkpoints')
+    first_step = checkpoint['step'] + 1 if checkpoint else 1
+    for step in range(first_step, args.steps + 1):
+        if (step % args.checkpoint_every == 0 or step == args.steps) and (checkpoint_dir / f'step-{step:06d}').exists():
+            parser.error(f'checkpoint destination already exists: {checkpoint_dir / f"step-{step:06d}"}')
     if len(rows) < args.prompts_per_step:
         parser.error("dataset is smaller than the prompt batch")
 
@@ -229,8 +246,9 @@ def main(argv=None):
 
     torch.manual_seed(args.seed)
     print(f"GRPO stage: load tokenizer and training policy model={args.model} device={device}", flush=True)
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float32).to(device).eval()
+    policy_source = args.resume / 'model' if args.resume else args.model
+    tokenizer = AutoTokenizer.from_pretrained(policy_source)
+    model = AutoModelForCausalLM.from_pretrained(policy_source, torch_dtype=torch.float32).to(device).eval()
     if args.gradient_checkpointing:
         if model.config.attention_dropout != 0:
             parser.error("gradient checkpointing requires a zero-dropout policy")
@@ -253,17 +271,37 @@ def main(argv=None):
         rng = random.Random(args.seed)
         run = {
             "parameters": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
-            "data_sha256": sha256(args.data.read_bytes()).hexdigest(),
+            "data_sha256": data_sha256,
+            "resumed_from": str(args.resume) if args.resume else None,
         }
+        first_step, elapsed_before, history = 1, 0.0, []
+        if checkpoint:
+            optimizer.load_state_dict(checkpoint['optimizer'])
+            backend.update_policy(None if args.backend == 'hf' else model.state_dict(), checkpoint['policy_version'])
+            restore_random_states(checkpoint['random_states'], rng)
+            first_step = checkpoint['step'] + 1
+            elapsed_before = checkpoint['wall_seconds']
+            history = checkpoint['history']
         args.out.parent.mkdir(parents=True, exist_ok=True)
         start = perf_counter()
         with args.out.open("x", encoding="utf-8") as stream:
-            for step in range(1, args.steps + 1):
+            for step in range(first_step, args.steps + 1):
                 examples = rng.sample(rows, args.prompts_per_step)
                 generation = Generation(args.max_new_tokens, args.temperature, args.draft_length, rng.randrange(2**32))
                 row = train_step(model, backend, optimizer, tokenizer, examples, generation, args,
                                  f"{args.model}@grpo-{step}", reference)
-                row.update(step=step, wall_seconds=perf_counter() - start, generation=asdict(generation), run=run)
+                row.update(step=step, wall_seconds=elapsed_before + perf_counter() - start,
+                           generation=asdict(generation), run=run, checkpoint_seconds=0.0)
+                history.append(compact_record(row))
+                if step % args.checkpoint_every == 0 or step == args.steps:
+                    print(f'GRPO stage: save checkpoint step={step}', flush=True)
+                    saved, manifest = save_checkpoint(
+                        checkpoint_dir, model=model, tokenizer=tokenizer, optimizer=optimizer, rng=rng,
+                        step=step, policy_version=backend.policy_version, config=config,
+                        data_sha256=data_sha256, run=run, history=history, wall_seconds=row['wall_seconds'])
+                    row.update(checkpoint=str(saved), checkpoint_seconds=manifest['checkpoint_seconds'],
+                               wall_seconds=elapsed_before + perf_counter() - start)
+                    history[-1] = compact_record(row)
                 stream.write(json.dumps(row, allow_nan=False) + "\n")
                 stream.flush()
                 print(f"step {step} reward {row['reward_mean']:.3f} grad norm {row['grad_norm']:.3g} "

@@ -102,6 +102,31 @@ and resident inference engine (`--inference-memory-gb` for SparseSpec,
 controller decisions, generation/scoring/optimization/sync times and policy IDs.
 Local CPU contract tests do not establish native GPU correctness or speedup.
 
+### Checkpoints and resume
+
+Training saves a complete checkpoint every 10 steps and at the final step. Use
+`--checkpoint-every N` and `--checkpoint-dir DIR` to change the cadence/location;
+the default directory is next to the log, named `OUT-stem-checkpoints`.
+Each atomically published `step-NNNNNN/` contains the HF policy/tokenizer,
+optimizer, policy version, completed-step history and Python/NumPy/Torch/sampler
+RNG states. Interrupted writes remain unpublished. Retain the original base
+model: it is still the fixed KL reference and engine initialization checkpoint.
+
+Resume into a **new** log with the same training settings/data. `--steps` is the
+total target, not the number of additional steps:
+
+```bash
+python -m sparsespec_rl.grpo.train --backend adaptive --model models/Qwen3-1.7B \
+  --data data/dapo.jsonl --controller-model results/calibration/window_model_paper.json \
+  --resume results/train-checkpoints/step-000020 --steps 50 --out results/train-resumed.jsonl
+```
+
+Supply the original nondefault training flags when resuming. Settings and dataset
+hashes are checked; the restored policy reaches the resident inference engine
+before another rollout. Cumulative wall time includes checkpoint writes and
+prior training segments, excluding queue downtime and engine initialization.
+Exact CPU continuation is tested; native CUDA repeatability remains unverified.
+
 ## How the pieces fit
 
 1. **Profile.** Run fixed budgets and dense on a frozen checkpoint. Log one
