@@ -127,6 +127,53 @@ before another rollout. Cumulative wall time includes checkpoint writes and
 prior training segments, excluding queue downtime and engine initialization.
 Exact CPU continuation is tested; native CUDA repeatability remains unverified.
 
+### One run per backend and comparison reports
+
+Use the same data, base checkpoint, seed, step count, group size, token limit and
+sampling flags for each arm. Run each backend in its own process/allocation.
+For example, these launch one job per backend with the same default training
+settings (short 3-step, 256-token runs; increase the limits consistently for a
+longer experiment):
+
+```bash
+bash scripts/run_inference.sh grpo --backend vllm --data data/dapo.jsonl --run-name vllm
+bash scripts/run_inference.sh grpo --backend dense --data data/dapo.jsonl --run-name dense
+bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl --run-name fixed
+bash scripts/run_inference.sh grpo --backend adaptive --data data/dapo.jsonl --run-name adaptive \
+  --controller-model results/calibration/window_model_paper.json
+```
+
+Each step log has a sibling `.run.json` containing the base checkpoint content
+hash, dataset/calibration hashes, source content hash, Git commit/dirty status,
+package versions, GPU/driver details, Slurm job ID, seed and all CLI parameters.
+Resumed segments retain the original run ID and record their own environment.
+Step logs retain rewards, loss, optional reference KL (`--beta > 0`), update counts,
+truncation, memory peaks, acceptance, raw-sampler tau and controller overhead.
+Checkpoint saving time is recorded separately and included in total wall time.
+
+On the machine where you want the report, install `pip install -e '.[reports]'`
+(plotting is CPU-only), then pass the actual log paths:
+
+```bash
+python scripts/training_report.py results/scratch/grpo-VLLM_JOBID.jsonl \
+  results/scratch/grpo-DENSE_JOBID.jsonl results/scratch/grpo-FIXED_JOBID.jsonl \
+  results/scratch/grpo-ADAPTIVE_JOBID.jsonl --baseline vllm --out results/training-comparison
+```
+
+The new output directory contains `report.html` (self-contained curves, comparison
+table and provenance), `training-curves.png`, `comparison.csv`, `steps.csv` and
+`summary.json`. Curves show reward against steps/time, throughput, step duration,
+KL when recorded and a timing breakdown. It reports observed single-run speedups
+without statistical significance claims. It withholds ratios when recorded
+checkpoints/data, workloads, seeds, completed steps, code or environments differ.
+Startup/loading and queue downtime are excluded from training wall time.
+Inspect update counts and truncation before interpreting short runs as learning.
+
+For a resumed run, passing its latest log is sufficient: the sibling `.run.json`
+supplies earlier history. You can also pass all its logs; shared run IDs are
+merged and overlapping steps are counted once. Keep the sibling metadata files
+when transferring results. Use distinct `--run-name` labels across experiment arms.
+
 ## How the pieces fit
 
 1. **Profile.** Run fixed budgets and dense on a frozen checkpoint. Log one

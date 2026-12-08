@@ -156,6 +156,7 @@ class SparseSpec:
                 responses.append(Response(tokens if stop is None else tokens[:stop + 1],
                                               "length" if stop is None else "eos"))
             return responses, {**self.runtime["metrics"], "backend": self.mode,
+                "kv_pool_tokens": self.runtime['kv_pool'].capacity,
                 "model_load_s": self.load_s, "peak_gpu_memory_bytes": self.torch.cuda.max_memory_allocated(),
                 **{k: v for k, v in self.config.items() if k != "model_name"}}
         finally:

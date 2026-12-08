@@ -9,10 +9,12 @@ from time import perf_counter
 
 import torch
 
+from .metrics import compact_record
+
 
 # Output locations and run length may change when continuing the same experiment.
 RESUME_OVERRIDES = {'out', 'export', 'resume', 'steps', 'checkpoint_dir',
-                    'checkpoint_every', 'profile_dir'}
+                    'checkpoint_every', 'profile_dir', 'run_name'}
 
 
 def training_config(args):
@@ -46,12 +48,6 @@ def restore_random_states(states, rng):
 
         name, keys, position, gaussian, cached = states['numpy']
         np.random.set_state((name, np.array(keys, dtype=np.uint32), position, gaussian, cached))
-
-
-def compact_record(row):
-    """Keep training curves across resumes without duplicating per-window traces."""
-    return {key: value for key, value in row.items()
-            if key not in ('run', 'budget_decisions', 'inference_metrics')}
 
 
 def save_checkpoint(root, *, model, tokenizer, optimizer, rng, step, policy_version,
@@ -97,5 +93,5 @@ def load_checkpoint(path, *, config, data_sha256):
     state.update(manifest)
     if state['history']:
         state['history'][-1].update(wall_seconds=manifest['wall_seconds'],
-                                   checkpoint_seconds=manifest['checkpoint_seconds'])
+                                   checkpoint_seconds=manifest['checkpoint_seconds'], checkpoint=str(path))
     return state

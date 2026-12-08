@@ -17,6 +17,8 @@ from .rewards import DAPO_SUFFIX, score_completion
 from .rollouts import Generation, HFDenseBackend, Prompt, chat_tokens, response_logprobs
 from .checkpoints import (compact_record, load_checkpoint, restore_random_states,
                           save_checkpoint, training_config)
+from .provenance import model_identity, training_provenance
+from .metrics import inference_summary
 
 
 def group_advantages(rewards):
@@ -127,11 +129,14 @@ def train_step(model, backend, optimizer, tokenizer, examples, generation, args,
         "step_seconds": perf_counter() - step_start, "reward_mean": mean(rewards),
         "reward_nonconstant_groups": (reward_tensor.var(dim=-1, unbiased=False) > 0).sum().item(),
         "committed_tokens": rollouts.token_count,
+        "completions": len(rollouts.completions),
         "truncated": sum(result.finish_reason == "length" for result in rollouts.completions),
         "rollout_method": rollouts.method, "rollout_policy": snapshot, "next_policy": backend.policy_version,
         "prompt_ids": [row["prompt_id"] for row in examples],
         "budget_decisions": rollouts.decisions,
         "inference_metrics": rollouts.metrics,
+        "peak_training_process_gpu_bytes": (torch.cuda.max_memory_allocated(model.device)
+                                             if model.device.type == 'cuda' else None),
     }
 
 
@@ -169,6 +174,7 @@ def main(argv=None):
     parser.add_argument("--model", default=os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B"))
     parser.add_argument("--data", type=Path, required=True, help="JSONL from scripts/prep_dapo.py")
     parser.add_argument("--out", type=Path, required=True, help="new step-log path")
+    parser.add_argument("--run-name", help="label used in comparison reports")
     parser.add_argument("--export", type=Path, help="new directory for the trained checkpoint")
     parser.add_argument("--resume", type=Path, help="completed step-NNNNNN checkpoint directory")
     parser.add_argument("--checkpoint-dir", type=Path, help="defaults to OUT-stem-checkpoints")
@@ -208,6 +214,8 @@ def main(argv=None):
         parser.error("invalid training settings")
     if any(path is not None and path.exists() for path in (args.out, args.export, args.profile_dir)):
         parser.error("log, profile and export paths must be new")
+    if args.out.with_suffix('.run.json').exists():
+        parser.error('run metadata path must be new')
     if (args.backend == "adaptive") != (args.controller_model is not None):
         parser.error("--controller-model is required for adaptive rollouts and only used there")
     if args.profile_dir and args.backend not in ("fixed", "adaptive"):
@@ -226,6 +234,9 @@ def main(argv=None):
             window_controller_factory(args.controller_model, budget=args.budget, k=args.draft_length,
                                       minimum=args.min_budget, window=args.controller_window)
         config = training_config(args)
+        print('GRPO stage: fingerprint base checkpoint and data', flush=True)
+        base_model = model_identity(args.model)
+        config['base_model_sha256'] = base_model['sha256']
         config['controller_sha256'] = (sha256(args.controller_model.read_bytes()).hexdigest()
                                        if args.controller_model else None)
         data_sha256 = sha256(args.data.read_bytes()).hexdigest()
@@ -269,11 +280,8 @@ def main(argv=None):
     try:
         optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0)
         rng = random.Random(args.seed)
-        run = {
-            "parameters": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
-            "data_sha256": data_sha256,
-            "resumed_from": str(args.resume) if args.resume else None,
-        }
+        run = training_provenance(args, base_model=base_model, data_sha256=data_sha256,
+                                  checkpoint=checkpoint, model=model)
         first_step, elapsed_before, history = 1, 0.0, []
         if checkpoint:
             optimizer.load_state_dict(checkpoint['optimizer'])
@@ -283,6 +291,8 @@ def main(argv=None):
             elapsed_before = checkpoint['wall_seconds']
             history = checkpoint['history']
         args.out.parent.mkdir(parents=True, exist_ok=True)
+        with args.out.with_suffix('.run.json').open('x', encoding='utf-8') as metadata:
+            metadata.write(json.dumps(dict(run=run, prior_history=history), allow_nan=False, indent=2) + '\n')
         start = perf_counter()
         with args.out.open("x", encoding="utf-8") as stream:
             for step in range(first_step, args.steps + 1):
@@ -291,7 +301,9 @@ def main(argv=None):
                 row = train_step(model, backend, optimizer, tokenizer, examples, generation, args,
                                  f"{args.model}@grpo-{step}", reference)
                 row.update(step=step, wall_seconds=elapsed_before + perf_counter() - start,
-                           generation=asdict(generation), run=run, checkpoint_seconds=0.0)
+                           generation=asdict(generation), run=run, run_id=run['run_id'],
+                           segment_id=run['segment_id'], checkpoint_seconds=0.0,
+                           inference_summary=inference_summary(row['inference_metrics']))
                 history.append(compact_record(row))
                 if step % args.checkpoint_every == 0 or step == args.steps:
                     print(f'GRPO stage: save checkpoint step={step}', flush=True)

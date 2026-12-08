@@ -72,6 +72,17 @@ def test_resume_matches_uninterrupted_training(training_case, tmp_path):
     for name in expected:
         torch.testing.assert_close(expected[name], actual[name], rtol=0, atol=0)
     assert [row['step'] for row in resumed_state['history']] == [1, 2, 3, 4]
+    assert full_rows[0]['run']['base_model']['sha256']
+    assert full_rows[0]['run']['segments'][0]['source_sha256']
+    assert full_rows[0]['run']['segments'][0]['meta']['git']['commit']
+    prior_run = json.loads(first.read_text().splitlines()[0])['run']
+    assert resumed_rows[0]['run']['run_id'] == prior_run['run_id']
+    assert len(resumed_rows[0]['run']['segments']) == 2
+    from sparsespec_rl.analysis.training import load_runs
+
+    combined = load_runs([first, resumed])
+    assert len(combined) == 1
+    assert [r['step'] for r in combined[0]['rows']] == [1, 2, 3, 4]
     assert resumed_rows[0]['wall_seconds'] > json.loads(first.read_text().splitlines()[-1])['wall_seconds']
     with pytest.raises(SystemExit):
         main(training_case + ['--out', str(tmp_path / 'bad.jsonl'), '--resume', str(checkpoint),
