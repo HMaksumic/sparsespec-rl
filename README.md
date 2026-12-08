@@ -131,9 +131,21 @@ Exact CPU continuation is tested; native CUDA repeatability remains unverified.
 
 Use the same data, base checkpoint, seed, step count, group size, token limit and
 sampling flags for each arm. Run each backend in its own process/allocation.
-For example, these launch one job per backend with the same default training
-settings (short 3-step, 256-token runs; increase the limits consistently for a
-longer experiment):
+These launch one job per backend with the same S3R-style comparison defaults:
+**50 steps, 8 prompts × 8 responses, 16,384 response tokens, 32,768 context,
+temperature 1.0, learning rate 1e-5, one optimization epoch, KL coefficient 0**,
+thinking and gradient checkpointing enabled. Sparse modes use k=6, s=0.05
+(fixed arm), floor=192 and 8-iteration controller windows. The SparseSpec engine
+budget is 32 GB; vLLM uses GPU memory utilization 0.25, leaving room for training.
+These memory settings are initial allocations, not GPU-verified capacity claims.
+
+The response/group/temperature/LR settings follow
+[S3R Appendix C](https://arxiv.org/html/2610.13202v2#A3.SS2). Our single-GPU batch
+is deliberately smaller than their 256 prompts, and we retain plain GRPO without
+their DAPO-specific asymmetric clipping or soft overlong penalty.
+The direct Python training CLI retains its small smoke-test defaults; the
+Slurm launcher applies the comparison defaults from `scripts/grpo_defaults.sh`.
+Explicit CLI arguments override the launcher defaults.
 
 ```bash
 bash scripts/run_inference.sh grpo --backend vllm --data data/dapo.jsonl --run-name vllm
@@ -142,6 +154,27 @@ bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl --run-
 bash scripts/run_inference.sh grpo --backend adaptive --data data/dapo.jsonl --run-name adaptive \
   --controller-model results/calibration/window_model_paper.json
 ```
+
+GRPO submissions request **6 hours and 128 GB host RAM** instead of the generic
+30-minute inference allocation. This requests resources; the scheduler still
+enforces the partition's configured limits. Override with `SSRL_GRPO_TIME` and
+`SSRL_GRPO_HOST_MEM` if needed, for example:
+
+```bash
+SSRL_GRPO_TIME=02:00:00 bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl
+```
+
+For direct `sbatch slurm/inference.sbatch grpo ...`, also supply your desired
+`sbatch --time=... --mem=...` options: the wrapper normally sets those overrides.
+The final checkpoint can resume the remaining steps in another allocation.
+
+Rewards follow S3R's hard correctness rule: **1 for a correct extracted final
+answer from a completed response; 0 for incorrect/missing answers and truncated
+responses**, even if a truncated response contains a correct answer. Extraction
+uses the final boxed answer after thinking, with `Answer:` as a fallback for the
+original DAPO prompt. Numeric forms are normalized before comparison. This simple
+numeric grader targets DAPO answers; it does not reproduce DeepScaleR's general
+symbolic-equivalence verifier. There is no soft length penalty or format bonus.
 
 Each step log has a sibling `.run.json` containing the base checkpoint content
 hash, dataset/calibration hashes, source content hash, Git commit/dirty status,

@@ -1,0 +1,57 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_s3r_launcher_defaults_and_user_overrides():
+    result = subprocess.run(['bash', '-c',
+        'source "$1"; printf "%s\\n" "${GRPO_DEFAULT_ARGS[@]}" --steps 2',
+        'defaults-test', str(ROOT / 'scripts/grpo_defaults.sh')],
+        check=True, capture_output=True, text=True)
+    args = result.stdout.splitlines()
+    def value(flag):
+        return args[len(args) - 1 - args[::-1].index(flag) + 1]
+    assert value('--steps') == '2'
+    assert args[args.index('--steps') + 1] == '50'
+    assert value('--prompts-per-step') == '8'
+    assert value('--group-size') == '8'
+    assert value('--max-new-tokens') == '16384'
+    assert value('--max-model-len') == '32768'
+    assert value('--learning-rate') == '1e-5'
+    assert value('--temperature') == '1.0'
+    assert value('--epochs') == '1'
+    assert value('--inference-memory-gb') == '32'
+    assert '--gradient-checkpointing' in args
+
+
+@pytest.mark.parametrize('mode,time', [('grpo', '06:00:00'), ('validate', None)])
+def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
+    scripts, binaries = tmp_path / 'scripts', tmp_path / 'bin'
+    scripts.mkdir()
+    binaries.mkdir()
+    shutil.copy(ROOT / 'scripts/run_inference.sh', scripts / 'run_inference.sh')
+    (scripts / 'prepare_inference.sh').write_text('#!/bin/bash\nexit 0\n')
+    sbatch = binaries / 'sbatch'
+    sbatch.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+    sbatch.chmod(0o755)
+    environment = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ['PATH'])
+    environment.pop('SSRL_GRPO_TIME', None)
+    environment.pop('SSRL_GRPO_HOST_MEM', None)
+    result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode, '--steps', '2'],
+                            env=environment, capture_output=True, text=True, check=True)
+    args = result.stdout.splitlines()
+    assert args[-3:] == [mode, '--steps', '2']
+    if time:
+        assert '--time=' + time in args
+        assert '--mem=128G' in args
+        environment['SSRL_GRPO_TIME'] = '02:00:00'
+        result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
+                                env=environment, capture_output=True, text=True, check=True)
+        assert '--time=02:00:00' in result.stdout.splitlines()
+    else:
+        assert not any(arg.startswith('--time=') for arg in args)

@@ -15,4 +15,11 @@ mkdir -p logs
 bash scripts/prepare_inference.sh 2>&1 | tee -a logs/inference-setup.log >&2
 # Forward the complete argument list, including profiles/backend selections, with
 # its original quoting. GPU execution belongs to the batch script, not this wrapper.
-sbatch --parsable --export=ALL slurm/inference.sbatch "$@"
+if [[ "$1" == grpo ]]; then
+  # This is a requested allocation, not an assumption about the partition limit.
+  # Override for local cluster policy or a continuation of a longer training run.
+  sbatch --parsable --export=ALL --time="${SSRL_GRPO_TIME:-06:00:00}" \
+    --mem="${SSRL_GRPO_HOST_MEM:-128G}" slurm/inference.sbatch "$@"
+else
+  sbatch --parsable --export=ALL slurm/inference.sbatch "$@"
+fi

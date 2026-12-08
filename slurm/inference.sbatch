@@ -53,7 +53,20 @@ TORCH_CUDA_ARCH_LIST=$(python -c 'import torch; print("%d.%d" % torch.cuda.get_d
 python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, "GPU", torch.cuda.get_device_name(), flush=True)'
 stage=assets
 needs_native=1
-if [[ "$1" == vllm || "$1" == diagnose_vllm ]]; then
+if [[ "$1" == grpo ]]; then
+  backend=vllm
+  expect_backend=0
+  for argument in "${@:2}"; do
+    if [[ "$expect_backend" == 1 ]]; then
+      backend="$argument"; expect_backend=0
+    elif [[ "$argument" == --backend ]]; then
+      expect_backend=1
+    elif [[ "$argument" == --backend=* ]]; then
+      backend="${argument#--backend=}"
+    fi
+  done
+  if [[ "$backend" == vllm || "$backend" == hf ]]; then needs_native=0; fi
+elif [[ "$1" == vllm || "$1" == diagnose_vllm ]]; then
   needs_native=0
 elif [[ "$1" == validate || "$1" == benchmark ]]; then
   # A focused vLLM run uses the same validator without SparseSpec/RAFT setup.
@@ -82,8 +95,10 @@ else
 fi
 if [[ "$1" == grpo ]]; then
   stage=grpo
+  source scripts/grpo_defaults.sh
+  echo "GRPO defaults: ${GRPO_DEFAULT_ARGS[*]} (explicit arguments override)"
   srun python -u -m sparsespec_rl.grpo.train --model "$SSRL_BASE/models/Qwen3-1.7B" \
-    --out "results/scratch/grpo-${SLURM_JOB_ID}.jsonl" "${@:2}"
+    --out "results/scratch/grpo-${SLURM_JOB_ID}.jsonl" "${GRPO_DEFAULT_ARGS[@]}" "${@:2}"
 elif [[ "$1" == profile || "$1" == benchmark || "$1" == validate || "$1" == example ]]; then
   # All public experiments share the Python coordinator. Its child workers inherit
   # this allocation; neither the coordinator nor those workers submit more jobs.
