@@ -69,7 +69,7 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
   imports, with `cudaGetDeviceCount` error 802 (system not initialized). NVML
   visibility passed. This is consistent with node/driver/fabric readiness;
   the log does not establish the specific administrator-level cause.
-- The wrapper excludes that host by default and runs CPU training-input checks
+- The wrapper has no default node exclusion and runs CPU training-input checks
   before queueing. CUDA allocation/kernel execution now runs under `srun`, with
   bounded fresh-process 802 retries and fabric diagnostics. Neither dependency
   reinstallation nor changes to GRPO math are indicated by this error.

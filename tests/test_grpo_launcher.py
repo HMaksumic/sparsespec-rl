@@ -52,7 +52,7 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode, '--steps', '2'],
                             env=environment, capture_output=True, text=True, check=True)
     args = result.stdout.splitlines()
-    assert '--exclude=node2433' in args
+    assert not any(arg.startswith('--exclude=') for arg in args)
     assert args[-3:] == [mode, '--steps', '2']
     if time:
         assert '--time=' + time in args

@@ -177,10 +177,9 @@ is retried at most three times in fresh Python processes; persistent failures
 record `nvidia-smi -q` and Fabric Manager status for ORCD support.
 
 Job 32257503 failed on `node2433` with CUDA error 802 before model loading.
-The wrapper excludes that host by default. `SSRL_EXCLUDE_NODES` replaces the list;
-an explicit empty value removes the exclusion after the host is repaired.
-This avoids the observed host; it cannot repair Fabric Manager or guarantee
-another node's CUDA health.
+No host is excluded by default: one failure does not establish a persistent fault.
+`SSRL_EXCLUDE_NODES` can specify a manual list if needed. Readiness checks cannot
+repair Fabric Manager or guarantee the allocated node's CUDA health.
 
 For a cheap bring-up test on an already provisioned rented H200 (or within an
 existing Slurm GPU allocation), run:

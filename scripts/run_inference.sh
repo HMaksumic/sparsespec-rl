@@ -14,9 +14,8 @@ mkdir -p logs
 # Pipefail prevents submitting when any download/install/preflight step fails.
 bash scripts/prepare_inference.sh 2>&1 | tee -a logs/inference-setup.log >&2
 submission_options=(--parsable --export=ALL)
-# Job 32257503 failed at cudaGetDeviceCount on this host, before any model load.
-# Override with a different list, or an explicit empty value after admin repair.
-excluded_nodes=${SSRL_EXCLUDE_NODES-node2433}
+# Optional manual exclusions; a single readiness failure does not blacklist a host.
+excluded_nodes=${SSRL_EXCLUDE_NODES:-}
 if [[ -n "$excluded_nodes" ]]; then
   submission_options+=(--exclude="$excluded_nodes")
 fi
