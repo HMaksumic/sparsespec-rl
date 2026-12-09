@@ -170,6 +170,7 @@ def load_examples(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--preflight-only', action='store_true', help='CPU input checks only; do not load weights or use CUDA')
     parser.add_argument("--backend", choices=("hf", "dense", "fixed", "adaptive", "vllm"), default="hf")
     parser.add_argument("--model", default=os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B"))
     parser.add_argument("--data", type=Path, required=True, help="JSONL from scripts/prep_dapo.py")
@@ -220,8 +221,8 @@ def main(argv=None):
         parser.error("--controller-model is required for adaptive rollouts and only used there")
     if args.profile_dir and args.backend not in ("fixed", "adaptive"):
         parser.error("--profile-dir requires sparse rollouts")
-    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    if (device == "cuda" and not torch.cuda.is_available()) or (device == "cpu" and args.backend != "hf"):
+    device = 'cpu' if args.preflight_only else args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    if not args.preflight_only and ((device == "cuda" and not torch.cuda.is_available()) or (device == "cpu" and args.backend != "hf")):
         parser.error("CUDA is required by the selected device or rollout backend")
     if args.backend != "hf" and not Path(args.model).is_dir():
         parser.error("native rollouts require a local SparseSpec-compatible checkpoint directory")
@@ -252,6 +253,30 @@ def main(argv=None):
             parser.error(f'checkpoint destination already exists: {checkpoint_dir / f"step-{step:06d}"}')
     if len(rows) < args.prompts_per_step:
         parser.error("dataset is smaller than the prompt batch")
+
+    if args.preflight_only:
+        from transformers import AutoConfig, AutoTokenizer
+
+        try:
+            metadata = AutoConfig.from_pretrained(args.model, local_files_only=True)
+            tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
+            if args.gradient_checkpointing and metadata.attention_dropout != 0:
+                raise ValueError('gradient checkpointing requires a zero-dropout policy')
+            if args.max_model_len > metadata.max_position_embeddings:
+                raise ValueError('max model length exceeds checkpoint context capacity')
+            lengths = [len(chat_tokens(tokenizer, row['messages'], thinking=not args.no_thinking)) for row in rows]
+            if not min(lengths):
+                raise ValueError('tokenizer returned an empty prompt')
+            headroom = args.draft_length + 1 if args.backend in ('fixed', 'adaptive') else 0
+            if max(lengths) + args.max_new_tokens + headroom > args.max_model_len:
+                raise ValueError('prompt + response + speculative headroom exceeds max model length')
+        except (OSError, TypeError, ValueError) as error:
+            parser.error(str(error))
+        print(json.dumps(dict(passed=True, scope='cpu_training_inputs', backend=args.backend,
+                              examples=len(rows), max_prompt_tokens=max(lengths),
+                              max_new_tokens=args.max_new_tokens, base_model_sha256=base_model['sha256'],
+                              data_sha256=data_sha256, resumed_step=checkpoint['step'] if checkpoint else None)), flush=True)
+        return
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
 

@@ -38,7 +38,7 @@ export CUDA_HOME="$CONDA_PREFIX" INSTALL_PREFIX="$CONDA_PREFIX"
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export HF_HOME="${HF_HOME:-$SSRL_BASE/.cache/huggingface}"
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
-export PYTHONFAULTHANDLER=1 TORCH_SHOW_CPP_STACKTRACES=1
+export PYTHONFAULTHANDLER=1 TORCH_SHOW_CPP_STACKTRACES=1 TORCH_DISABLE_ADDR2LINE=1
 export SSRL_SPARSESPEC_COMMIT
 SSRL_SPARSESPEC_COMMIT=$(git -C "$SSRL_BASE/third_party/SparseSpec" rev-parse HEAD)
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"
@@ -47,10 +47,14 @@ export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"
 stage=gpu_preflight
 python --version
 nvidia-smi
+# Use the same Slurm step/device restrictions as training. NVML/nvidia-smi alone
+# can pass on a node whose CUDA fabric is not initialized (job 32257503).
+arch_file="logs/cuda-arch-${SLURM_JOB_ID}.txt"
+srun python -u scripts/gpu_readiness.py --arch-file "$arch_file"
 # FlashInfer JIT also runs during generation, outside the build subprocess.
 export TORCH_CUDA_ARCH_LIST
-TORCH_CUDA_ARCH_LIST=$(python -c 'import torch; print("%d.%d" % torch.cuda.get_device_capability())')
-python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, "GPU", torch.cuda.get_device_name(), flush=True)'
+TORCH_CUDA_ARCH_LIST=$(cat "$arch_file")
+python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, flush=True)'
 stage=assets
 needs_native=1
 if [[ "$1" == grpo ]]; then
@@ -89,7 +93,7 @@ fi
 if [[ "$needs_native" == 1 ]]; then
   # SparseSpec's missing RAFT headers require the allocated GPU architecture.
   # vLLM-only validation checks local weights and avoids this unrelated build.
-  bash scripts/prepare_inference.sh build
+  srun bash scripts/prepare_inference.sh build
 else
   python scripts/download_model.py "$SSRL_BASE/models/Qwen3-1.7B" --check-only
 fi

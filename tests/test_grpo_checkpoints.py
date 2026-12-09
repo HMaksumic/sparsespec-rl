@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import random
+from unittest.mock import patch
 from types import SimpleNamespace
 
 import pytest
@@ -100,3 +101,18 @@ def test_failed_checkpoint_is_not_published(tmp_path):
         save_checkpoint(tmp_path, model=model, tokenizer=None, optimizer=None, rng=random.Random(0),
                         step=1, policy_version='A', config={}, data_sha256='', run={}, history=[], wall_seconds=0)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_login_preflight_checks_real_inputs_without_cuda_or_weight_loading(training_case, tmp_path, capsys):
+    from transformers import AutoModelForCausalLM
+
+    output = tmp_path / 'preflight.jsonl'
+    with patch.object(torch.cuda, 'is_available', side_effect=AssertionError('CUDA must not be queried')), \
+         patch.object(AutoModelForCausalLM, 'from_pretrained', side_effect=AssertionError('weights must not be loaded')):
+        main(training_case + ['--preflight-only', '--backend', 'fixed', '--out', str(output), '--max-model-len', '64'])
+    assert '"scope": "cpu_training_inputs"' in capsys.readouterr().out
+    assert not output.exists()
+    assert not output.with_suffix('.run.json').exists()
+    assert not (tmp_path / 'preflight-checkpoints').exists()
+    with pytest.raises(SystemExit):
+        main(training_case + ['--preflight-only', '--out', str(output), '--max-model-len', '64', '--max-new-tokens', '64'])

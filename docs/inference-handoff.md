@@ -65,6 +65,17 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Validation and task 4: Engaging evaluation
 
+- Job `32257503` failed on `node2433` at `gpu_preflight`, before model/native
+  imports, with `cudaGetDeviceCount` error 802 (system not initialized). NVML
+  visibility passed. This is consistent with node/driver/fabric readiness;
+  the log does not establish the specific administrator-level cause.
+- The wrapper excludes that host by default and runs CPU training-input checks
+  before queueing. CUDA allocation/kernel execution now runs under `srun`, with
+  bounded fresh-process 802 retries and fabric diagnostics. Neither dependency
+  reinstallation nor changes to GRPO math are indicated by this error.
+- `scripts/grpo_smoke.py` provides a synthetic-reward two-step GPU plumbing test
+  for provisioned machines. CPU-tested behavior is not GPU verification.
+
 - Job `31217359` on L40S passed CUDA/native-extension checks, loaded Qwen, and
   captured CUDA graphs. Its first generation call failed because vLLM V1 rejected
   the Python callback sent by `collective_rpc`. The vLLM adapter now sets

@@ -35,16 +35,24 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     scripts.mkdir()
     binaries.mkdir()
     shutil.copy(ROOT / 'scripts/run_inference.sh', scripts / 'run_inference.sh')
+    shutil.copy(ROOT / 'scripts/grpo_defaults.sh', scripts / 'grpo_defaults.sh')
     (scripts / 'prepare_inference.sh').write_text('#!/bin/bash\nexit 0\n')
     sbatch = binaries / 'sbatch'
     sbatch.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
     sbatch.chmod(0o755)
+    python = tmp_path / '.conda-sparsespec/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/bash\nexit "${TEST_PREFLIGHT_EXIT:-0}"\n')
+    python.chmod(0o755)
     environment = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ['PATH'])
+    environment['SSRL_BASE'] = str(tmp_path)
+    environment.pop('SSRL_EXCLUDE_NODES', None)
     environment.pop('SSRL_GRPO_TIME', None)
     environment.pop('SSRL_GRPO_HOST_MEM', None)
     result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode, '--steps', '2'],
                             env=environment, capture_output=True, text=True, check=True)
     args = result.stdout.splitlines()
+    assert '--exclude=node2433' in args
     assert args[-3:] == [mode, '--steps', '2']
     if time:
         assert '--time=' + time in args
@@ -53,5 +61,14 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
         result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
                                 env=environment, capture_output=True, text=True, check=True)
         assert '--time=02:00:00' in result.stdout.splitlines()
+        environment['TEST_PREFLIGHT_EXIT'] = '2'
+        result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
+                                env=environment, capture_output=True, text=True)
+        assert result.returncode == 2
+        assert result.stdout == ''  # No sbatch call after failed login-node checks.
     else:
         assert not any(arg.startswith('--time=') for arg in args)
+        environment['SSRL_EXCLUDE_NODES'] = 'node9999'
+        result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
+                                env=environment, capture_output=True, text=True, check=True)
+        assert '--exclude=node9999' in result.stdout.splitlines()

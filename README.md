@@ -168,6 +168,36 @@ For direct `sbatch slurm/inference.sbatch grpo ...`, also supply your desired
 `sbatch --time=... --mem=...` options: the wrapper normally sets those overrides.
 The final checkpoint can resume the remaining steps in another allocation.
 
+The submission wrapper now runs a CPU-only input preflight before `sbatch`:
+dataset/schema, tokenizer/chat template, context limits, calibration and resume
+compatibility. It does not import native CUDA modules or load model weights.
+Inside the allocation, CUDA readiness is checked under `srun` with an allocation,
+kernel execution and synchronization before native builds or training. Error 802
+is retried at most three times in fresh Python processes; persistent failures
+record `nvidia-smi -q` and Fabric Manager status for ORCD support.
+
+Job 32257503 failed on `node2433` with CUDA error 802 before model loading.
+The wrapper excludes that host by default. `SSRL_EXCLUDE_NODES` replaces the list;
+an explicit empty value removes the exclusion after the host is repaired.
+This avoids the observed host; it cannot repair Fabric Manager or guarantee
+another node's CUDA health.
+
+For a cheap bring-up test on an already provisioned rented H200 (or within an
+existing Slurm GPU allocation), run:
+
+```bash
+python scripts/gpu_readiness.py
+python scripts/grpo_smoke.py --model models/Qwen3-1.7B \
+  --backend fixed --out results/scratch/gpu-smoke-001
+```
+
+The smoke executes two real training steps and checks optimization, policy sync
+before the second rollout, and final checkpoint writing. It uses explicitly
+synthetic alternating rewards and 64 response tokens to test plumbing quickly;
+its outputs are not mathematical learning results. A short smoke does not
+establish 16K-context memory capacity or sampling exactness. Model/dependency
+download and first-time native compilation are additional to test runtime.
+
 Rewards follow S3R's hard correctness rule: **1 for a correct extracted final
 answer from a completed response; 0 for incorrect/missing answers and truncated
 responses**, even if a truncated response contains a correct answer. Extraction
