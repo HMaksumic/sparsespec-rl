@@ -54,6 +54,9 @@ srun python -u scripts/gpu_readiness.py --arch-file "$arch_file"
 # FlashInfer JIT also runs during generation, outside the build subprocess.
 export TORCH_CUDA_ARCH_LIST
 TORCH_CUDA_ARCH_LIST=$(cat "$arch_file")
+# Preserve previous caches; never load the unpatched attention .so on this retry.
+export FLASHINFER_WORKSPACE_BASE="$SSRL_BASE/.cache/flashinfer-cooperative-v1"
+echo "FlashInfer patched workspace: $FLASHINFER_WORKSPACE_BASE"
 python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, flush=True)'
 stage=assets
 needs_native=1

@@ -233,6 +233,17 @@ policy sync before the second rollout. It does not establish that the 16K
 production run fits on L40S. First native compilation can exceed the short time
 limit; retain compilation caches and inspect logs before deciding to retry.
 
+L40S job 32462329 exposed a pinned FlashInfer planner assumption: two cooperative
+blocks per SM for head_dim=128. Setup now applies
+`patches/flashinfer-cooperative-grid.patch` to the pinned FlashInfer submodule.
+Pre-Hopper plans use one worker per SM; Hopper retains the original worker
+count. Both persistent attention launch paths check real kernel occupancy.
+Task distribution uses the corrected count from the start; launch dimensions
+are never truncated after work has been assigned. This patch needs GPU rerun
+verification. The launcher uses a separate `FLASHINFER_WORKSPACE_BASE` under
+`$SSRL_BASE/.cache/flashinfer-cooperative-v1` to avoid loading old operators;
+previous caches are not deleted. First use of this workspace recompiles kernels.
+
 Rewards follow S3R's hard correctness rule: **1 for a correct extracted final
 answer from a completed response; 0 for incorrect/missing answers and truncated
 responses**, even if a truncated response contains a correct answer. Extraction

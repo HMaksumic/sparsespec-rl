@@ -65,6 +65,20 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Validation and task 4: Engaging evaluation
 
+- Job `32462329` on L40S `node3502` passed the CUDA kernel readiness probe and
+  native build, then failed during engine construction with `too many blocks in
+  cooperative launch`. The pinned FlashInfer planner doubles SM count for
+  head_dim=128 without a residency check. `flashinfer-cooperative-grid.patch`
+  uses one worker per SM on pre-Hopper devices before assigning tasks, preserves
+  the Hopper plan, and checks actual compiled-kernel occupancy before launching.
+  This addresses a launch-resource assumption, not a training-memory shortage.
+  Exact-source patch/host tests pass; CUDA compilation and L40S execution remain
+  unverified until a GPU rerun.
+- Setup applies this separate patch only to the pinned FlashInfer revision,
+  refuses conflicting header edits, and refreshes the editable package once per
+  patch hash. The batch launcher uses an isolated `flashinfer-cooperative-v1`
+  JIT workspace so old cached operators are retained but not loaded.
+
 - Job `32257503` failed on `node2433` at `gpu_preflight`, before model/native
   imports, with `cudaGetDeviceCount` error 802 (system not initialized). NVML
   visibility passed. This is consistent with node/driver/fabric readiness;
