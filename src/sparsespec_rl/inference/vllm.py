@@ -30,7 +30,7 @@ def _memory(worker, reset=False):
 class VLLM:
     """Persistent vLLM adapter; InferenceBackend serializes public model access."""
     def __init__(self, model_path, *, max_model_len=4096, gpu_memory_utilization=0.25,
-                 enforce_eager=False):
+                 enforce_eager=False, max_num_seqs=256):
         logger = logging.getLogger(__name__)
         # V1 serializes our trusted local memory/weight callbacks across workers.
         # Set this before importing vLLM and spawning its engine process.
@@ -49,6 +49,7 @@ class VLLM:
         self.llm = LLM(model=str(model_path), dtype="bfloat16", tensor_parallel_size=1,
                        max_model_len=max_model_len, gpu_memory_utilization=gpu_memory_utilization,
                        enforce_eager=enforce_eager, enable_prefix_caching=False,
+                       max_num_seqs=max_num_seqs,
                        generation_config="vllm")
         logger.info("vLLM stage: LLM initialized")
         tokenizer = self.llm.get_tokenizer()
@@ -59,7 +60,7 @@ class VLLM:
             if t is not None and t >= 0})
         self.load_s = time.perf_counter() - start
         self.config = dict(max_model_len=max_model_len, gpu_memory_utilization=gpu_memory_utilization,
-                           enforce_eager=enforce_eager)
+                           enforce_eager=enforce_eager, max_num_seqs=max_num_seqs)
 
     def generate(self, prompts: list[list[int]], max_tokens: int, temperature: float,
                  seed: int | None) -> tuple[list[Response], dict[str, Any]]:

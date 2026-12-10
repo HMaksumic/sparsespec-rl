@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke) ;;
   *) echo "Usage: bash scripts/run_inference.sh MODE [tool arguments]" >&2; exit 2 ;;
 esac
 export SSRL_BASE="${SSRL_BASE:-$PWD}"
@@ -14,6 +14,9 @@ mkdir -p logs
 # Pipefail prevents submitting when any download/install/preflight step fails.
 bash scripts/prepare_inference.sh 2>&1 | tee -a logs/inference-setup.log >&2
 submission_options=(--parsable --export=ALL)
+if [[ -n "${SSRL_GPU_TYPE:-}" ]]; then
+  submission_options+=(--gpus="${SSRL_GPU_TYPE}:1")
+fi
 # Optional manual exclusions; a single readiness failure does not blacklist a host.
 excluded_nodes=${SSRL_EXCLUDE_NODES:-}
 if [[ -n "$excluded_nodes" ]]; then
@@ -21,7 +24,13 @@ if [[ -n "$excluded_nodes" ]]; then
 fi
 # Forward the complete argument list, including profiles/backend selections, with
 # its original quoting. GPU execution belongs to the batch script, not this wrapper.
-if [[ "$1" == grpo ]]; then
+if [[ "$1" == grpo_smoke ]]; then
+  "$SSRL_BASE/.conda-sparsespec/bin/python" -u scripts/grpo_smoke.py \
+    --preflight-only --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out results/scratch/preflight-grpo-smoke "${@:2}" >&2
+  sbatch "${submission_options[@]}" --time="${SSRL_SMOKE_TIME:-00:20:00}" \
+    --mem="${SSRL_SMOKE_HOST_MEM:-32G}" slurm/inference.sbatch "$@"
+elif [[ "$1" == grpo ]]; then
   source scripts/grpo_defaults.sh
   # All input/config/tokenizer checks run on the login node, with no CUDA use,
   # native imports, weight loading or output writes, before entering the queue.

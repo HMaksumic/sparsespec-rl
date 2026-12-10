@@ -29,7 +29,7 @@ def test_s3r_launcher_defaults_and_user_overrides():
     assert '--gradient-checkpointing' in args
 
 
-@pytest.mark.parametrize('mode,time', [('grpo', '06:00:00'), ('validate', None)])
+@pytest.mark.parametrize('mode,time', [('grpo', '06:00:00'), ('grpo_smoke', '00:20:00'), ('validate', None)])
 def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     scripts, binaries = tmp_path / 'scripts', tmp_path / 'bin'
     scripts.mkdir()
@@ -49,6 +49,9 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     environment.pop('SSRL_EXCLUDE_NODES', None)
     environment.pop('SSRL_GRPO_TIME', None)
     environment.pop('SSRL_GRPO_HOST_MEM', None)
+    environment.pop('SSRL_GPU_TYPE', None)
+    environment.pop('SSRL_SMOKE_TIME', None)
+    environment.pop('SSRL_SMOKE_HOST_MEM', None)
     result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode, '--steps', '2'],
                             env=environment, capture_output=True, text=True, check=True)
     args = result.stdout.splitlines()
@@ -56,11 +59,13 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     assert args[-3:] == [mode, '--steps', '2']
     if time:
         assert '--time=' + time in args
-        assert '--mem=128G' in args
-        environment['SSRL_GRPO_TIME'] = '02:00:00'
+        assert ('--mem=128G' if mode == 'grpo' else '--mem=32G') in args
+        environment['SSRL_GRPO_TIME' if mode == 'grpo' else 'SSRL_SMOKE_TIME'] = '02:00:00'
+        environment['SSRL_GPU_TYPE'] = 'l40s'
         result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
                                 env=environment, capture_output=True, text=True, check=True)
         assert '--time=02:00:00' in result.stdout.splitlines()
+        assert '--gpus=l40s:1' in result.stdout.splitlines()
         environment['TEST_PREFLIGHT_EXIT'] = '2'
         result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
                                 env=environment, capture_output=True, text=True)

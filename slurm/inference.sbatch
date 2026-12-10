@@ -16,7 +16,7 @@ set -euo pipefail
 stage=launcher
 trap 'exit_status=$?; echo "Job ${SLURM_JOB_ID:-unknown}: stage=$stage exit=$exit_status" >&2' EXIT
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke) ;;
   *) echo "Unknown inference mode" >&2; exit 2 ;;
 esac
 cd "${SLURM_SUBMIT_DIR:?}"
@@ -57,8 +57,9 @@ TORCH_CUDA_ARCH_LIST=$(cat "$arch_file")
 python -u -c 'import torch, transformers; print("torch", torch.__version__, torch.__file__, "transformers", transformers.__version__, "CUDA", torch.version.cuda, flush=True)'
 stage=assets
 needs_native=1
-if [[ "$1" == grpo ]]; then
+if [[ "$1" == grpo || "$1" == grpo_smoke ]]; then
   backend=vllm
+  if [[ "$1" == grpo_smoke ]]; then backend=fixed; fi
   expect_backend=0
   for argument in "${@:2}"; do
     if [[ "$expect_backend" == 1 ]]; then
@@ -97,7 +98,11 @@ if [[ "$needs_native" == 1 ]]; then
 else
   python scripts/download_model.py "$SSRL_BASE/models/Qwen3-1.7B" --check-only
 fi
-if [[ "$1" == grpo ]]; then
+if [[ "$1" == grpo_smoke ]]; then
+  stage=grpo_smoke
+  srun python -u scripts/grpo_smoke.py --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out "results/scratch/grpo-smoke-${SLURM_JOB_ID}" "${@:2}"
+elif [[ "$1" == grpo ]]; then
   stage=grpo
   source scripts/grpo_defaults.sh
   echo "GRPO defaults: ${GRPO_DEFAULT_ARGS[*]} (explicit arguments override)"

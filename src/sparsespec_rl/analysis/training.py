@@ -14,7 +14,8 @@ TIMES = ('rollout_seconds', 'reward_seconds', 'scoring_seconds',
          'optimization_seconds', 'sync_seconds', 'checkpoint_seconds')
 MATCH_SETTINGS = ('prompts_per_step', 'group_size', 'epochs', 'learning_rate',
                   'clip_epsilon', 'beta', 'max_grad_norm', 'gradient_checkpointing',
-                  'max_new_tokens', 'temperature', 'seed', 'no_thinking', 'max_model_len', 'checkpoint_every')
+                  'max_new_tokens', 'temperature', 'seed', 'no_thinking', 'max_model_len',
+                  'checkpoint_every', 'rollout_batch_size')
 
 
 def load_runs(paths):

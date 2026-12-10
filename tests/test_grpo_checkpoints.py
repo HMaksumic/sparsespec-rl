@@ -116,3 +116,21 @@ def test_login_preflight_checks_real_inputs_without_cuda_or_weight_loading(train
     assert not (tmp_path / 'preflight-checkpoints').exists()
     with pytest.raises(SystemExit):
         main(training_case + ['--preflight-only', '--out', str(output), '--max-model-len', '64', '--max-new-tokens', '64'])
+
+
+def test_smoke_login_preflight_without_output_or_cuda(training_case, tmp_path):
+    import importlib.util
+    from transformers import AutoModelForCausalLM
+
+    model = Path(training_case[training_case.index('--model') + 1])
+    metadata = json.loads((model / 'config.json').read_text())
+    metadata['max_position_embeddings'] = 4096
+    (model / 'config.json').write_text(json.dumps(metadata))
+    spec = importlib.util.spec_from_file_location('smoke_preflight', Path(__file__).resolve().parents[1] / 'scripts/grpo_smoke.py')
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+    output = tmp_path / 'smoke-output'
+    with patch.object(torch.cuda, 'is_available', side_effect=AssertionError('CUDA must not be queried')), \
+         patch.object(AutoModelForCausalLM, 'from_pretrained', side_effect=AssertionError('weights must not be loaded')):
+        smoke.main(['--model', str(model), '--out', str(output), '--preflight-only'])
+    assert not output.exists()

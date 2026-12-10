@@ -9,6 +9,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
@@ -23,20 +24,49 @@ def validate_rows(rows):
         raise RuntimeError('final training checkpoint is missing')
 
 
-def main():
+def write_data(path):
+    # Context exceeds the 192-token floor so SparseSpec exercises selected KV.
+    prompt = 'Context numbers: ' + '0 1 2 3 4 5 6 7 8 9 ' * 64
+    prompt += '\nInvent a random integer and describe a creative calculation with it.'
+    path.write_text(json.dumps(dict(id='gpu-plumbing', prompt=[dict(role='user', content=prompt)], answer='0')) + '\n')
+
+
+def training_arguments(args, data, log):
+    return ['--model', str(args.model), '--backend', args.backend, '--device', 'cuda',
+            '--data', str(data), '--out', str(log), '--run-name', 'gpu-smoke-synthetic',
+            '--steps', '2', '--prompts-per-step', '1', '--group-size', '4', '--epochs', '1',
+            '--rollout-batch-size', str(args.rollout_batch_size),
+            '--max-new-tokens', str(args.max_new_tokens), '--max-model-len', str(args.max_model_len),
+            '--temperature', '1.0', '--gradient-checkpointing',
+            '--inference-memory-gb', str(args.inference_memory_gb),
+            '--gpu-memory-utilization', '0.15', '--min-budget', '192', '--checkpoint-every', '10']
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True, help='new smoke directory')
     parser.add_argument('--backend', choices=('fixed', 'dense', 'vllm'), default='fixed')
     parser.add_argument('--max-new-tokens', type=int, default=64)
-    args = parser.parse_args()
+    parser.add_argument('--max-model-len', type=int, default=4096)
+    parser.add_argument('--inference-memory-gb', type=float, default=8)
+    parser.add_argument('--rollout-batch-size', type=int, default=1)
+    parser.add_argument('--preflight-only', action='store_true')
+    args = parser.parse_args(argv)
+    from sparsespec_rl.grpo.train import main as train
+
+    if args.preflight_only:
+        if args.out.exists():
+            parser.error('smoke output directory must be new')
+        with tempfile.TemporaryDirectory(prefix='grpo-smoke-inputs-') as directory:
+            root = Path(directory)
+            data = root / 'synthetic.jsonl'
+            write_data(data)
+            train(training_arguments(args, data, root / 'steps.jsonl') + ['--preflight-only'])
+        return
     args.out.mkdir(parents=True, exist_ok=False)
     data, log = args.out / 'synthetic.jsonl', args.out / 'steps.jsonl'
-    # Context exceeds the 192-token floor so SparseSpec exercises selected KV.
-    prompt = 'Context numbers: ' + '0 1 2 3 4 5 6 7 8 9 ' * 64
-    prompt += '\nInvent a random integer and describe a creative calculation with it.'
-    data.write_text(json.dumps(dict(id='gpu-plumbing', prompt=[dict(role='user', content=prompt)], answer='0')) + '\n')
-    from sparsespec_rl.grpo.train import main as train
+    write_data(data)
 
     count = 0
     def synthetic_reward(*_):
@@ -47,16 +77,13 @@ def main():
     # Real model, native scheduler, policy scoring, backward, optimizer, full
     # weight delivery and checkpoint writes. Only answer scoring is scripted.
     with patch('sparsespec_rl.grpo.train.score_completion', side_effect=synthetic_reward):
-        train(['--model', str(args.model), '--backend', args.backend, '--device', 'cuda',
-               '--data', str(data), '--out', str(log), '--run-name', 'gpu-smoke-synthetic',
-               '--steps', '2', '--prompts-per-step', '1', '--group-size', '4', '--epochs', '1',
-               '--max-new-tokens', str(args.max_new_tokens), '--max-model-len', '32768',
-               '--temperature', '1.0', '--gradient-checkpointing', '--inference-memory-gb', '32',
-               '--min-budget', '192', '--checkpoint-every', '10'])
+        train(training_arguments(args, data, log))
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     validate_rows(rows)
     report = dict(passed=True, scope='gpu_training_plumbing_only', synthetic_rewards=True,
                   backend=args.backend, steps=2, max_new_tokens=args.max_new_tokens,
+                  inference_memory_gb=args.inference_memory_gb, max_model_len=args.max_model_len,
+                  max_concurrent_requests=args.rollout_batch_size,
                   full_context_memory_verified=False, sampling_exactness_verified=False,
                   checkpoint=rows[-1]['checkpoint'])
     (args.out / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')

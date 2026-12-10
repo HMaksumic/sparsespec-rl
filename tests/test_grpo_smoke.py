@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,3 +21,17 @@ def test_smoke_requires_actual_updates_and_acknowledged_sync(tmp_path):
     rows[1]['updated'] = False
     with pytest.raises(RuntimeError, match='optimizer'):
         smoke.validate_rows(rows)
+
+
+def test_small_smoke_memory_and_context_configuration(tmp_path):
+    args = SimpleNamespace(model=tmp_path, backend='fixed', max_new_tokens=64,
+                           max_model_len=4096, inference_memory_gb=8, rollout_batch_size=1)
+    flags = smoke.training_arguments(args, tmp_path / 'data', tmp_path / 'log')
+    assert flags[flags.index('--inference-memory-gb') + 1] == '8'
+    assert flags[flags.index('--max-model-len') + 1] == '4096'
+    assert flags[flags.index('--steps') + 1] == '2'
+    assert flags[flags.index('--group-size') + 1] == '4'
+    assert flags[flags.index('--rollout-batch-size') + 1] == '1'
+    data = tmp_path / 'data'
+    smoke.write_data(data)
+    assert len(json.loads(data.read_text())['prompt'][0]['content']) > 192

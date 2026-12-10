@@ -186,6 +186,7 @@ def main(argv=None):
     parser.add_argument("--steps", type=int, default=3)
     parser.add_argument("--prompts-per-step", type=int, default=2)
     parser.add_argument("--group-size", type=int, default=4)
+    parser.add_argument('--rollout-batch-size', type=int, help='maximum simultaneous requests; complete GRPO groups are still collected')
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=1e-6)
     parser.add_argument("--clip-epsilon", type=float, default=0.2)
@@ -207,7 +208,7 @@ def main(argv=None):
 
     positive = (args.temperature, args.learning_rate, args.max_grad_norm, args.inference_memory_gb)
     if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.checkpoint_every) < 1
-            or args.group_size < 2
+            or args.group_size < 2 or (args.rollout_batch_size is not None and args.rollout_batch_size < 1)
             or not all(isfinite(x) and x > 0 for x in positive)
             or not 0 < args.clip_epsilon < 1 or not isfinite(args.beta) or args.beta < 0
             or not 0 < args.budget <= 1 or args.controller_window < 1 or args.max_model_len < 1

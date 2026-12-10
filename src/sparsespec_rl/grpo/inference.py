@@ -68,11 +68,16 @@ def create_rollout_backend(args, version):
     modes = dict(dense='sparsespec_dense', fixed='sparsespec_fixed',
                  adaptive='sparsespec_adaptive', vllm='vllm')
     config = dict(max_model_len=args.max_model_len)
+    total_samples = args.prompts_per_step * args.group_size
+    limit = getattr(args, 'rollout_batch_size', None)
+    concurrency = min(total_samples, limit) if limit is not None else total_samples
     if args.backend == 'vllm':
         config['gpu_memory_utilization'] = args.gpu_memory_utilization
+        if limit is not None:
+            config['max_num_seqs'] = concurrency
     else:
         config.update(budget_ratio=args.budget, spec_stride=args.draft_length,
-                      max_batch_size=args.prompts_per_step * args.group_size,
+                      max_batch_size=concurrency,
                       max_mem_per_rank=args.inference_memory_gb, num_min_budget=args.min_budget)
         if args.backend in ('fixed', 'adaptive'):
             from ..controller.base import FixedController

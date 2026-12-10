@@ -197,6 +197,42 @@ its outputs are not mathematical learning results. A short smoke does not
 establish 16K-context memory capacity or sampling exactness. Model/dependency
 download and first-time native compilation are additional to test runtime.
 
+For a shorter Slurm allocation, use the dedicated smoke mode. First inspect the
+cluster's actual GPU resource names:
+
+```bash
+sinfo -N -p mit_normal_gpu -h -o "%N %T %G" | awk 'tolower($0) ~ /l40|h100|h200/'
+```
+
+If the inventory lists `gpu:l40s:...`, request one explicitly:
+
+```bash
+job_id=$(SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo_smoke --backend fixed)
+echo "$job_id"
+squeue --start -j "$job_id"
+```
+
+This runs the same environment, readiness checks and native build path, but asks
+for **20 minutes, 32 GB host RAM and one GPU**. Smoke defaults are two steps,
+one prompt × four samples, one active request at a time, 64 response tokens, context limit 4096 and an 8 GB
+SparseSpec inference budget. GPU type overrides apply only when explicitly set;
+ordinary submissions still default to H200. The smoke inputs are checked on CPU
+before queueing and do not require the DAPO data file.
+
+Host RAM (`--mem`) is separate from GPU VRAM. `--rollout-batch-size 1` queues all
+four samples through the resident engine serially, then computes the group
+advantages from the complete group. Training already accumulates gradients one
+response at a time. This lowers concurrent KV/activation memory without changing
+the group size. Model parameters, gradients and optimizer state still occupy
+GPU memory; smaller batches do not remove that memory floor.
+
+`SSRL_SMOKE_TIME` / `SSRL_SMOKE_HOST_MEM` override smoke scheduler resources.
+Results are `results/scratch/grpo-smoke-JOBID/{summary.json,steps.jsonl}` plus a
+complete final checkpoint. A passing smoke requires two optimizer updates and
+policy sync before the second rollout. It does not establish that the 16K
+production run fits on L40S. First native compilation can exceed the short time
+limit; retain compilation caches and inspect logs before deciding to retry.
+
 Rewards follow S3R's hard correctness rule: **1 for a correct extracted final
 answer from a completed response; 0 for incorrect/missing answers and truncated
 responses**, even if a truncated response contains a correct answer. Extraction
