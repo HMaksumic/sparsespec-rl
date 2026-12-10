@@ -19,6 +19,7 @@ from .checkpoints import (compact_record, load_checkpoint, restore_random_states
                           save_checkpoint, training_config)
 from .provenance import model_identity, training_provenance
 from .metrics import inference_summary
+from ..results import json_compatible
 
 
 def group_advantages(rewards):
@@ -330,6 +331,8 @@ def main(argv=None):
                            generation=asdict(generation), run=run, run_id=run['run_id'],
                            segment_id=run['segment_id'], checkpoint_seconds=0.0,
                            inference_summary=inference_summary(row['inference_metrics']))
+                # Normalize before retaining checkpoint history as well as JSONL.
+                row = json_compatible(row)
                 history.append(compact_record(row))
                 if step % args.checkpoint_every == 0 or step == args.steps:
                     print(f'GRPO stage: save checkpoint step={step}', flush=True)

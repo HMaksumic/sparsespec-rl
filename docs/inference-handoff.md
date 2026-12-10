@@ -65,6 +65,17 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Validation and task 4: Engaging evaluation
 
+- Job `32467852` on L40S `node3402` passed CUDA readiness, used the patched JIT
+  workspace, completed CUDA graph capture and all four first-batch responses,
+  then completed scoring, optimization and weight synchronization. It failed
+  writing the first step record because a native NumPy `int64` was not JSON
+  serializable. Shared API metrics and trainer records now normalize native
+  numbers/arrays before logging or checkpoint history; controller trace writers
+  use the same conversion. A CPU regression covers strict JSON logging and
+  safe-loadable checkpoints through two updates with native NumPy metrics.
+  This verifies progress through the patched kernels and first update on L40S;
+  the complete two-step GPU smoke and full-context run remain pending.
+
 - Job `32462329` on L40S `node3502` passed the CUDA kernel readiness probe and
   native build, then failed during engine construction with `too many blocks in
   cooperative launch`. The pinned FlashInfer planner doubles SM count for
@@ -72,8 +83,8 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
   uses one worker per SM on pre-Hopper devices before assigning tasks, preserves
   the Hopper plan, and checks actual compiled-kernel occupancy before launching.
   This addresses a launch-resource assumption, not a training-memory shortage.
-  Exact-source patch/host tests pass; CUDA compilation and L40S execution remain
-  unverified until a GPU rerun.
+  Exact-source patch/host tests pass; subsequent job `32467852` also ran these
+  patched kernels on L40S before encountering the independent logging issue.
 - Setup applies this separate patch only to the pinned FlashInfer revision,
   refuses conflicting header edits, and refreshes the editable package once per
   patch hash. The batch launcher uses an isolated `flashinfer-cooperative-v1`

@@ -134,3 +134,27 @@ def test_smoke_login_preflight_without_output_or_cuda(training_case, tmp_path):
          patch.object(AutoModelForCausalLM, 'from_pretrained', side_effect=AssertionError('weights must not be loaded')):
         smoke.main(['--model', str(model), '--out', str(output), '--preflight-only'])
     assert not output.exists()
+
+
+def test_training_log_and_checkpoint_history_handle_native_numpy_metrics(training_case, tmp_path):
+    import numpy as np
+    from sparsespec_rl.grpo.rollouts import HFDenseBackend
+
+    generate = HFDenseBackend.generate
+    def with_native_metrics(backend, *args, **kwargs):
+        result = generate(backend, *args, **kwargs)
+        result.metrics = dict(graph_captured_tokens=np.int64(128), graph_padded_tokens=np.int64(7),
+                              counters=np.array([1, 2], dtype=np.int64), flag=np.bool_(True))
+        result.decisions = ({'window': np.int64(0), 'budget': np.float32(0.05)},)
+        return result
+    output = tmp_path / 'native-metrics.jsonl'
+    with patch.object(HFDenseBackend, 'generate', with_native_metrics):
+        main(training_case + ['--out', str(output), '--steps', '2'])
+    rows = [json.loads(line) for line in output.read_text().splitlines()]
+    assert len(rows) == 2 and all(row['updated'] for row in rows)
+    assert rows[1]['rollout_policy'] == rows[0]['next_policy']
+    assert rows[0]['inference_metrics']['graph_captured_tokens'] == 128
+    assert rows[0]['inference_metrics']['counters'] == [1, 2]
+    assert rows[0]['budget_decisions'][0]['window'] == 0
+    state = torch.load(tmp_path / 'native-metrics-checkpoints/step-000002/trainer.pt', weights_only=True)
+    assert len(state['history']) == 2

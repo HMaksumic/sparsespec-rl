@@ -35,6 +35,7 @@ from typing import Any, Callable
 
 from .controller.base import CausalityGuard, Controller
 from .types import DENSE, Budget, RoundResult, WorkloadState, budget_label, is_dense
+from .results import json_compatible
 
 
 @dataclass(frozen=True)
@@ -237,7 +238,7 @@ def write_log(path: Path | None, iterations: list[IterationStats], decisions: li
         for it in iterations:
             f.write(json.dumps({"kind": "iteration", **_jsonable(asdict(it))}) + "\n")
         for d in decisions:
-            f.write(json.dumps({"kind": "decision", **d}) + "\n")
+            f.write(json.dumps(json_compatible({"kind": "decision", **d})) + "\n")
         f.write(json.dumps({"kind": "summary", **_jsonable(summary)}) + "\n")
 
 
@@ -376,7 +377,7 @@ def _status(req) -> str:
 
 
 def _jsonable(d: dict) -> dict:
-    return {k: (v if not isinstance(v, float) or v == v else None) for k, v in d.items()}
+    return json_compatible({k: (v if not isinstance(v, float) or v == v else None) for k, v in d.items()})
 
 
 __all__ = ["DENSE", "DenseIterationLogger", "IterationStats", "SpecSchedulerHook", "install", "install_dense",

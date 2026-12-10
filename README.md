@@ -239,8 +239,12 @@ blocks per SM for head_dim=128. Setup now applies
 Pre-Hopper plans use one worker per SM; Hopper retains the original worker
 count. Both persistent attention launch paths check real kernel occupancy.
 Task distribution uses the corrected count from the start; launch dimensions
-are never truncated after work has been assigned. This patch needs GPU rerun
-verification. The launcher uses a separate `FLASHINFER_WORKSPACE_BASE` under
+are never truncated after work has been assigned. Job 32467852 subsequently ran
+the patched kernels, generated four responses and completed the first optimizer
+update and weight sync on L40S, then exposed a NumPy metric serialization error.
+Metrics are now normalized to Python numeric types before JSON logging and
+checkpoint history. The complete two-step GPU smoke still needs to pass.
+The launcher uses a separate `FLASHINFER_WORKSPACE_BASE` under
 `$SSRL_BASE/.cache/flashinfer-cooperative-v1` to avoid loading old operators;
 previous caches are not deleted. First use of this workspace recompiles kernels.
 
