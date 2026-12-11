@@ -25,6 +25,9 @@ from pathlib import Path
 
 PAIRS = [("greedy_rotate", "greedy_0.05"), ("greedy_0.05", "greedy_dense"), ("greedy_0.10", "greedy_dense"),
          ("greedy_rotate", "greedy_dense")]
+# Reference only, not part of the verdict: dense vs dense at batch 1 and 8. If these diverge as early as
+# sparse vs dense does, the divergence is bf16 numerics, not the sampler.
+CONTROL_PAIRS = [("greedy_dense_B1", "greedy_dense")]
 
 
 def load_outputs(out: Path, tag: str) -> dict[str, list[int]]:
@@ -60,14 +63,18 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--min-prefix", type=int, default=256)
     a = ap.parse_args()
-    outs = {t: load_outputs(a.out, t) for t in {x for p in PAIRS for x in p}}
+    present = {p.name for p in (a.out / "cells").iterdir()} if (a.out / "cells").is_dir() else set()
+    controls = [p for p in CONTROL_PAIRS if set(p) <= present]  # runs from before the control cell existed lack it
+    outs = {t: load_outputs(a.out, t) for t in {x for p in PAIRS + controls for x in p}}
     report, all_ok = {}, True
-    for x, y in PAIRS:
+    for (x, y), control in [(p, False) for p in PAIRS] + [(p, True) for p in controls]:
         c = compare(outs[x], outs[y], a.min_prefix)
-        report[f"{x} vs {y}"] = c
-        all_ok &= c["pass"]
+        report[f"{x} vs {y}"] = c | {"control": control}
+        if not control:
+            all_ok &= c["pass"]
         divs = [r["first_divergence"] for r in c["rows"] if not r["identical"]]
-        print(f"{'PASS' if c['pass'] else 'FAIL'}  {x} vs {y}: {c['identical']}/{c['n']} identical"
+        label = "CONTROL" if control else ("PASS" if c["pass"] else "FAIL")
+        print(f"{label:7s} {x} vs {y}: {c['identical']}/{c['n']} identical"
               + (f"; first divergence at tokens {sorted(divs)}" if divs else ""))
     (a.out / "exactness.json").write_text(json.dumps({"min_prefix": a.min_prefix, "pass": all_ok, "pairs": report}, indent=2))
     print(f"exactness: {'PASS' if all_ok else 'FAIL'} (details: {a.out / 'exactness.json'})")

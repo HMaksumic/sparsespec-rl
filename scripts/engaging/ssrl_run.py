@@ -10,7 +10,11 @@ own parser). Our options come from the environment, so they can't collide:
                  to --budget_ratio), {"type": "rotate", "budgets": [...], "period": 4}
                  (profiling), {"type": "adaptive", "model": "<calibration json>", "budgets": [...]}
                  (D, v1), {"type": "anchored", "model": "<calibration json>", <AnchoredConfig fields>} (D, v2)
-  SSRL_WINDOW    iterations per controller decision (default 8 = one async draft cycle, k=6)
+  SSRL_WINDOW    iterations per controller decision (default 8 = one async draft cycle, k=6;
+                 the runner sets k + 2 for other --spec_stride values)
+  SSRL_K_POLICY  JSON: {"type": "shadow", "model": "<k_model json>" (optional), <KConfig fields>}: a
+                 draft-length controller that decides k every window and logs it (k_decision rows)
+                 without changing the engine's --spec_stride. Unset: no k controller.
   SSRL_ITER_LOG  JSONL output: one row per iteration, then decisions, then a summary
   SSRL_DATASET   "dapo" to replace run.py's prompts with DAPO-Math-17k, chat-templated,
                  SSRL_GROUP (default 8) consecutive samples per prompt, as a GRPO rollout
@@ -22,6 +26,10 @@ own parser). Our options come from the environment, so they can't collide:
                  e.g. a prompt plus an 8K-token continuation, scripts/make_bundles.py), in file order.
   SSRL_IGNORE_EOS  "1": requests stop only at --clip_length new tokens (fixed-length timing, as in
                  the S3R paper's budget sweep).
+  SSRL_OPTS      JSON of sparsespec_rl.optim.OptConfig fields: throughput optimizations, e.g.
+                 {"graph_buckets": "fine", "mirror_gib": 127, "verify_kv": 524288, "score_share": 2,
+                 "large_graphs": true}. Buffer guards are always installed for sparse runs.
+  SSRL_SMOKE_CHECKS  "1": exit non-zero unless acceptance and GPU memory headroom are sane (smoke cells).
   SSRL_MAX_DRAFT_KV  int: size of SparseSpec's draft-KV index buffer (PillarCachePtr.MAX_TOTAL_DRAFT_KV_LEN,
                  131,072 at 5c9616c). Budgets s >= 0.2 at B = 64, S = 8K need more; with asserts off
                  (PYTHONOPTIMIZE) an overflow would not be caught, so the runner sizes it from the plan.
@@ -84,6 +92,117 @@ def make_controller_factory(policy: dict, argv: list[str]):
         k, floor = int(_arg(argv, "--spec_stride", 0)) or None, int(_arg(argv, "--num_min_budget", 0)) or None
         return lambda: AnchoredWindowController(WindowModel.load(path), cfg, k=k, num_min_budget=floor)
     raise ValueError(f"unknown SSRL_POLICY type {kind!r}")
+
+
+def make_k_controller_factory(policy: dict | None, argv: list[str]):
+    """Shadow draft-length controller (sparsespec_rl.controller.draft_length), or None."""
+    if not policy:
+        return None
+    kind = policy.get("type", "shadow")
+    if kind == "actuate":
+        raise NotImplementedError(
+            "switching k mid-run needs per-request spec_stride support in SparseSpec's SpecScheduler "
+            "(staggering, the cur_spec_idx assert and verify buffers all use one global spec_stride); "
+            "use {\"type\": \"shadow\"} to log decisions, or a fixed --spec_stride per run")
+    if kind != "shadow":
+        raise ValueError(f"unknown SSRL_K_POLICY type {kind!r}")
+    from sparsespec_rl.controller.draft_length import DraftLengthController, KConfig, KModel
+
+    model = KModel()
+    if policy.get("model"):
+        path = Path(policy["model"])
+        path = path if path.is_absolute() else Path(__file__).resolve().parents[2] / path
+        model = KModel.load(path)
+    fields = {f.name for f in dataclasses.fields(KConfig)}
+    kw = {k: (tuple(v) if isinstance(v, list) else v) for k, v in policy.items() if k in fields}
+    cfg = KConfig(**kw)
+    k_engine = int(_arg(argv, "--spec_stride", 6))
+    floor = int(_arg(argv, "--num_min_budget", 0)) or None
+    return lambda: DraftLengthController(model, cfg, k_engine=k_engine, num_min_budget=floor)
+
+
+def apply_opts(opts, sparse: bool, meta: dict) -> None:
+    """Install sparsespec_rl.optim patches; must run before run.py builds the model and its CUDA graphs."""
+    from sparsespec_rl import optim
+
+    out: dict = {"config": dataclasses.asdict(opts)}
+    if sparse:
+        from serve.request.kv_cache_ptr.pillar import PillarCachePtr
+
+        optim.install_buffer_guards(PillarCachePtr)
+        out["guards"] = True
+        if opts.verify_kv:
+            PillarCachePtr.MAX_TOTAL_VERIFY_KV_LEN = int(opts.verify_kv)
+            out["verify_kv"] = PillarCachePtr.MAX_TOTAL_VERIFY_KV_LEN
+        if opts.score_share > 1:
+            out["score_share"] = optim.install_score_share(PillarCachePtr, opts.score_share, opts.own_first)
+    elif opts.verify_kv or opts.score_share > 1:
+        raise ValueError("verify_kv / score_share apply to sparse runs only")
+    if opts.mirror_gib:
+        import torch
+        from serve.model.model import KVPool
+
+        out["mirror"] = optim.install_mirror_cap(KVPool, torch, int(opts.mirror_gib * 2**30))
+    buckets = opts.buckets()
+    if buckets:
+        from serve.model.graph_model import CUDAGraphModelWrapper
+
+        optim.install_graph_buckets(CUDAGraphModelWrapper, buckets)
+        out["graph_buckets"] = buckets
+    meta["opts"] = out
+
+
+def gpu_memory() -> dict:
+    try:
+        import torch
+
+        free, total = torch.cuda.mem_get_info()
+        reserved = torch.cuda.max_memory_reserved()
+        return {"total_gib": total / 2**30, "max_reserved_gib": reserved / 2**30, "free_end_gib": free / 2**30,
+                "headroom_gib": (total - reserved) / 2**30}
+    except Exception as e:  # noqa: BLE001 - measurement only
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
+def smoke_problems(summary: dict, mem: dict, min_acceptance: float = 0.6, min_headroom_gib: float = 3.0) -> list[str]:
+    """What a smoke cell must show before the long jobs that depend on it start."""
+    out = []
+    drafted = sum(b.get("drafted", 0) for b in (summary.get("by_budget") or {}).values())
+    accepted = sum(b.get("accepted", 0) for b in (summary.get("by_budget") or {}).values())
+    if drafted and accepted / drafted < min_acceptance:
+        out.append(f"acceptance {accepted / drafted:.3f} < {min_acceptance} (a broken draft selection?)")
+    if summary.get("iterations", 0) < 100:
+        out.append(f"only {summary.get('iterations')} iterations logged")
+    if "error" in mem:
+        out.append(f"GPU memory unreadable: {mem['error']}")
+    else:
+        low = min(mem["headroom_gib"], mem["free_end_gib"])
+        if low < min_headroom_gib:
+            out.append(f"GPU memory headroom {low:.1f} GiB < {min_headroom_gib} GiB")
+    return out
+
+
+def check_spec_stride(k: int, max_spec_len: int) -> int:
+    """SpecScheduler's own check is an assert, which PYTHONOPTIMIZE (asserts off, as the runner sets) removes:
+    a verify of k + 1 tokens past RejectionSampler.MAX_SPEC_LEN would then write out of bounds. Call it with
+    the value in force when the scheduler is built: run.py raises MAX_SPEC_LEN (10 at 5c9616c) to a multiple
+    of 4 when k + 1 >= 10, after this script starts."""
+    k = int(k)
+    if k < 1 or k + 1 > max_spec_len:
+        raise ValueError(f"spec_stride {k}: need 1 <= k and k + 1 <= RejectionSampler.MAX_SPEC_LEN = {max_spec_len}")
+    return k
+
+
+def guard_spec_stride(spec_scheduler_cls, rejection_sampler_cls, meta: dict) -> None:
+    """Check every SpecScheduler's stride against MAX_SPEC_LEN as run.py left it (i.e. at construction)."""
+    orig_init = spec_scheduler_cls.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        meta["spec_stride"] = check_spec_stride(self.spec_stride, rejection_sampler_cls.MAX_SPEC_LEN)
+        meta["max_spec_len"] = int(rejection_sampler_cls.MAX_SPEC_LEN)
+
+    spec_scheduler_cls.__init__ = __init__
 
 
 def dapo_prompts(tokenizer: str, n: int, group: int, seed: int, path: str) -> tuple[list[str], list[int]]:
@@ -182,11 +301,23 @@ def main() -> int:
         patch_ignore_eos(BaseScheduler)
         meta["ignore_eos"] = True
 
+    from sparsespec_rl.optim import OptConfig
+
+    sparse = _arg(argv, "--kv_cache", "full") != "full"
+    opts = OptConfig.from_dict(json.loads(os.environ.get("SSRL_OPTS") or "{}"))
+    if sparse or opts.active:
+        apply_opts(opts, sparse, meta)
+
     hooks: list = []
-    if _arg(argv, "--kv_cache", "full") != "full":
+    if sparse:
+        from serve.sampling.rejection_sampler import RejectionSampler
         from serve.scheduler.spec_scheduler import SpecScheduler  # needs the GPU stack; import after env setup
 
-        install(SpecScheduler, make_controller_factory(policy, argv), window=window, log_path=log_path, registry=hooks)
+        k_policy = json.loads(os.environ.get("SSRL_K_POLICY") or "null")
+        meta["k_policy"] = k_policy
+        install(SpecScheduler, make_controller_factory(policy, argv), window=window, log_path=log_path, registry=hooks,
+                k_controller_factory=make_k_controller_factory(k_policy, argv))
+        guard_spec_stride(SpecScheduler, RejectionSampler, meta)  # outermost: runs after the hook's __init__
     else:  # dense: no controller, but the same per-iteration log (dense time vs (B, M) for the fallback)
         from serve.scheduler.scheduler import BaseScheduler
 
@@ -195,13 +326,24 @@ def main() -> int:
 
     sys.argv = [str(run_py), *argv]
     sys.path.insert(0, str(serve))
+    problems: list[str] = []
     try:
         runpy.run_path(str(run_py), run_name="__main__")
     finally:
-        keys = ("controller", "iterations", "committed_tok_s", "decide_s", "by_budget", "overhead", "controller_stats")
+        meta["gpu_memory"] = gpu_memory()
+        keys = ("controller", "iterations", "committed_tok_s", "decide_s", "by_budget", "overhead", "controller_stats",
+                "k_engine", "verify_calls_per_request", "k_controller_stats")
         for h in hooks:
             s = h.finish(meta)
-            print("SSRL_SUMMARY " + json.dumps({k: s.get(k) for k in keys}), flush=True)
+            print("SSRL_SUMMARY " + json.dumps({**{k: s.get(k) for k in keys}, "gpu_memory": meta["gpu_memory"],
+                                                "opts": meta.get("opts")}, default=str), flush=True)
+            if os.environ.get("SSRL_SMOKE_CHECKS") == "1":
+                problems += smoke_problems(s, meta["gpu_memory"])
+    if problems:
+        print("SSRL_SMOKE_CHECK FAILED: " + "; ".join(problems), flush=True)
+        return 3
+    if os.environ.get("SSRL_SMOKE_CHECKS") == "1":
+        print("SSRL_SMOKE_CHECK OK " + json.dumps(meta["gpu_memory"]), flush=True)
     return 0
 
 
