@@ -182,6 +182,11 @@ The observed headroom and controller behavior do not support a claim that online
 
 ## 7. Correctness limitations and quarantined trained-checkpoint results
 
+The follow-up [reward-mismatch investigation](2026-12-11-reward-mismatch-investigation.md)
+separates RNG/sample differences, divergent training policies, and unresolved
+greedy batch dependence. It also reports frozen-base reward counts and supplies
+a CPU-only script to reproduce those comparisons.
+
 ### Greedy controls
 
 For original Qwen, dense B=16 versus dense B=1 matches 8/16 requests; the earliest divergence is at zero-based token index 31. Fixed versus dense B=1 matches 7/16, and adaptive matches 5/16, also with earliest divergence at index 31. Dense's own batch-size control therefore already shows numerical sensitivity. These tests neither establish distributional exactness nor prove that all sparse/dense differences are a rejection-sampling bug.
