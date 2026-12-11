@@ -1,0 +1,305 @@
+{
+  "experiment": "2026-12-11-l40s",
+  "format_version": 1,
+  "scope": "Separate GRPO reward checks and frozen-checkpoint rollout efficiency; no end-to-end GRPO speedup claim.",
+  "validity": "Base rollout results preliminary; reloaded fixed-step10 rollout measurements quarantined pending loader validation.",
+  "unavailable": [
+    "Model/optimizer checkpoints intentionally excluded.",
+    "Full DAPO corpus not redistributed.",
+    "Full per-cell native iteration traces remain on the server; downloaded aggregates and controls retained."
+  ],
+  "files": {
+    "LICENSE-DATA-APACHE-2.0.txt": {
+      "kind": "derived",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357
+    },
+    "README.md": {
+      "kind": "derived",
+      "sha256": "b9eadfd016343b3c3d57290f105a8fb675db0e21b25f1b03db74b64d741669d2",
+      "bytes": 5662
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "kind": "derived",
+      "sha256": "ffe4e5d6cd6006f73e4a7ebe46e49c1428001bdf43ae6959765172a65bbc98b7",
+      "bytes": 1153
+    },
+    "code-source-map.json": {
+      "kind": "derived",
+      "sha256": "e41761bb766c370b82bf0f014429fc2574b3e64ec8e76eac1294c5881caaee8b",
+      "bytes": 791
+    },
+    "context/poster-controller-v2-evidence.json": {
+      "kind": "original-copy",
+      "original_filename": "poster-comparison-evidence.json",
+      "original_sha256": "e7ac6a9139cbfd160b79f3ff2c764ba0e86384bd3cbff1018991b61d22656355",
+      "original_bytes": 18380,
+      "sha256": "e7ac6a9139cbfd160b79f3ff2c764ba0e86384bd3cbff1018991b61d22656355",
+      "bytes": 18380
+    },
+    "figures/base-rollout-efficiency.png": {
+      "kind": "derived",
+      "sha256": "a7b928e7302dcfd229e42ca88768904c2ace9d3e4168c4f8e14e304f74a0d6ed",
+      "bytes": 94396
+    },
+    "figures/grpo-reward-checks.png": {
+      "kind": "derived",
+      "sha256": "3999df28d3e4aef8908ba8356a54c546114b75b0661135d73c52b93ab1987eea",
+      "bytes": 169973
+    },
+    "rollouts/calibration-base.json": {
+      "kind": "original-copy",
+      "original_filename": "calibration-base.json",
+      "original_sha256": "474b18db33ac46374104a7f7dc5dc5639631a7aea5d798245d6b98ab38dc3272",
+      "original_bytes": 842,
+      "sha256": "474b18db33ac46374104a7f7dc5dc5639631a7aea5d798245d6b98ab38dc3272",
+      "bytes": 842
+    },
+    "rollouts/calibration-checkpoint-loader-repair.json": {
+      "kind": "original-copy",
+      "original_filename": "calibration-checkpoint-loader-repair.json",
+      "original_sha256": "f557d68f65ed3b8438489a91ec978e8cfd3359a2415b01a9c3ee7e065ad21bb5",
+      "original_bytes": 900,
+      "sha256": "f557d68f65ed3b8438489a91ec978e8cfd3359a2415b01a9c3ee7e065ad21bb5",
+      "bytes": 900
+    },
+    "rollouts/calibration-fixed-step10.json": {
+      "kind": "original-copy",
+      "original_filename": "calibration-fixed-step10.json",
+      "original_sha256": "572c9082cff45871976438b8bdc102aa9427974c71b65793ed52abf843fd8f1c",
+      "original_bytes": 844,
+      "sha256": "572c9082cff45871976438b8bdc102aa9427974c71b65793ed52abf843fd8f1c",
+      "bytes": 844
+    },
+    "rollouts/cell-metrics.json.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "cell-metrics.json",
+      "original_sha256": "fb4d6f92156d42e1703ea644affd1bf1bd54cd8fd46903a59b8b762746b45581",
+      "original_bytes": 20574132,
+      "sha256": "86301206db40dc8dc0e7dc4861c08220d2ec14fe5f17e4b76171de8b59f4483c",
+      "bytes": 1457025
+    },
+    "rollouts/examples.jsonl": {
+      "kind": "original-copy",
+      "original_filename": "examples.jsonl",
+      "original_sha256": "8b31e8ea5fea950fc3ee5980eb616a35ae3b5b48b83992c9b7ec32e1fe8c90bd",
+      "original_bytes": 401248,
+      "sha256": "8b31e8ea5fea950fc3ee5980eb616a35ae3b5b48b83992c9b7ec32e1fe8c90bd",
+      "bytes": 401248
+    },
+    "rollouts/headroom.json": {
+      "kind": "original-copy",
+      "original_filename": "headroom.json",
+      "original_sha256": "b9bdd0310b88b35b78d1d4010fe701ff2f58242d2a30df89eb0a972d62d718b4",
+      "original_bytes": 2971,
+      "sha256": "b9bdd0310b88b35b78d1d4010fe701ff2f58242d2a30df89eb0a972d62d718b4",
+      "bytes": 2971
+    },
+    "rollouts/inference-32587405.err": {
+      "kind": "original-copy",
+      "original_filename": "inference-32587405.err",
+      "original_sha256": "f0a8b4381a12504689b92a1394196ec2ab2531b0e434188088dd73fcdc5b571b",
+      "original_bytes": 1444,
+      "sha256": "f0a8b4381a12504689b92a1394196ec2ab2531b0e434188088dd73fcdc5b571b",
+      "bytes": 1444
+    },
+    "rollouts/inference-32587405.out": {
+      "kind": "original-copy",
+      "original_filename": "inference-32587405.out",
+      "original_sha256": "a027247455da2575209851ff1f492d0d509341456b20daedba1fb750e93dc2fc",
+      "original_bytes": 6351,
+      "sha256": "a027247455da2575209851ff1f492d0d509341456b20daedba1fb750e93dc2fc",
+      "bytes": 6351
+    },
+    "rollouts/manifest.json": {
+      "kind": "original-copy",
+      "original_filename": "manifest.json",
+      "original_sha256": "b0ad64c0f72239ad628288093dfcb0982d8889dd97764cf0b0fd3f661ae57cf8",
+      "original_bytes": 38834,
+      "sha256": "b0ad64c0f72239ad628288093dfcb0982d8889dd97764cf0b0fd3f661ae57cf8",
+      "bytes": 38834
+    },
+    "rollouts/metrics.csv": {
+      "kind": "original-copy",
+      "original_filename": "metrics.csv",
+      "original_sha256": "f1eae0f69fb952a6c88904b70826bdec64de2927b664b9ba8a0339a8154e3f3a",
+      "original_bytes": 19211,
+      "sha256": "f1eae0f69fb952a6c88904b70826bdec64de2927b664b9ba8a0339a8154e3f3a",
+      "bytes": 19211
+    },
+    "rollouts/metrics.tar.gz": {
+      "kind": "original-copy",
+      "original_filename": "metrics.tar.gz",
+      "original_sha256": "b6a7739ffc23022a51d831c80ed40f83a4f803235831281e2fa110b2e792195f",
+      "original_bytes": 1716974,
+      "sha256": "b6a7739ffc23022a51d831c80ed40f83a4f803235831281e2fa110b2e792195f",
+      "bytes": 1716974
+    },
+    "rollouts/paired-speedups.csv": {
+      "kind": "derived",
+      "sha256": "7209341f14e2eac4cba5b5684f0236c4b1e6329395a6b1aed22ccb1b310f6825",
+      "bytes": 3315
+    },
+    "rollouts/report.html": {
+      "kind": "original-copy",
+      "original_filename": "report.html",
+      "original_sha256": "0e827f95cb0d9a672269178db7d4b8d4b589cea5061f0ac3f9a09623f5be14ed",
+      "original_bytes": 46573,
+      "sha256": "0e827f95cb0d9a672269178db7d4b8d4b589cea5061f0ac3f9a09623f5be14ed",
+      "bytes": 46573
+    },
+    "rollouts/requests.csv": {
+      "kind": "original-copy",
+      "original_filename": "requests.csv",
+      "original_sha256": "9556e9d5f3c0caaee98caf45cd71fb911a51e874de8fd957a4aa9690524a6500",
+      "original_bytes": 303608,
+      "sha256": "9556e9d5f3c0caaee98caf45cd71fb911a51e874de8fd957a4aa9690524a6500",
+      "bytes": 303608
+    },
+    "rollouts/summary.json": {
+      "kind": "original-copy",
+      "original_filename": "summary.json",
+      "original_sha256": "85062a07655e3a857322aa726e1f4e379bc2bfc12cc79589074c3073917087a8",
+      "original_bytes": 106468,
+      "sha256": "85062a07655e3a857322aa726e1f4e379bc2bfc12cc79589074c3073917087a8",
+      "bytes": 106468
+    },
+    "rollouts/workloads.json": {
+      "kind": "original-copy",
+      "original_filename": "workloads.json",
+      "original_sha256": "5195779fd3348b6be0fe1f052a9292d1f1d0ca00af70bab9a914566d9734b8e9",
+      "original_bytes": 839121,
+      "sha256": "5195779fd3348b6be0fe1f052a9292d1f1d0ca00af70bab9a914566d9734b8e9",
+      "bytes": 839121
+    },
+    "training/adaptive/controller-calibration.json": {
+      "kind": "original-copy",
+      "original_filename": "window_model_paper.json",
+      "original_sha256": "03a3670b84d39d8bb26e804df7e48d09647d65be3f7a50c718ea7c5519ef9924",
+      "original_bytes": 542,
+      "sha256": "03a3670b84d39d8bb26e804df7e48d09647d65be3f7a50c718ea7c5519ef9924",
+      "bytes": 542
+    },
+    "training/adaptive/grpo-32553380.jsonl.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "grpo-32553380.jsonl",
+      "original_sha256": "09406ca27f7340f307c222fad8d74c1620fa9491f83502d2d4ee079c36a29914",
+      "original_bytes": 314735476,
+      "sha256": "1228b48942125fc590e9553e870a15968f2e5518c37da7a874b24ef8bb929f5c",
+      "bytes": 61694962
+    },
+    "training/adaptive/grpo-32553380.run.json": {
+      "kind": "original-copy",
+      "original_filename": "grpo-32553380.run.json",
+      "original_sha256": "1ab841f606d922a20ba9c19a82a844c058b3f76fef5559348a5d25fa2136d1fe",
+      "original_bytes": 4568,
+      "sha256": "1ab841f606d922a20ba9c19a82a844c058b3f76fef5559348a5d25fa2136d1fe",
+      "bytes": 4568
+    },
+    "training/adaptive/inference-32553380.err.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "inference-32553380.err",
+      "original_sha256": "5ab484d65705ebaf707448c761657340ee1b967b37c14ed261f3b8d894336739",
+      "original_bytes": 7020332,
+      "sha256": "6e3adaf09f361c9bfed8d4cb882631801c87f0d45b3943400be20bfd545893c2",
+      "bytes": 361514
+    },
+    "training/adaptive/inference-32553380.out": {
+      "kind": "original-copy",
+      "original_filename": "inference-32553380.out",
+      "original_sha256": "5996593440d50f8385744d8cce5f3f7e2f6bd2879040e044d021d04d09da4d5c",
+      "original_bytes": 6498,
+      "sha256": "5996593440d50f8385744d8cce5f3f7e2f6bd2879040e044d021d04d09da4d5c",
+      "bytes": 6498
+    },
+    "training/adaptive/steps.jsonl": {
+      "kind": "derived",
+      "sha256": "05121deb4bf499e4be0ff779181f14ccfc096ca79b0121a0a0beff71e05db3e1",
+      "bytes": 17769
+    },
+    "training/dense/grpo-32588551.jsonl.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "grpo-32588551.jsonl",
+      "original_sha256": "b53ad4d6bd75668334e9d29e4c687173d01679f82c8a77bad11107a223343af5",
+      "original_bytes": 232030,
+      "sha256": "68b1e6c9052d70ad389d3d29615f125fd7fa4ddf253dde3c5e3f7ad7fd565672",
+      "bytes": 40323
+    },
+    "training/dense/grpo-32588551.run.json": {
+      "kind": "original-copy",
+      "original_filename": "grpo-32588551.run.json",
+      "original_sha256": "0f3c6b93064e4f458e53e6e4a3010304bcf9be89c1acb32f196591311493e8a9",
+      "original_bytes": 4387,
+      "sha256": "0f3c6b93064e4f458e53e6e4a3010304bcf9be89c1acb32f196591311493e8a9",
+      "bytes": 4387
+    },
+    "training/dense/inference-32588551.err.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "inference-32588551.err",
+      "original_sha256": "7bfb57e5d7cc9fafd477e13738db91960d99eaf77f63924a7808a7c26dec3d99",
+      "original_bytes": 6354839,
+      "sha256": "a195363449426c79d702fa2bff3803b3999891f9a41963cae2898410d1b4ceb5",
+      "bytes": 345734
+    },
+    "training/dense/inference-32588551.out": {
+      "kind": "original-copy",
+      "original_filename": "inference-32588551.out",
+      "original_sha256": "165cadb0b93dddedb5198e463260652161c80a1a5bbbeb687a7a6a03482d578c",
+      "original_bytes": 7899,
+      "sha256": "165cadb0b93dddedb5198e463260652161c80a1a5bbbeb687a7a6a03482d578c",
+      "bytes": 7899
+    },
+    "training/dense/steps.jsonl": {
+      "kind": "derived",
+      "sha256": "d67ab80f8b8bfeeca4ac5ccd95d474a1df41cc2b3456b719ea6183ee3abbe2db",
+      "bytes": 23367
+    },
+    "training/fixed/grpo-32518652.jsonl.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "grpo-32518652.jsonl",
+      "original_sha256": "236d8c39fff4f441411c486c738a51d3dbf17391b618b4dbc253f7ac1a24e7aa",
+      "original_bytes": 149223889,
+      "sha256": "42736614adf020f81efb1f6bd640a6495369bd92710e1281c99f6abd1df83b39",
+      "bytes": 17771852
+    },
+    "training/fixed/grpo-32518652.run.json": {
+      "kind": "original-copy",
+      "original_filename": "grpo-32518652.run.json",
+      "original_sha256": "01a27a333f421ed2fc30b458a7e3beb5fed204be5088cb3743ba4533013ea41f",
+      "original_bytes": 4387,
+      "sha256": "01a27a333f421ed2fc30b458a7e3beb5fed204be5088cb3743ba4533013ea41f",
+      "bytes": 4387
+    },
+    "training/fixed/inference-32518652.err.gz": {
+      "kind": "lossless-gzip",
+      "original_filename": "inference-32518652.err",
+      "original_sha256": "9cbc8972bb22e23f1c03ee07bfadb931b32b2400970471f506485a579c60acc0",
+      "original_bytes": 7023313,
+      "sha256": "ef85ad3e879e168bc6c3fdc6115ffcd1491595e44d3e6b6d7274a0b1bd14ee5e",
+      "bytes": 365538
+    },
+    "training/fixed/inference-32518652.out": {
+      "kind": "original-copy",
+      "original_filename": "inference-32518652.out",
+      "original_sha256": "c6e7ac776b3460b4c83a34c33ab4bbb0e242c315973e53cbe455cbb716bf699c",
+      "original_bytes": 6874,
+      "sha256": "c6e7ac776b3460b4c83a34c33ab4bbb0e242c315973e53cbe455cbb716bf699c",
+      "bytes": 6874
+    },
+    "training/fixed/steps.jsonl": {
+      "kind": "derived",
+      "sha256": "78f86e5eef755cf272723c9f65b037910051d0debf4d21f56c2dce9f9dff7556",
+      "bytes": 18996
+    },
+    "training/reward-checks.csv": {
+      "kind": "derived",
+      "sha256": "901ffd567009c3b2bcf351d5ad10da64e940788230ef4929c6c9cfb0f6b328c0",
+      "bytes": 1204
+    },
+    "validity.json": {
+      "kind": "derived",
+      "sha256": "ac707491aa6f9c3ab9d80afd8dfa80aa17f4ede321a7a86d3629377cce842f6a",
+      "bytes": 445
+    }
+  }
+}

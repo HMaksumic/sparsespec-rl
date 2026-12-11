@@ -1,0 +1,3400 @@
+{
+  "status": "complete",
+  "passed": true,
+  "error": null,
+  "completed_cells": 73,
+  "manifest": "manifest.json",
+  "comparisons": [
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 1.116285353171611,
+        "low": 1.1003025825688466,
+        "high": 1.132500286236036,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.116285353171611,
+        "low": 1.100302582568847,
+        "high": 1.1325002862360358,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 1.022732707883565,
+        "low": 1.0139238565979716,
+        "high": 1.0316180894337017,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.022732707883565,
+        "low": 1.0139238565979716,
+        "high": 1.0316180894337017,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 1.0914732114920263,
+        "low": 1.0843104641129326,
+        "high": 1.0986832746092914,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.091473211492026,
+        "low": 1.0843104641129329,
+        "high": 1.098683274609291,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 1.7544245809564492,
+        "low": 1.7060749904391774,
+        "high": 1.8041443825818422,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.7538532931983917,
+        "low": 1.7051969071178454,
+        "high": 1.8038980490892143,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 1.0075126588801138,
+        "low": 0.9680412567530806,
+        "high": 1.048593487852341,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.0075126588801138,
+        "low": 0.9680412567530806,
+        "high": 1.048593487852341,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 1.7413424689934462,
+        "low": 1.7120211646731889,
+        "high": 1.7711659510348563,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.7407754411223597,
+        "low": 1.709592171010944,
+        "high": 1.7725274997152214,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 1.4531148607121613,
+        "low": 1.3908781753295054,
+        "high": 1.5181364089793772,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.4295154963749237,
+        "low": 1.234239422419664,
+        "high": 1.655687314192118,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 0.9608499855569778,
+        "low": 0.8901452265744288,
+        "high": 1.0371708651382054,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.9084790829102444,
+        "low": 0.7858867513802096,
+        "high": 1.0501948819418951,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 1.5123223006240996,
+        "low": 1.4613991711754923,
+        "high": 1.5650198700504943,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.5735260428843096,
+        "low": 1.4999615160725273,
+        "high": 1.6506984886640477,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 0.20911589763180558,
+        "low": 0.1632949651328552,
+        "high": 0.267794286289096,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.19929571946614982,
+        "low": 0.16363264311784054,
+        "high": 0.2427314198483409,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 1.1373501206845842,
+        "low": 0.8352182423294633,
+        "high": 1.54877519606543,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.9698540605810029,
+        "low": 0.916775068289742,
+        "high": 1.0260061942785976,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 0.18386237784538706,
+        "low": 0.1570993566010418,
+        "high": 0.21518467496216148,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.20549042125653344,
+        "low": 0.17684932766756753,
+        "high": 0.2387699958213156,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 0.2826266241292247,
+        "low": 0.21542775937742825,
+        "high": 0.37078698166626034,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.25007330680349243,
+        "low": 0.23095952006367687,
+        "high": 0.27076891551554977,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 0.9932368934487956,
+        "low": 0.5884752951983246,
+        "high": 1.676399221101275,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.8989004426946839,
+        "low": 0.5193445519006338,
+        "high": 1.5558495856355834,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 0.2845510733576017,
+        "low": 0.20194649355140046,
+        "high": 0.400944388412243,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.27819911407967907,
+        "low": 0.1614686578555312,
+        "high": 0.4793174607543014,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "comparison": "adaptive/dense",
+      "throughput": {
+        "ratio": 0.1242079268545451,
+        "low": 0.029279958097553776,
+        "high": 0.5268999717179562,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.15024325118822737,
+        "low": 0.016820989021416485,
+        "high": 1.3419564389982546,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "comparison": "adaptive/fixed",
+      "throughput": {
+        "ratio": 0.9746594410844714,
+        "low": 0.2706930755944756,
+        "high": 3.509365815911109,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 1.3617787604432494,
+        "low": 0.23850879006933154,
+        "high": 7.7751490494555355,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "comparison": "fixed/dense",
+      "throughput": {
+        "ratio": 0.12743725820409946,
+        "low": 0.09309102405383383,
+        "high": 0.17445564643468414,
+        "pairs": 3
+      },
+      "rollout_time": {
+        "ratio": 0.11032867860218662,
+        "low": 0.06645583874138218,
+        "high": 0.18316550588541144,
+        "pairs": 3
+      },
+      "comparison_issues": []
+    }
+  ],
+  "controls": [
+    {
+      "checkpoint": "base",
+      "comparison": "adaptive-B16/dense-B1",
+      "identical": 5,
+      "requests": 16,
+      "earliest_divergence": 31,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    },
+    {
+      "checkpoint": "base",
+      "comparison": "dense-B16/dense-B1",
+      "identical": 8,
+      "requests": 16,
+      "earliest_divergence": 31,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    },
+    {
+      "checkpoint": "base",
+      "comparison": "fixed-B16/dense-B1",
+      "identical": 7,
+      "requests": 16,
+      "earliest_divergence": 31,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "comparison": "adaptive-B16/dense-B1",
+      "identical": 0,
+      "requests": 16,
+      "earliest_divergence": 0,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "comparison": "dense-B16/dense-B1",
+      "identical": 0,
+      "requests": 16,
+      "earliest_divergence": 0,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "comparison": "fixed-B16/dense-B1",
+      "identical": 0,
+      "requests": 16,
+      "earliest_divergence": 0,
+      "scope": "Greedy numerical diagnostic only; distributional exactness is not established."
+    }
+  ],
+  "state_comparisons": [
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 101,
+      "seconds": 0.8632448217831552,
+      "output_tok_s": 117.00041222531762,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^11",
+      "arm": "fixed",
+      "tokens": 78,
+      "seconds": 0.7057667418848723,
+      "output_tok_s": 110.5181009120485,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 18,
+      "seconds": 0.10210736724548042,
+      "output_tok_s": 176.2850270806168,
+      "ratio_vs_dense": 1.3115835310660535,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "dense",
+      "tokens": 3,
+      "seconds": 0.022320390213280916,
+      "output_tok_s": 134.40625236986054,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "fixed",
+      "tokens": 28,
+      "seconds": 0.15638145711272955,
+      "output_tok_s": 179.04936120281732,
+      "ratio_vs_dense": 1.3321505364951878,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 196,
+      "seconds": 0.6430408719461411,
+      "output_tok_s": 304.80177629582505,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^11",
+      "arm": "fixed",
+      "tokens": 459,
+      "seconds": 1.7478877613320947,
+      "output_tok_s": 262.60267401276866,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^12",
+      "arm": "dense",
+      "tokens": 15,
+      "seconds": 0.05136506096459925,
+      "output_tok_s": 292.02729867950484,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.019284581998363137,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.01919304672628641,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.019354777177795768,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.025528003927320242,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.025493647204712033,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.025569726014509797,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 1247,
+      "seconds": 2.3022594039794058,
+      "output_tok_s": 541.6418314307186,
+      "ratio_vs_dense": 1.045476734885725,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "dense",
+      "tokens": 66,
+      "seconds": 0.12739316001534462,
+      "output_tok_s": 518.0811904818928,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "fixed",
+      "tokens": 1945,
+      "seconds": 3.7866898458451033,
+      "output_tok_s": 513.6412220647345,
+      "ratio_vs_dense": 0.9914299756510587,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.08453565277159214,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.08376305387355387,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.08455759799107909,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.03576910635456443,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.03556625125929713,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.03581403195858002,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 8224,
+      "seconds": 8.593072241172194,
+      "output_tok_s": 957.0500246228759,
+      "ratio_vs_dense": 1.1964781180183452,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "dense",
+      "tokens": 276,
+      "seconds": 0.34504775307141244,
+      "output_tok_s": 799.8892835649851,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "fixed",
+      "tokens": 9010,
+      "seconds": 8.555159639101475,
+      "output_tok_s": 1053.1656193555607,
+      "ratio_vs_dense": 1.3166392411981835,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.3831439239438623,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.37972384388558567,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.3840735841076821,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.06944514997303486,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.06898050219751894,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.06943982280790806,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 126,
+      "seconds": 1.5858552891295403,
+      "output_tok_s": 79.45239446731618,
+      "ratio_vs_dense": 0.39765713730932806,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 315,
+      "seconds": 1.5765666861552745,
+      "output_tok_s": 199.80125342378062,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 126,
+      "seconds": 1.5885617048479617,
+      "output_tok_s": 79.3170322660266,
+      "ratio_vs_dense": 0.39697965306450966,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 88435,
+      "seconds": 64.43483955599368,
+      "output_tok_s": 1372.4717964595886,
+      "ratio_vs_dense": 1.2030977827701754,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "dense",
+      "tokens": 97725,
+      "seconds": 85.66495218663476,
+      "output_tok_s": 1140.781585765559,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "fixed",
+      "tokens": 86723,
+      "seconds": 63.79239074396901,
+      "output_tok_s": 1359.456809638364,
+      "ratio_vs_dense": 1.191688949577544,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.5814570977818221,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.5799757218919694,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.5837096902541816,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 53,
+      "seconds": 0.40955542400479317,
+      "output_tok_s": 129.40861454536548,
+      "ratio_vs_dense": 1.2249907230255195,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "dense",
+      "tokens": 4,
+      "seconds": 0.03786427131853998,
+      "output_tok_s": 105.64048536281821,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "fixed",
+      "tokens": 94,
+      "seconds": 0.7603943962603807,
+      "output_tok_s": 123.62005883038059,
+      "ratio_vs_dense": 1.170195861991851,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 400,
+      "seconds": 1.5432568660471588,
+      "output_tok_s": 259.19210780804445,
+      "ratio_vs_dense": 1.1410876712017963,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "dense",
+      "tokens": 15,
+      "seconds": 0.06603717687539756,
+      "output_tok_s": 227.144779800366,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "fixed",
+      "tokens": 356,
+      "seconds": 1.340131577802822,
+      "output_tok_s": 265.6455574188249,
+      "ratio_vs_dense": 1.169498844095368,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.019211089937016368,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.01916636503301561,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.019353633048012853,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.025826159864664078,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.025579974986612797,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.02574660093523562,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 798,
+      "seconds": 1.660150996176526,
+      "output_tok_s": 480.67916824304797,
+      "ratio_vs_dense": 1.5223272756136002,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "dense",
+      "tokens": 66,
+      "seconds": 0.2090242449194193,
+      "output_tok_s": 315.7528449651551,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "fixed",
+      "tokens": 967,
+      "seconds": 1.9006023351103067,
+      "output_tok_s": 508.7860738337341,
+      "ratio_vs_dense": 1.611342801645639,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.08430854510515928,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.08370740315876901,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.08441714919172227,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.035899359267205,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.03557268274016678,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.0358585559297353,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 3779,
+      "seconds": 4.546801037853584,
+      "output_tok_s": 831.1337946258495,
+      "ratio_vs_dense": 1.8100600170175551,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "dense",
+      "tokens": 546,
+      "seconds": 1.18908986216411,
+      "output_tok_s": 459.17471620378245,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "fixed",
+      "tokens": 4266,
+      "seconds": 4.925609371857718,
+      "output_tok_s": 866.0857323306288,
+      "ratio_vs_dense": 1.8861790550903474,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.3815574028994888,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.38024584809318185,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.3823728009592742,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.06907928665168583,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.06886376207694411,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.06900732801295817,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 1.3002819097600877,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 1.2938639938365668,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 1.298832249129191,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 3.0201332301367074,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 3.007350084371865,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 3.0194354068953544,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 123,
+      "seconds": 8.207931969780475,
+      "output_tok_s": 14.985504321046376,
+      "ratio_vs_dense": 0.3892772720288341,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "dense",
+      "tokens": 315,
+      "seconds": 8.182730328058824,
+      "output_tok_s": 38.49570832364543,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "fixed",
+      "tokens": 123,
+      "seconds": 8.21877553104423,
+      "output_tok_s": 14.965732977546393,
+      "ratio_vs_dense": 0.3887636733872983,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 93231,
+      "seconds": 89.46248535113409,
+      "output_tok_s": 1042.1239655267204,
+      "ratio_vs_dense": 1.9264812412537358,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "dense",
+      "tokens": 97421,
+      "seconds": 180.0934775636997,
+      "output_tok_s": 540.9468533669791,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "fixed",
+      "tokens": 92557,
+      "seconds": 89.51846759393811,
+      "output_tok_s": 1033.9430788722264,
+      "ratio_vs_dense": 1.9113579687851479,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.5834066674578935,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.5780124568846077,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.5842736510094255,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 8963,
+      "seconds": 68.0818170697894,
+      "output_tok_s": 131.65042276724483,
+      "ratio_vs_dense": 1.0483818974367585,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "dense",
+      "tokens": 9173,
+      "seconds": 73.04805364878848,
+      "output_tok_s": 125.57487218076119,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "fixed",
+      "tokens": 4077,
+      "seconds": 30.759478085208684,
+      "output_tok_s": 132.54451160406742,
+      "ratio_vs_dense": 1.055501863567686,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^14",
+      "arm": "adaptive",
+      "tokens": 481,
+      "seconds": 3.529551563085988,
+      "output_tok_s": 136.27793542685856,
+      "ratio_vs_dense": 1.1464646182737905,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^14",
+      "arm": "dense",
+      "tokens": 348,
+      "seconds": 2.9276176360435784,
+      "output_tok_s": 118.86798184147158,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^0/ctx2^14",
+      "arm": "fixed",
+      "tokens": 324,
+      "seconds": 2.262372226919979,
+      "output_tok_s": 143.21250771412517,
+      "ratio_vs_dense": 1.2048030554192524,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^12",
+      "arm": "dense",
+      "tokens": 1102,
+      "seconds": 4.757093308959156,
+      "output_tok_s": 231.65406445246197,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 16626,
+      "seconds": 72.18774976511486,
+      "output_tok_s": 230.31608623482276,
+      "ratio_vs_dense": 1.0697612674032422,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^13",
+      "arm": "dense",
+      "tokens": 13110,
+      "seconds": 60.89270812529139,
+      "output_tok_s": 215.29671455940462,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^13",
+      "arm": "fixed",
+      "tokens": 7097,
+      "seconds": 26.82856871886179,
+      "output_tok_s": 264.5314431183377,
+      "ratio_vs_dense": 1.228683139265222,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^14",
+      "arm": "fixed",
+      "tokens": 202,
+      "seconds": 0.91434067604132,
+      "output_tok_s": 220.9242192686519,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.045344502897933125,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 3,
+      "seconds": 0.04469008184969425,
+      "output_tok_s": 67.12898871140744,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.045479337917640805,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 48712,
+      "seconds": 109.0075432320591,
+      "output_tok_s": 446.8681575209908,
+      "ratio_vs_dense": 1.5293573908076465,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^13",
+      "arm": "dense",
+      "tokens": 17227,
+      "seconds": 58.957523215794936,
+      "output_tok_s": 292.19341417966524,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^13",
+      "arm": "fixed",
+      "tokens": 41670,
+      "seconds": 98.23385345283896,
+      "output_tok_s": 424.19184970693766,
+      "ratio_vs_dense": 1.4517502076419444,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.13527849107049406,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 42,
+      "seconds": 0.11021563527174294,
+      "output_tok_s": 381.0711601529729,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.13817607914097607,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 41601,
+      "seconds": 43.207244859077036,
+      "output_tok_s": 962.8246405361903,
+      "ratio_vs_dense": 1.5705559212877338,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^12",
+      "arm": "dense",
+      "tokens": 16830,
+      "seconds": 27.453032507095486,
+      "output_tok_s": 613.0470284348416,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^12",
+      "arm": "fixed",
+      "tokens": 49005,
+      "seconds": 49.42929146392271,
+      "output_tok_s": 991.416193690893,
+      "ratio_vs_dense": 1.6171943549291126,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 193868,
+      "seconds": 263.258845053846,
+      "output_tok_s": 736.4159026085028,
+      "ratio_vs_dense": 1.6878225987712387,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^13",
+      "arm": "dense",
+      "tokens": 184178,
+      "seconds": 422.12530921096914,
+      "output_tok_s": 436.31119949728435,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^13",
+      "arm": "fixed",
+      "tokens": 156792,
+      "seconds": 211.68021112517454,
+      "output_tok_s": 740.702209085019,
+      "ratio_vs_dense": 1.6976465649711778,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 108,
+      "seconds": 0.21529821818694472,
+      "output_tok_s": 501.6297901091915,
+      "ratio_vs_dense": 0.42518967408639596,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "dense",
+      "tokens": 246,
+      "seconds": 0.20851365267299116,
+      "output_tok_s": 1179.7788626618044,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "fixed",
+      "tokens": 108,
+      "seconds": 0.21966671897098422,
+      "output_tok_s": 491.6539041777454,
+      "ratio_vs_dense": 0.41673394882535963,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 49140,
+      "seconds": 33.84028730588034,
+      "output_tok_s": 1452.115330931634,
+      "ratio_vs_dense": 0.9353029327717511,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 57800,
+      "seconds": 37.228798816911876,
+      "output_tok_s": 1552.5615071347204,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 49403,
+      "seconds": 33.763674807269126,
+      "output_tok_s": 1463.1997340930382,
+      "ratio_vs_dense": 0.9424423621022262,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 328997,
+      "seconds": 242.45723019214347,
+      "output_tok_s": 1356.9279816455676,
+      "ratio_vs_dense": 1.179298059118704,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^11",
+      "arm": "dense",
+      "tokens": 369120,
+      "seconds": 320.80000226246193,
+      "output_tok_s": 1150.6234332816655,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^11",
+      "arm": "fixed",
+      "tokens": 436719,
+      "seconds": 323.1593055243138,
+      "output_tok_s": 1351.4046865877492,
+      "ratio_vs_dense": 1.1744977961499015,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 908689,
+      "seconds": 821.5043998761103,
+      "output_tok_s": 1106.1279770833096,
+      "ratio_vs_dense": 1.511390963532414,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^12",
+      "arm": "dense",
+      "tokens": 816373,
+      "seconds": 1115.4756055672187,
+      "output_tok_s": 731.860917375127,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^12",
+      "arm": "fixed",
+      "tokens": 710975,
+      "seconds": 653.0955172006506,
+      "output_tok_s": 1088.623304363559,
+      "ratio_vs_dense": 1.4874729316985347,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 335965,
+      "seconds": 370.88919095904566,
+      "output_tok_s": 905.8365899832814,
+      "ratio_vs_dense": 1.7250785706496425,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^13",
+      "arm": "dense",
+      "tokens": 416035,
+      "seconds": 792.2986011786852,
+      "output_tok_s": 525.0987435558689,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^13",
+      "arm": "fixed",
+      "tokens": 369409,
+      "seconds": 410.71797218499705,
+      "output_tok_s": 899.4225356995322,
+      "ratio_vs_dense": 1.712863621818658,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 5288,
+      "seconds": 2.7553085337858647,
+      "output_tok_s": 1919.204305128817,
+      "ratio_vs_dense": 0.8075104317488363,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "dense",
+      "tokens": 5325,
+      "seconds": 2.2405082343611866,
+      "output_tok_s": 2376.692894198741,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "fixed",
+      "tokens": 5270,
+      "seconds": 2.74041477101855,
+      "output_tok_s": 1923.0665575639343,
+      "ratio_vs_dense": 0.8091354849665006,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 12305,
+      "seconds": 6.804998433217406,
+      "output_tok_s": 1808.2296595301625,
+      "ratio_vs_dense": 0.808470518330173,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "dense",
+      "tokens": 12288,
+      "seconds": 5.494039806770161,
+      "output_tok_s": 2236.605563879938,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "fixed",
+      "tokens": 12300,
+      "seconds": 6.820346628781408,
+      "output_tok_s": 1803.4274017826044,
+      "ratio_vs_dense": 0.8063233995779389,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 24564,
+      "seconds": 15.382639453746378,
+      "output_tok_s": 1596.8650941771596,
+      "ratio_vs_dense": 0.8114535084506035,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 24576,
+      "seconds": 12.488394602900371,
+      "output_tok_s": 1967.9070674378227,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "base",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 24599,
+      "seconds": 15.338416001060978,
+      "output_tok_s": 1603.7509999923366,
+      "ratio_vs_dense": 0.8149526095662585,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 64,
+      "seconds": 2.695939646102488,
+      "output_tok_s": 23.73940384478733,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^11",
+      "arm": "fixed",
+      "tokens": 41,
+      "seconds": 1.7879923966247588,
+      "output_tok_s": 22.930746281358243,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 18,
+      "seconds": 0.4693090848159045,
+      "output_tok_s": 38.35425433339064,
+      "ratio_vs_dense": 0.30799174706606364,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "dense",
+      "tokens": 4,
+      "seconds": 0.03212073887698352,
+      "output_tok_s": 124.53013659863986,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^0/ctx2^12",
+      "arm": "fixed",
+      "tokens": 18,
+      "seconds": 0.461744794389233,
+      "output_tok_s": 38.982572665078486,
+      "ratio_vs_dense": 0.31303725933200544,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 91,
+      "seconds": 1.9340507201850414,
+      "output_tok_s": 47.051506483394355,
+      "ratio_vs_dense": 0.13346123561350698,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^11",
+      "arm": "dense",
+      "tokens": 14,
+      "seconds": 0.0397108921315521,
+      "output_tok_s": 352.5481108211207,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^11",
+      "arm": "fixed",
+      "tokens": 82,
+      "seconds": 1.576713593211025,
+      "output_tok_s": 52.00690877092302,
+      "ratio_vs_dense": 0.14751719602125676,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^12",
+      "arm": "dense",
+      "tokens": 12,
+      "seconds": 0.041673294035717845,
+      "output_tok_s": 287.95419891009567,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^12",
+      "arm": "fixed",
+      "tokens": 1,
+      "seconds": 0.008661673869937658,
+      "output_tok_s": 115.4511258465562,
+      "ratio_vs_dense": 0.40093572617985007,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.019117149291560054,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.018980399938300252,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.019206145778298378,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.02552997856400907,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.0253236242569983,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^1/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.02553767617791891,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 11408,
+      "seconds": 92.64677913952619,
+      "output_tok_s": 123.1343399733253,
+      "ratio_vs_dense": 0.18803795955664812,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "dense",
+      "tokens": 7619,
+      "seconds": 11.634944518096745,
+      "output_tok_s": 654.8376735402193,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^11",
+      "arm": "fixed",
+      "tokens": 16279,
+      "seconds": 140.93567604687996,
+      "output_tok_s": 115.50659461544042,
+      "ratio_vs_dense": 0.1763896600373988,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.0833581720944494,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.08269127970561385,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.08326882286928594,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.03649746114388108,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.036165798315778375,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^2/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.03647837298922241,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 38328,
+      "seconds": 198.9978460650891,
+      "output_tok_s": 192.60509979320835,
+      "ratio_vs_dense": 0.20564415466844865,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "dense",
+      "tokens": 48160,
+      "seconds": 51.42035439074971,
+      "output_tok_s": 936.5940894538792,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^11",
+      "arm": "fixed",
+      "tokens": 34287,
+      "seconds": 176.58394150878303,
+      "output_tok_s": 194.1682788765626,
+      "ratio_vs_dense": 0.207313158456702,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.3844408825971186,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.3785789089743048,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.3829853201750666,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.07038150425069034,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.0700609537307173,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^3/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.06984293181449175,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 39,
+      "seconds": 1.6000921272207052,
+      "output_tok_s": 24.3735965801803,
+      "ratio_vs_dense": 0.12237426019987216,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 315,
+      "seconds": 1.5815430372022092,
+      "output_tok_s": 199.172575510334,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 39,
+      "seconds": 1.5928481542505324,
+      "output_tok_s": 24.484443100196387,
+      "ratio_vs_dense": 0.12293079525361672,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 12022,
+      "seconds": 43.48624700005166,
+      "output_tok_s": 276.455220428328,
+      "ratio_vs_dense": 0.20146317627289084,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "dense",
+      "tokens": 3438,
+      "seconds": 2.5053981579840183,
+      "output_tok_s": 1372.236979197911,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^11",
+      "arm": "fixed",
+      "tokens": 2413,
+      "seconds": 8.57348266011104,
+      "output_tok_s": 281.4492191401654,
+      "ratio_vs_dense": 0.20510248842344697,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.5837591509334743,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.5831313880626112,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-2048",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.5812317728996277,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 44,
+      "seconds": 1.7811809941194952,
+      "output_tok_s": 24.702711372546876,
+      "ratio_vs_dense": 0.1824176171720737,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "dense",
+      "tokens": 8,
+      "seconds": 0.05907614412717521,
+      "output_tok_s": 135.4184522059891,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^0/ctx2^13",
+      "arm": "fixed",
+      "tokens": 96,
+      "seconds": 3.9404347939416766,
+      "output_tok_s": 24.362793706825876,
+      "ratio_vs_dense": 0.17990748904563533,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 3860,
+      "seconds": 68.75163922598585,
+      "output_tok_s": 56.14411588518237,
+      "ratio_vs_dense": 0.22760725183619768,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "dense",
+      "tokens": 7753,
+      "seconds": 31.430524742696434,
+      "output_tok_s": 246.67103280868952,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^13",
+      "arm": "fixed",
+      "tokens": 1874,
+      "seconds": 36.98971507512033,
+      "output_tok_s": 50.66273141585976,
+      "ratio_vs_dense": 0.20538581623871588,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.019073058618232608,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.01902306475676596,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.01922310795634985,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.025576074374839664,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.02527154004201293,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^1/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.025414611911401153,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 19593,
+      "seconds": 220.116444905987,
+      "output_tok_s": 89.01197731213713,
+      "ratio_vs_dense": 0.23366701546058646,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "dense",
+      "tokens": 7439,
+      "seconds": 19.528258786071092,
+      "output_tok_s": 380.9351402750772,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^13",
+      "arm": "fixed",
+      "tokens": 19157,
+      "seconds": 216.5158837279305,
+      "output_tok_s": 88.47849714375829,
+      "ratio_vs_dense": 0.2322665666387907,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.08317945688031614,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.08467402984388173,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.08316227491013706,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.03638119390234351,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.03616066020913422,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^2/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.036419868003576994,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 10660,
+      "seconds": 67.68558534514159,
+      "output_tok_s": 157.49291293918262,
+      "ratio_vs_dense": 0.30431993473473357,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "dense",
+      "tokens": 14081,
+      "seconds": 27.20839256211184,
+      "output_tok_s": 517.5241414153969,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^13",
+      "arm": "fixed",
+      "tokens": 10361,
+      "seconds": 66.27163870004006,
+      "output_tok_s": 156.3413883108603,
+      "ratio_vs_dense": 0.3020948701702614,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.38436648389324546,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.3792673437856138,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^8",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.38353093806654215,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.07022429420612752,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.06973315426148474,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^3/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.07020754786208272,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 1.3055369989015162,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 1.3013669750653207,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 1.3018264789134264,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 3.0244759279303253,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 3.0169996737968177,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^11",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 3.022325538797304,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 40,
+      "seconds": 8.228997043101117,
+      "output_tok_s": 4.860859688063019,
+      "ratio_vs_dense": 0.12649205663889213,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "dense",
+      "tokens": 315,
+      "seconds": 8.197109235450625,
+      "output_tok_s": 38.42818132003133,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^12",
+      "arm": "fixed",
+      "tokens": 40,
+      "seconds": 8.224734532414004,
+      "output_tok_s": 4.863378853427842,
+      "ratio_vs_dense": 0.12655761179342426,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 533,
+      "seconds": 2.8643955949228257,
+      "output_tok_s": 186.07764966010583,
+      "ratio_vs_dense": 0.3200116466366293,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "dense",
+      "tokens": 1037,
+      "seconds": 1.7834064336493611,
+      "output_tok_s": 581.471492102897,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^13",
+      "arm": "fixed",
+      "tokens": 813,
+      "seconds": 4.2512681959196925,
+      "output_tok_s": 191.2370526941363,
+      "ratio_vs_dense": 0.32888465778868325,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.5866574340034276,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 0,
+      "seconds": 0.5817683658096939,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "context-8192",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.5841903320979327,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 996,
+      "seconds": 40.13756410381757,
+      "output_tok_s": 24.81465983894295,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^11",
+      "arm": "fixed",
+      "tokens": 1365,
+      "seconds": 50.060392449609935,
+      "output_tok_s": 27.267065502412695,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 5576,
+      "seconds": 199.48095891159028,
+      "output_tok_s": 27.952542590650353,
+      "ratio_vs_dense": 0.1860952452501314,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^12",
+      "arm": "dense",
+      "tokens": 5065,
+      "seconds": 33.72045366303064,
+      "output_tok_s": 150.20557109387303,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^12",
+      "arm": "fixed",
+      "tokens": 6728,
+      "seconds": 250.3820737686474,
+      "output_tok_s": 26.870933285010892,
+      "ratio_vs_dense": 0.1788943851371367,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "adaptive",
+      "tokens": 9821,
+      "seconds": 389.2432313391473,
+      "output_tok_s": 25.23101035363405,
+      "ratio_vs_dense": 0.18122765372940852,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "dense",
+      "tokens": 2159,
+      "seconds": 15.507524229818955,
+      "output_tok_s": 139.22273910419068,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^13",
+      "arm": "fixed",
+      "tokens": 7855,
+      "seconds": 307.3118048340548,
+      "output_tok_s": 25.560358816159436,
+      "ratio_vs_dense": 0.18359327636149098,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^0/ctx2^14",
+      "arm": "adaptive",
+      "tokens": 194,
+      "seconds": 7.138116681482643,
+      "output_tok_s": 27.178037100915628,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 6918,
+      "seconds": 120.75925975898281,
+      "output_tok_s": 57.28753234996041,
+      "ratio_vs_dense": 0.17432457912613006,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^11",
+      "arm": "dense",
+      "tokens": 5585,
+      "seconds": 16.99502028594725,
+      "output_tok_s": 328.62567422870893,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^11",
+      "arm": "fixed",
+      "tokens": 2028,
+      "seconds": 38.88118004798889,
+      "output_tok_s": 52.15891075057269,
+      "ratio_vs_dense": 0.15871830730508413,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^12",
+      "arm": "adaptive",
+      "tokens": 5106,
+      "seconds": 109.80788593296893,
+      "output_tok_s": 46.49939261299415,
+      "ratio_vs_dense": 0.16882755256163906,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^12",
+      "arm": "dense",
+      "tokens": 7324,
+      "seconds": 26.591594545170665,
+      "output_tok_s": 275.42537878121044,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^12",
+      "arm": "fixed",
+      "tokens": 5433,
+      "seconds": 110.29343534819782,
+      "output_tok_s": 49.25950472798266,
+      "ratio_vs_dense": 0.17884882266827312,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^13",
+      "arm": "fixed",
+      "tokens": 8780,
+      "seconds": 210.66971017583273,
+      "output_tok_s": 41.676613086294594,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.045123068150132895,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "dense",
+      "tokens": 3,
+      "seconds": 0.04454215383157134,
+      "output_tok_s": 67.3519293957808,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^1/ctx2^6",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.04519245098344982,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 4037,
+      "seconds": 35.52957175578922,
+      "output_tok_s": 113.62366053123642,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^10",
+      "arm": "fixed",
+      "tokens": 70,
+      "seconds": 0.6443352738860995,
+      "output_tok_s": 108.63909339902762,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^11",
+      "arm": "adaptive",
+      "tokens": 7962,
+      "seconds": 74.70971244620159,
+      "output_tok_s": 106.57248889471272,
+      "ratio_vs_dense": 0.16354400563039537,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^11",
+      "arm": "dense",
+      "tokens": 11780,
+      "seconds": 18.07735191611573,
+      "output_tok_s": 651.6441155022422,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^11",
+      "arm": "fixed",
+      "tokens": 10172,
+      "seconds": 91.6558340950869,
+      "output_tok_s": 110.98038766901863,
+      "ratio_vs_dense": 0.17030827875040752,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^12",
+      "arm": "fixed",
+      "tokens": 8321,
+      "seconds": 97.06234120577574,
+      "output_tok_s": 85.72840812029429,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 0,
+      "seconds": 0.11282836808823049,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "dense",
+      "tokens": 42,
+      "seconds": 0.11139285191893578,
+      "output_tok_s": 377.0439420167173,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^2/ctx2^7",
+      "arm": "fixed",
+      "tokens": 0,
+      "seconds": 0.11479115695692599,
+      "output_tok_s": 0.0,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 18100,
+      "seconds": 92.40408521494828,
+      "output_tok_s": 195.87878563914347,
+      "ratio_vs_dense": 0.15392153472654868,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^10",
+      "arm": "dense",
+      "tokens": 19942,
+      "seconds": 15.670422069961205,
+      "output_tok_s": 1272.588569150733,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^10",
+      "arm": "fixed",
+      "tokens": 19442,
+      "seconds": 87.85659386799671,
+      "output_tok_s": 221.29243969110993,
+      "ratio_vs_dense": 0.17389158213073555,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^11",
+      "arm": "dense",
+      "tokens": 7021,
+      "seconds": 7.023932933807373,
+      "output_tok_s": 999.5824370996971,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^11",
+      "arm": "fixed",
+      "tokens": 10339,
+      "seconds": 60.79086213116534,
+      "output_tok_s": 170.0749033249778,
+      "ratio_vs_dense": 0.17014594996131843,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 50,
+      "seconds": 0.2169624560046941,
+      "output_tok_s": 230.45461837378087,
+      "ratio_vs_dense": 0.1825621720928435,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "dense",
+      "tokens": 309,
+      "seconds": 0.2447844680864364,
+      "output_tok_s": 1262.3349937827277,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^7",
+      "arm": "fixed",
+      "tokens": 50,
+      "seconds": 0.21620209817774594,
+      "output_tok_s": 231.2651006693449,
+      "ratio_vs_dense": 0.18320422218220633,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^3/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 3876,
+      "seconds": 15.285360909067094,
+      "output_tok_s": 253.5759556518422,
+      "ratio_vs_dense": null,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "adaptive",
+      "tokens": 229,
+      "seconds": 0.7723813117481768,
+      "output_tok_s": 296.48568202885514,
+      "ratio_vs_dense": 0.1715123476014805,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "dense",
+      "tokens": 26919,
+      "seconds": 15.57222208334133,
+      "output_tok_s": 1728.6550279036344,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^10",
+      "arm": "fixed",
+      "tokens": 53553,
+      "seconds": 189.65139275463298,
+      "output_tok_s": 282.37599113909886,
+      "ratio_vs_dense": 0.1633501112605101,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "adaptive",
+      "tokens": 3965,
+      "seconds": 9.418450581142679,
+      "output_tok_s": 420.98219509041076,
+      "ratio_vs_dense": 0.19501859642846925,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "dense",
+      "tokens": 3657,
+      "seconds": 1.6940930411219597,
+      "output_tok_s": 2158.6771866898475,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^7",
+      "arm": "fixed",
+      "tokens": 3785,
+      "seconds": 8.997168391710147,
+      "output_tok_s": 420.68791370932223,
+      "ratio_vs_dense": 0.19488227156113705,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "adaptive",
+      "tokens": 14909,
+      "seconds": 46.96652186685242,
+      "output_tok_s": 317.4388778940501,
+      "ratio_vs_dense": 0.14239941004894102,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "dense",
+      "tokens": 14630,
+      "seconds": 6.562848831992596,
+      "output_tok_s": 2229.214838635568,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^8",
+      "arm": "fixed",
+      "tokens": 14336,
+      "seconds": 45.43461459688842,
+      "output_tok_s": 315.53035339231855,
+      "ratio_vs_dense": 0.14154326802590492,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "adaptive",
+      "tokens": 53792,
+      "seconds": 181.63439694116823,
+      "output_tok_s": 296.15535881908613,
+      "ratio_vs_dense": 0.15472468267775863,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "dense",
+      "tokens": 59823,
+      "seconds": 31.25418607564643,
+      "output_tok_s": 1914.0796005759585,
+      "ratio_vs_dense": 1.0,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    },
+    {
+      "checkpoint": "fixed-step10",
+      "workload": "natural",
+      "state": "B2^4/ctx2^9",
+      "arm": "fixed",
+      "tokens": 37729,
+      "seconds": 127.88430011458695,
+      "output_tok_s": 295.02448671333417,
+      "ratio_vs_dense": 0.1541338649785304,
+      "scope": "Separate trajectories in matching state bins, not paired rotation cycles."
+    }
+  ],
+  "limitations": [
+    "One GPU allocation; intervals describe three paired timing repeats, not independent training runs.",
+    "Natural-rollout time depends on sampled response lengths; report token throughput alongside it.",
+    "Controlled contexts are sampled math continuation prefixes; EOS remains enabled.",
+    "Draft/verify GPU phase times and isolated GPU switch costs are unavailable in fused iterations.",
+    "TTFT/latency are host-observed committed-token timestamps including queueing.",
+    "No held-out accuracy or distributional-exactness claim."
+  ],
+  "expected_cells": 73,
+  "warnings": [
+    "Greedy control divergences observed; inspect controls and retain the numerical/exactness limitation."
+  ]
+}

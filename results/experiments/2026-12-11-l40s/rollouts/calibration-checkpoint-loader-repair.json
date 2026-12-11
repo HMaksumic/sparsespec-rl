@@ -1,0 +1,21 @@
+{
+  "kind": "native_checkpoint_loader_repair",
+  "native_revision": "5c9616c9af109ecec0fdf193221d3f5be6f05922",
+  "scope": "Unsupported-name size estimate only; named-model estimates and measurement sources unchanged.",
+  "model_path": "/home/jesusca/sparsespec-rl/results/scratch/grpo-32518652-checkpoints/step-000010/model",
+  "architecture": {
+    "vocab_size": 151936,
+    "hidden_size": 2048,
+    "intermediate_size": 6144,
+    "num_hidden_layers": 28,
+    "num_attention_heads": 16,
+    "num_key_value_heads": 8,
+    "head_dim": 128,
+    "tie_word_embeddings": true,
+    "attention_bias": false
+  },
+  "element_size": 1700000000.0,
+  "before_sha256": "ba12e441c8154808baa7ec4ed7e2683902ade5137d606d9e93331178e6715c31",
+  "after_sha256": "86b6eda9e8aaa1d4c2bb9c68c14bc2be6f112ba2fc208d7b9c7ba7b1483bc464",
+  "utility_sha256": "fcb3535436139bc182a152583b622e30d6bb7c3bae0b93241cf8be39d9e3dd9a"
+}

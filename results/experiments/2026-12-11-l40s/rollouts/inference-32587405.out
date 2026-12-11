@@ -1,0 +1,105 @@
+job=32587405 host=node3205 mode=rollouts base=/home/jesusca/sparsespec-rl
+Python 3.12.16
+Thu Dec 10 22:06:46 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA L40S                    On  |   00000000:4A:00.0 Off |                    0 |
+| N/A   30C    P8             34W /  350W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+GPU readiness attempt 1/3
+CUDA probe: host=node3205 torch=2.8.0+cu128 build_cuda=12.8 visible=0
+GPU_READY_JSON={"host": "node3205", "gpu": "NVIDIA L40S", "arch": "8.9", "total_bytes": 47667740672, "free_bytes": 47139061760}
+FlashInfer patched workspace: /home/jesusca/sparsespec-rl/.cache/flashinfer-cooperative-v1
+torch 2.8.0+cu128 /home/jesusca/sparsespec-rl/.conda-sparsespec/lib/python3.12/site-packages/torch/__init__.py transformers 4.55.2 CUDA 12.8
+SparseSpec integration patch already applied.
+FlashInfer cooperative-grid patch already applied.
+Using local Qwen model: /home/jesusca/sparsespec-rl/models/Qwen3-1.7B
+Inference build ready: /home/jesusca/sparsespec-rl
+Reuse completed cell: memory-probe-fixed
+Reuse completed cell: memory-probe-dense
+Reuse completed cell: seed-prefixes
+Reuse completed cell: base-calibration-B8-L2048
+Reuse completed cell: base-calibration-B8-L8192
+Reuse completed cell: base-calibration-B16-L2048
+Reuse completed cell: base-calibration-B16-L8192
+Reuse completed cell: base-control-dense-B1
+Reuse completed cell: base-control-dense-B16
+Reuse completed cell: base-control-fixed-B16
+Reuse completed cell: base-control-adaptive-B16
+Reuse completed cell: base-natural-rep1-dense
+Reuse completed cell: base-natural-rep1-fixed
+Reuse completed cell: base-natural-rep1-adaptive
+Reuse completed cell: base-context-2048-rep1-dense
+Reuse completed cell: base-context-2048-rep1-fixed
+Reuse completed cell: base-context-2048-rep1-adaptive
+Reuse completed cell: base-context-8192-rep1-dense
+Reuse completed cell: base-context-8192-rep1-fixed
+Reuse completed cell: base-context-8192-rep1-adaptive
+Reuse completed cell: base-natural-rep2-fixed
+Reuse completed cell: base-natural-rep2-adaptive
+Reuse completed cell: base-natural-rep2-dense
+Reuse completed cell: base-context-2048-rep2-fixed
+Reuse completed cell: base-context-2048-rep2-adaptive
+Reuse completed cell: base-context-2048-rep2-dense
+Reuse completed cell: base-context-8192-rep2-fixed
+Reuse completed cell: base-context-8192-rep2-adaptive
+Reuse completed cell: base-context-8192-rep2-dense
+Reuse completed cell: base-natural-rep3-adaptive
+Reuse completed cell: base-natural-rep3-dense
+Reuse completed cell: base-natural-rep3-fixed
+Reuse completed cell: base-context-2048-rep3-adaptive
+Reuse completed cell: base-context-2048-rep3-dense
+Reuse completed cell: base-context-2048-rep3-fixed
+Reuse completed cell: base-context-8192-rep3-adaptive
+Reuse completed cell: base-context-8192-rep3-dense
+Reuse completed cell: base-context-8192-rep3-fixed
+Stage: launch cell fixed-step10-calibration-B8-L2048
+Stage: launch cell fixed-step10-calibration-B8-L8192
+Stage: launch cell fixed-step10-calibration-B16-L2048
+Stage: launch cell fixed-step10-calibration-B16-L8192
+Stage: launch cell fixed-step10-control-dense-B1
+Stage: launch cell fixed-step10-control-dense-B16
+Stage: launch cell fixed-step10-control-fixed-B16
+Stage: launch cell fixed-step10-control-adaptive-B16
+Stage: launch cell fixed-step10-natural-rep1-dense
+Stage: launch cell fixed-step10-natural-rep1-fixed
+Stage: launch cell fixed-step10-natural-rep1-adaptive
+Stage: launch cell fixed-step10-context-2048-rep1-dense
+Stage: launch cell fixed-step10-context-2048-rep1-fixed
+Stage: launch cell fixed-step10-context-2048-rep1-adaptive
+Stage: launch cell fixed-step10-context-8192-rep1-dense
+Stage: launch cell fixed-step10-context-8192-rep1-fixed
+Stage: launch cell fixed-step10-context-8192-rep1-adaptive
+Stage: launch cell fixed-step10-natural-rep2-fixed
+Stage: launch cell fixed-step10-natural-rep2-adaptive
+Stage: launch cell fixed-step10-natural-rep2-dense
+Stage: launch cell fixed-step10-context-2048-rep2-fixed
+Stage: launch cell fixed-step10-context-2048-rep2-adaptive
+Stage: launch cell fixed-step10-context-2048-rep2-dense
+Stage: launch cell fixed-step10-context-8192-rep2-fixed
+Stage: launch cell fixed-step10-context-8192-rep2-adaptive
+Stage: launch cell fixed-step10-context-8192-rep2-dense
+Stage: launch cell fixed-step10-natural-rep3-adaptive
+Stage: launch cell fixed-step10-natural-rep3-dense
+Stage: launch cell fixed-step10-natural-rep3-fixed
+Stage: launch cell fixed-step10-context-2048-rep3-adaptive
+Stage: launch cell fixed-step10-context-2048-rep3-dense
+Stage: launch cell fixed-step10-context-2048-rep3-fixed
+Stage: launch cell fixed-step10-context-8192-rep3-adaptive
+Stage: launch cell fixed-step10-context-8192-rep3-dense
+Stage: launch cell fixed-step10-context-8192-rep3-fixed
+Experiment complete: results/scratch/rollouts-paper-l40s-v2/report.html; download results/scratch/rollouts-paper-l40s-v2/metrics.tar.gz

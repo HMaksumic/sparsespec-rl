@@ -1,0 +1,133 @@
+{
+  "run": {
+    "parameters": {
+      "preflight_only": false,
+      "backend": "fixed",
+      "model": "/home/jesusca/sparsespec-rl/models/Qwen3-1.7B",
+      "data": "/home/jesusca/sparsespec-rl/data/dapo.jsonl",
+      "out": "results/scratch/grpo-32518652.jsonl",
+      "run_name": "fixed-l40s-4k",
+      "export": null,
+      "resume": null,
+      "checkpoint_dir": null,
+      "checkpoint_every": 10,
+      "controller_model": null,
+      "profile_dir": null,
+      "device": null,
+      "steps": 50,
+      "prompts_per_step": 8,
+      "group_size": 8,
+      "rollout_batch_size": 1,
+      "epochs": 1,
+      "learning_rate": 1e-05,
+      "clip_epsilon": 0.2,
+      "beta": 0.0,
+      "max_grad_norm": 1.0,
+      "gradient_checkpointing": true,
+      "verify_training_memory": true,
+      "max_new_tokens": 4096,
+      "temperature": 1.0,
+      "seed": 2026,
+      "no_thinking": false,
+      "budget": 0.05,
+      "draft_length": 6,
+      "min_budget": 192,
+      "controller_window": 8,
+      "max_model_len": 8192,
+      "inference_memory_gb": 5.0,
+      "gpu_memory_utilization": 0.25
+    },
+    "data_sha256": "ed1bbe3533aa3657c18564c135547d9ec352ecfc4146f093d4b5c96b1210ff89",
+    "base_model": {
+      "path": "/orcd/home/002/jesusca/sparsespec-rl/models/Qwen3-1.7B",
+      "sha256": "d4158094351bd738437606508d003c0dd24ccd4c9d9677a377f5e715061356e9"
+    },
+    "controller_sha256": null,
+    "resolved_model_revision": null,
+    "run_id": "e847cfb33e994f8abcfff7e0197252b1",
+    "segment_id": "01b1c741bbb0490498bb48e745fc32a7",
+    "label": "fixed-l40s-4k",
+    "resumed_from": null,
+    "segments": [
+      {
+        "segment_id": "01b1c741bbb0490498bb48e745fc32a7",
+        "meta": {
+          "timestamp_utc": "2026-12-10T14:37:58+00:00",
+          "git": {
+            "commit": null,
+            "dirty": null
+          },
+          "seed": 2026,
+          "checkpoint_id": "d4158094351bd738437606508d003c0dd24ccd4c9d9677a377f5e715061356e9",
+          "host": "node3203",
+          "slurm_job_id": "32518652",
+          "provider": null,
+          "slurm_partition": "mit_normal_gpu",
+          "slurm_node": "node3203",
+          "instance_type": null,
+          "sparsespec_commit": "5c9616c9af109ecec0fdf193221d3f5be6f05922",
+          "platform": "Linux-4.18.0-553.147.1.el8_10.x86_64-x86_64-with-glibc2.28",
+          "python": "3.12.16",
+          "gpus": [
+            {
+              "name": "NVIDIA L40S",
+              "driver": "595.112.07",
+              "memory_total": "46068 MiB",
+              "max_sm_clock": "2520 MHz"
+            }
+          ],
+          "gpu_type": "NVIDIA L40S",
+          "config": {
+            "preflight_only": false,
+            "backend": "fixed",
+            "model": "/home/jesusca/sparsespec-rl/models/Qwen3-1.7B",
+            "data": "/home/jesusca/sparsespec-rl/data/dapo.jsonl",
+            "out": "results/scratch/grpo-32518652.jsonl",
+            "run_name": "fixed-l40s-4k",
+            "export": null,
+            "resume": null,
+            "checkpoint_dir": null,
+            "checkpoint_every": 10,
+            "controller_model": null,
+            "profile_dir": null,
+            "device": null,
+            "steps": 50,
+            "prompts_per_step": 8,
+            "group_size": 8,
+            "rollout_batch_size": 1,
+            "epochs": 1,
+            "learning_rate": 1e-05,
+            "clip_epsilon": 0.2,
+            "beta": 0.0,
+            "max_grad_norm": 1.0,
+            "gradient_checkpointing": true,
+            "verify_training_memory": true,
+            "max_new_tokens": 4096,
+            "temperature": 1.0,
+            "seed": 2026,
+            "no_thinking": false,
+            "budget": 0.05,
+            "draft_length": 6,
+            "min_budget": 192,
+            "controller_window": 8,
+            "max_model_len": 8192,
+            "inference_memory_gb": 5.0,
+            "gpu_memory_utilization": 0.25
+          }
+        },
+        "source_sha256": "3d979052fdb4a706d338ad873e8f12b4ce92b9374cd7a743de3bdcd1b4d34a35",
+        "packages": {
+          "torch": "2.8.0+cu128",
+          "transformers": "4.55.2",
+          "vllm": "0.11.1.dev43+g9cdebe5af.precompiled",
+          "numpy": "2.2.6",
+          "flashinfer-python": "0.2.14.post1"
+        },
+        "cuda": "12.8",
+        "device": "cuda:0",
+        "resumed_from": null
+      }
+    ]
+  },
+  "prior_history": []
+}
