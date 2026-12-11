@@ -51,11 +51,14 @@ def training_case(tmp_path):
 
 def test_resume_matches_uninterrupted_training(training_case, tmp_path):
     full, first, resumed = [tmp_path / name for name in ('full.jsonl', 'first.jsonl', 'resumed.jsonl')]
-    main(training_case + ['--out', str(full), '--steps', '4', '--checkpoint-every', '2'])
+    main(training_case + ['--out', str(full), '--steps', '4', '--checkpoint-every', '2',
+                          '--verify-training-memory'])
     main(training_case + ['--out', str(first), '--steps', '2'])
     checkpoint = tmp_path / 'first-checkpoints' / 'step-000002'
-    main(training_case + ['--out', str(resumed), '--resume', str(checkpoint), '--steps', '4'])
+    main(training_case + ['--out', str(resumed), '--resume', str(checkpoint), '--steps', '4',
+                          '--verify-training-memory'])
     full_rows = [json.loads(line) for line in full.read_text().splitlines()]
+    assert 'checkpoint' not in full_rows[0]
     resumed_rows = [json.loads(line) for line in resumed.read_text().splitlines()]
     assert [row['step'] for row in resumed_rows] == [3, 4]
     for expected, actual in zip(full_rows[2:], resumed_rows, strict=True):

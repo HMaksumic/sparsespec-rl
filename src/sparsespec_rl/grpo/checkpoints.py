@@ -14,7 +14,7 @@ from .metrics import compact_record
 
 # Output locations and run length may change when continuing the same experiment.
 RESUME_OVERRIDES = {'out', 'export', 'resume', 'steps', 'checkpoint_dir',
-                    'checkpoint_every', 'profile_dir', 'run_name', 'preflight_only'}
+                    'checkpoint_every', 'profile_dir', 'run_name', 'preflight_only', 'verify_training_memory'}
 
 
 def training_config(args):

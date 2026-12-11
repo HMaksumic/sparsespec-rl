@@ -95,7 +95,9 @@ def response_logprobs(model, prompt, response, temperature, amp=False):
         logits = model(ids, use_cache=False, logits_to_keep=len(response) + 1).logits[0, :-1]
     logits = logits.float() / temperature
     actions = ids[0, len(prompt):]
-    return logits.gather(-1, actions[:, None]).squeeze(-1) - logits.logsumexp(dim=-1)
+    # The equivalent gather - logsumexp expression creates several full-vocab
+    # temporaries in backward. Cross entropy uses the log-softmax backward path.
+    return -torch.nn.functional.cross_entropy(logits, actions, reduction='none')
 
 
 class HFDenseBackend:

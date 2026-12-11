@@ -115,6 +115,8 @@ def test_backend_selection_uses_shared_factory(mode, limit, tmp_path):
         assert create.call_args.kwargs['max_num_seqs'] == 1
     elif mode != 'vllm':
         assert create.call_args.kwargs['max_batch_size'] == (limit or 8)
+        assert create.call_args.kwargs['max_mem_per_rank'] == args.inference_memory_gb
+    assert create.call_args.kwargs['max_model_len'] == args.max_model_len
     if mode in ('fixed', 'adaptive'):
         assert create.call_args.kwargs['controller_window'] == 8
         assert create.call_args.kwargs['num_min_budget'] == 192

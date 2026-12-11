@@ -42,6 +42,36 @@ def synchronize(device):
         torch.cuda.synchronize(device)
 
 
+def verify_training_memory(model, prompt, generation, args):
+    """Probe the maximum response with resident inference and simulated Adam state.
+
+    No optimizer step or policy update occurs. Probe gradients and temporary
+    moment buffers are discarded, and the random state is restored.
+    """
+    moments = []
+    training = model.training
+    devices = [model.device.index or 0] if model.device.type == 'cuda' else []
+    print(f'GRPO stage: training memory probe prompt={len(prompt)} '
+          f'response={generation.max_new_tokens} with two FP32 Adam moments', flush=True)
+    try:
+        for parameter in model.parameters():
+            moments.extend(torch.empty_like(parameter, dtype=torch.float32) for _ in range(2))
+            # Later responses accumulate into an already allocated gradient set.
+            parameter.grad = torch.zeros_like(parameter)
+        model.train(args.gradient_checkpointing)
+        with torch.random.fork_rng(devices=devices):
+            response = (prompt[-1],) * generation.max_new_tokens
+            scores = response_logprobs(model, prompt, response, generation.temperature,
+                                       model.device.type == 'cuda' and args.backend != 'hf')
+            (-scores.mean()).backward()
+            synchronize(model.device)
+        print('GRPO stage: training memory probe passed (no policy update)', flush=True)
+    finally:
+        model.zero_grad(set_to_none=True)
+        moments.clear()
+        model.train(training)
+
+
 def optimize(model, optimizer, trajectories, rewards, generation, args, reference=None):
     """Averages masked response losses without retaining a whole rollout batch's logits."""
     temperature = generation.temperature
@@ -194,6 +224,8 @@ def main(argv=None):
     parser.add_argument("--beta", type=float, default=0.0)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--gradient-checkpointing", action="store_true")
+    parser.add_argument('--verify-training-memory', action='store_true',
+                        help='probe maximum-length scoring/backward with simulated Adam state before rollouts')
     parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--seed", type=int, default=2026)
@@ -306,11 +338,18 @@ def main(argv=None):
         backend = create_rollout_backend(args, args.model)
     try:
         optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0)
+        if args.verify_training_memory:
+            prompts = [chat_tokens(tokenizer, row['messages'], thinking=not args.no_thinking) for row in rows]
+            verify_training_memory(model, max(prompts, key=len),
+                                   Generation(args.max_new_tokens, args.temperature, args.draft_length, args.seed), args)
+            del prompts
         rng = random.Random(args.seed)
         run = training_provenance(args, base_model=base_model, data_sha256=data_sha256,
                                   checkpoint=checkpoint, model=model)
         first_step, elapsed_before, history = 1, 0.0, []
         if checkpoint:
+            print(f"GRPO stage: restore checkpoint step={checkpoint['step']} "
+                  f"next_step={checkpoint['step'] + 1} target_steps={args.steps}", flush=True)
             optimizer.load_state_dict(checkpoint['optimizer'])
             backend.update_policy(None if args.backend == 'hf' else model.state_dict(), checkpoint['policy_version'])
             restore_random_states(checkpoint['random_states'], rng)

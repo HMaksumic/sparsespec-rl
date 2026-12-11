@@ -39,6 +39,8 @@ export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export HF_HOME="${HF_HOME:-$SSRL_BASE/.cache/huggingface}"
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 export PYTHONFAULTHANDLER=1 TORCH_SHOW_CPP_STACKTRACES=1 TORCH_DISABLE_ADDR2LINE=1
+# Variable response lengths otherwise leave many differently sized cached blocks.
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 export SSRL_SPARSESPEC_COMMIT
 SSRL_SPARSESPEC_COMMIT=$(git -C "$SSRL_BASE/third_party/SparseSpec" rev-parse HEAD)
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK" MAX_JOBS="$SLURM_CPUS_PER_TASK"

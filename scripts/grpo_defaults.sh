@@ -21,3 +21,18 @@ GRPO_DEFAULT_ARGS=(
   --gpu-memory-utilization 0.25
   --checkpoint-every 10
 )
+
+# Shared by login-node preflight and the GPU job (SSRL_GPU_TYPE is exported).
+# Keep the complete 8 x 8 GRPO batch; serialize only rollout generation.
+# This is a memory estimate for L40S, not a full-length GPU verification.
+case "${SSRL_GPU_TYPE:-}" in
+  l40s|L40S)
+    GRPO_DEFAULT_ARGS+=(
+      --max-new-tokens 4096
+      --max-model-len 8192
+      --inference-memory-gb 5
+      --rollout-batch-size 1
+      --verify-training-memory
+    )
+    ;;
+esac
