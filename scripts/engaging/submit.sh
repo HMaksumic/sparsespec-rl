@@ -44,7 +44,7 @@ case $PLAN in
       --export=ALL,SSRL_RESUBMITS_LEFT=3,SSRL_CHAIN_LEFT=2,SSRL_PARALLEL=1 scripts/engaging/smoke.sbatch)
     echo "submitted smoke: $id${PARTITION:+ on $PARTITION}   (log: logs/ssrl-smoke-$id.out)"
     ;;
-  sweep_fixed|adapter_smoke|profile_rollout|exactness|eval_adaptive|paper_rollout|bundles|budget_sweep|controller_v2|k_sweep|opt_smoke|opt_ablation|opt_system)
+  sweep_fixed|adapter_smoke|profile_rollout|exactness|eval_adaptive|paper_rollout|bundles|budget_sweep|controller_v2|k_sweep|opt_smoke|opt_ablation|opt_system|opt_final|exact_opt)
     if [ -z "$AFTER" ] && ! python scripts/engaging/runner.py smoke-ok; then
       echo "no passing smoke for this environment: submit one and pass --after <its job id>"; exit 1
     fi

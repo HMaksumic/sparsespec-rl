@@ -353,9 +353,10 @@ OPT_GRAPHS = {"graph_buckets": "fine"}
 OPT_POOL = {"mirror_gib": kv_cap.BIG_POOL_MIRROR_GIB, "verify_kv": 512 * 1024}
 OPT_SHARE2 = {"score_share": 2}
 OPT_SHARE4 = {"score_share": 4}
+OPT_SHARE7 = {"score_share": 7}
 OPT_B384 = {"large_graphs": True}  # with max_batch_size = 384: iterations reach ~620-1000 tokens
 B_LARGE = 384
-# arm -> (max_batch_size, opts)
+# arm -> (max_batch_size, opts) or (max_batch_size, opts, config); config defaults to "0.05"
 ABLATION_ARMS = {
     "base": (256, {}),
     "graphs": (256, OPT_GRAPHS),
@@ -379,8 +380,8 @@ def _opt_cells(arms: dict, reps: int, est_s: int) -> list[Cell]:
     for rep in range(1, reps + 1):
         for i in range(len(names)):
             name = names[(i + rep - 1) % len(names)]
-            batch, opts = arms[name]
-            cells.append(Cell(f"rep{rep}_{name}", block=f"rep{rep}", config="0.05", max_batch_size=batch,
+            batch, opts, config = (*arms[name], "0.05")[:3]
+            cells.append(Cell(f"rep{rep}_{name}", block=f"rep{rep}", config=config, max_batch_size=batch,
                               num_requests=512, clip_length=16384, rep=rep, est_s=est_s, timeout_s=3600, asserts=False,
                               launcher="ssrl", dataset="dapo", group=8, prompt_seed=0,
                               opts=json.dumps(opts, sort_keys=True) if opts else "", **PAPER))
@@ -395,6 +396,39 @@ def plan_opt_ablation(reps: int = 2) -> list[Cell]:
 def plan_opt_system(reps: int = 3) -> list[Cell]:
     # Optimizations combined: with 384 or 256 concurrent requests, selection shared over 2 or 4 layers.
     return _opt_cells(SYSTEM_ARMS, reps, est_s=780)
+
+
+# Final measurement, all at B = 256 (B = 384 gained nothing in opt_ablation / opt_system and halves GPU headroom):
+# dense and stock SparseSpec (= the S3R configuration we reproduced) against pool + graphs with score sharing over
+# 1 (none), 2, 4 and 7 layers. gp_s4 is the proposed system. Every block runs all arms on one GPU.
+FINAL_GP = {**OPT_GRAPHS, **OPT_POOL}
+FINAL_ARMS = {
+    "dense": (256, {}, "dense"),
+    "base": (256, {}),
+    "gp": (256, FINAL_GP),
+    "gp_s2": (256, {**FINAL_GP, **OPT_SHARE2}),
+    "gp_s4": (256, {**FINAL_GP, **OPT_SHARE4}),
+    "gp_s7": (256, {**FINAL_GP, **OPT_SHARE7}),
+}
+
+
+def plan_opt_final(reps: int = 4) -> list[Cell]:
+    # Headline (dense / base / gp_s4) with an error bar, and the sharing-stride trade-off, in one set of blocks.
+    return _opt_cells(FINAL_ARMS, reps, est_s=600)
+
+
+def plan_exact_opt() -> list[Cell]:
+    # Greedy exactness of score sharing, as plan_exactness: with temperature 0 any draft policy must reproduce the
+    # target's greedy output up to bf16 numerics. greedy_dense_B1 vs greedy_dense measures how early numerics alone
+    # diverge (20261201-control: same positions as sparse vs dense). greedy_s4/s2 vs greedy_0.05 isolates sharing:
+    # same verify path, only the drafts differ.
+    base = dict(block="exact", max_batch_size=16, num_requests=16, clip_length=2048, rep=1, est_s=300, timeout_s=1500,
+                asserts=True, launcher="ssrl", dataset="dapo", group=1, temperature=0.0)
+    return [Cell("greedy_dense", config="dense", **base),
+            Cell("greedy_dense_B1", config="dense", **{**base, "max_batch_size": 1, "est_s": 600, "timeout_s": 2400}),
+            Cell("greedy_0.05", config="0.05", **base),
+            Cell("greedy_s4", config="0.05", opts=json.dumps({**OPT_GRAPHS, **OPT_SHARE4}, sort_keys=True), **base),
+            Cell("greedy_s2", config="0.05", opts=json.dumps({**OPT_GRAPHS, **OPT_SHARE2}, sort_keys=True), **base)]
 
 
 def plan_opt_smoke() -> list[Cell]:
@@ -420,8 +454,9 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "paper_rollout": plan_paper_rollout, "bundles": plan_bundles,
                                               "budget_sweep": plan_budget_sweep, "controller_v2": plan_controller_v2,
                                               "k_sweep": plan_k_sweep, "opt_smoke": plan_opt_smoke,
-                                              "opt_ablation": plan_opt_ablation, "opt_system": plan_opt_system}
-OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system")
+                                              "opt_ablation": plan_opt_ablation, "opt_system": plan_opt_system,
+                                              "opt_final": plan_opt_final, "exact_opt": plan_exact_opt}
+OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final")
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", *OPT_PLANS)
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
 PLAN_HALT_ON_FAILURE = {"opt_smoke"}
@@ -434,7 +469,7 @@ PLAN_DRAFT_KV: dict[str, int] = {"budget_sweep": SWEEP_DRAFT_KV}
 # Largest --spec_stride a plan uses (each drafting request loads up to m + k - 1 extra tokens). Default kv_cap.K = 6.
 PLAN_K_MAX: dict[str, int] = {"k_sweep": max(K_SWEEP)}
 # Largest --max_batch_size a plan uses (enters the draft-KV cap). Default kv_cap.MAX_BATCH_SIZE = 256.
-PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in OPT_PLANS}
+PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in OPT_PLANS if p != "opt_final"}  # opt_final: all B = 256
 
 
 def plan_cap(plan: str, model: str) -> dict:
@@ -1111,7 +1146,7 @@ PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "a
                 "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
                 "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch",
                 "controller_v2": "sweep_fixed.sbatch", "k_sweep": "sweep_fixed.sbatch",
-                **{p: "sweep_fixed.sbatch" for p in OPT_PLANS}}
+                "exact_opt": "sweep_fixed.sbatch", **{p: "sweep_fixed.sbatch" for p in OPT_PLANS}}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")
 

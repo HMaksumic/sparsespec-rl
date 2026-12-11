@@ -28,6 +28,10 @@ PAIRS = [("greedy_rotate", "greedy_0.05"), ("greedy_0.05", "greedy_dense"), ("gr
 # Reference only, not part of the verdict: dense vs dense at batch 1 and 8. If these diverge as early as
 # sparse vs dense does, the divergence is bf16 numerics, not the sampler.
 CONTROL_PAIRS = [("greedy_dense_B1", "greedy_dense")]
+# Score sharing (plan exact_opt): only the drafts differ from greedy_0.05, so they should agree as closely as
+# greedy_rotate does; against dense they should diverge where greedy_0.05 does (bf16 numerics).
+SHARE_PAIRS = [("greedy_s4", "greedy_0.05"), ("greedy_s2", "greedy_0.05"), ("greedy_s4", "greedy_dense"),
+               ("greedy_s2", "greedy_dense"), ("greedy_0.05", "greedy_dense_B1"), ("greedy_s4", "greedy_dense_B1")]
 
 
 def load_outputs(out: Path, tag: str) -> dict[str, list[int]]:
@@ -64,10 +68,11 @@ def main() -> int:
     ap.add_argument("--min-prefix", type=int, default=256)
     a = ap.parse_args()
     present = {p.name for p in (a.out / "cells").iterdir()} if (a.out / "cells").is_dir() else set()
-    controls = [p for p in CONTROL_PAIRS if set(p) <= present]  # runs from before the control cell existed lack it
-    outs = {t: load_outputs(a.out, t) for t in {x for p in PAIRS + controls for x in p}}
+    controls = [p for p in CONTROL_PAIRS + SHARE_PAIRS if set(p) <= present]  # older runs lack these cells
+    pairs = [p for p in PAIRS if set(p) <= present] if controls else PAIRS  # exact_opt has no rotate/0.10 cells
+    outs = {t: load_outputs(a.out, t) for t in {x for p in pairs + controls for x in p}}
     report, all_ok = {}, True
-    for (x, y), control in [(p, False) for p in PAIRS] + [(p, True) for p in controls]:
+    for (x, y), control in [(p, False) for p in pairs] + [(p, True) for p in controls]:
         c = compare(outs[x], outs[y], a.min_prefix)
         report[f"{x} vs {y}"] = c | {"control": control}
         if not control:
