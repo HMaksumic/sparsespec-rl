@@ -1,5 +1,13 @@
 # sparsespec-rl
 
+## Published experiment evidence
+
+The [L40S experiment analysis](docs/reports/2026-12-11-separated-grpo-rollout-analysis.md)
+and [complete downloaded evidence bundle](results/experiments/2026-12-11-l40s/README.md)
+separate GRPO reward sanity checks from frozen-checkpoint rollout efficiency.
+Reloaded trained-checkpoint rollout observations are quarantined pending loader
+validation; they are retained for audit, not efficiency conclusions.
+
 Adaptive sparse self-speculative decoding for efficient RL rollouts (MIT TinyML, Fall 2026).
 An online controller picks SparseSpec's sparse KV budget `s` from the live workload, and
 falls back to dense AR decoding when speculation won't pay off. Project context,
@@ -147,6 +155,39 @@ The direct Python training CLI retains its small smoke-test defaults; the
 Slurm launcher applies the comparison defaults from `scripts/grpo_defaults.sh`.
 Explicit CLI arguments override the launcher defaults.
 
+Selecting `SSRL_GPU_TYPE=l40s` applies the smaller memory profile in both the
+login-node preflight and GPU job: **4,096 response tokens, 8,192 context,
+5 GiB SparseSpec engine budget, and one active rollout request**. The training
+batch remains 8 prompts × 8 responses, with 50 steps and checkpoints every 10
+steps. Start from the original Qwen checkpoint by omitting `--resume`.
+
+```bash
+export SSRL_BASE="$PWD"
+job_id=$(SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo \
+  --backend fixed --data "$PWD/data/dapo.jsonl" --run-name fixed-l40s-4k)
+echo "Submitted job: $job_id"
+```
+
+The current trainer's FP32 weights, gradients and Adam states occupy about
+25.64 GiB. Job 32472338 completed its first real DAPO update, but failed during
+step 2's backward pass at 4K tokens. Its gather-minus-logsumexp scoring path
+exhausted VRAM; the CPU-based sizing estimate left insufficient headroom.
+Scoring now uses mathematically equivalent negative cross entropy to avoid
+that backward path. The batch job also enables expandable CUDA allocator
+segments unless overridden.
+
+The L40S profile enables `--verify-training-memory`: before generating rollouts,
+the resident model scores/backpropagates a maximum-length response after the
+longest dataset prompt, with preallocated gradients and simulated FP32 Adam
+moments. It discards those buffers/gradients and restores RNG state without an
+optimizer or policy update. This catches the observed memory failure before an
+expensive generation batch, but does not verify native generation or every
+optimizer workspace. The revised 4K path still requires GPU confirmation.
+Check truncation and reward variation in the real run. A 4K cap changes the paper's
+16K-response workload; use the same cap across comparison arms. CLI flags can
+override this profile as well. The vLLM engine still uses its separate
+`--gpu-memory-utilization` setting.
+
 ```bash
 bash scripts/run_inference.sh grpo --backend vllm --data data/dapo.jsonl --run-name vllm
 bash scripts/run_inference.sh grpo --backend dense --data data/dapo.jsonl --run-name dense
@@ -167,6 +208,27 @@ SSRL_GRPO_TIME=02:00:00 bash scripts/run_inference.sh grpo --backend fixed --dat
 For direct `sbatch slurm/inference.sbatch grpo ...`, also supply your desired
 `sbatch --time=... --mem=...` options: the wrapper normally sets those overrides.
 The final checkpoint can resume the remaining steps in another allocation.
+
+For checkpointed continuation, pass a completed checkpoint directory to the
+same launcher, keeping the GPU profile, backend, data and training flags the
+same. `--steps` is the total target, not the number of additional steps:
+
+```bash
+# Example: continue from step 10 to the original target of 50.
+SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo \
+  --backend fixed --data "$PWD/data/dapo.jsonl" --run-name fixed-l40s-4k \
+  --resume results/scratch/grpo-PREVIOUS_JOBID-checkpoints/step-000010 \
+  --steps 50
+```
+
+Resume restores the trained weights, Adam state, random states and policy
+version, then starts at step 11. The L40S memory probe runs before continuation
+as well, without changing the restored training state. Each allocation uses a
+new job-numbered log/checkpoint directory. Future continuations should use the
+latest completed checkpoint across those directories. The sibling `.run.json`
+preserves prior history so reports stitch the segments together. Work after the
+last completed checkpoint is repeated; a failed run with no checkpoint starts
+again from original Qwen.
 
 The submission wrapper now runs a CPU-only input preflight before `sbatch`:
 dataset/schema, tokenizer/chat template, context limits, calibration and resume
@@ -288,6 +350,12 @@ merged and overlapping steps are counted once. Keep the sibling metadata files
 when transferring results. Use distinct `--run-name` labels across experiment arms.
 
 ## How the pieces fit
+
+For the separate frozen-checkpoint dense/fixed/anchored rollout comparison, use
+the [paper rollout experiment](docs/rollout-experiment.md). It includes fresh GPU
+calibration, natural DAPO and long math-prefix workloads, paired repetitions,
+controller/state/headroom diagnostics, resumable cells and a model-free metrics
+download. Launch it with `scripts/run_inference.sh rollouts`.
 
 1. **Profile.** Run fixed budgets and dense on a frozen checkpoint. Log one
    `records.COLUMNS` row per round. Vary batch size and context length *independently*:

@@ -26,10 +26,12 @@ class SparseSpec:
                  max_model_len=4096, mode="sparsespec_fixed", controller=None,
                  controller_profile=None, trace=False, cohort=False,
                  window_controller_factory=None, controller_window=8,
-                 num_min_budget=128, profile_dir=None):
+                 num_min_budget=128, profile_dir=None, chunk_size=None):
         # Accept the controller owner's object or reconstruct it from measured
         # calibration. Do not silently substitute synthetic phase-cost estimates.
         aggregate = window_controller_factory is not None
+        if chunk_size is not None and (not isinstance(chunk_size,int) or isinstance(chunk_size,bool) or chunk_size<1):
+            raise ValueError('chunk_size must be a positive integer')
         if aggregate and (mode not in ('sparsespec_fixed', 'sparsespec_adaptive')
                           or not async_cpu or cohort or controller is not None or controller_profile is not None):
             raise ValueError('window controller requires async sparse mode without per-request controller/cohort')
@@ -43,9 +45,9 @@ class SparseSpec:
         if cohort and (mode == 'sparsespec_adaptive' or async_cpu):
             raise ValueError('cohort profiling requires fixed/dense mode with async_cpu=False')
         # Deferred async host updates need a different verified-window accounting
-        # contract. Preserve the original fixed async path without claiming traces.
-        if async_cpu and not aggregate and (mode != 'sparsespec_fixed' or trace):
-            raise ValueError('adaptive/dense window accounting and tracing require async_cpu=False')
+        # contract. Fixed/dense async calls may use an external iteration logger.
+        if async_cpu and not aggregate and (mode not in ('sparsespec_fixed', 'sparsespec_dense') or trace):
+            raise ValueError('per-request adaptive accounting and tracing require async_cpu=False')
         if mode != 'sparsespec_adaptive' and (controller is not None or controller_profile is not None):
             raise ValueError('controller settings require sparsespec_adaptive mode')
         import torch
@@ -79,11 +81,14 @@ class SparseSpec:
         self.runtime = {}
         self.schema, self.tied = weight_schema(model_path)
         self.vocab_size = self.schema["model.embed_tokens.weight"][0]
-        self.config = dict(model_name=str(model_path), tp_ranks=1, kv_cache="pillar",
+        self.config = dict(model_name=str(model_path), tp_ranks=1,
+                           kv_cache="full" if mode == 'sparsespec_dense' and async_cpu else "pillar",
                            admit_policy="oracle", dtype="bfloat16", num_min_budget=num_min_budget,
                            budget_ratio=budget_ratio, spec_stride=spec_stride,
                            max_batch_size=max_batch_size, max_mem_per_rank=max_mem_per_rank,
                            cuda_graph=cuda_graph, async_cpu=async_cpu, clip_length=max_model_len)
+        if chunk_size is not None:
+            self.config['chunk_size']=chunk_size
         if cohort:
             # Uniform profiling requires whole prompts to prefill together, then
             # aligned k-draft/verify cohorts. Normal native admission is unchanged.
@@ -141,7 +146,7 @@ class SparseSpec:
                         scheduling_mode='native_async_window', controller_window=self.controller_window,
                         controller_summary=summary, budget_decisions=window_hooks[0].decisions)
             if hooks is None and self.window_controller_factory is None:
-                self.runtime['metrics'].update(scheduling_mode='native_async_fixed',
+                self.runtime['metrics'].update(scheduling_mode='native_async_dense' if self.mode == 'sparsespec_dense' else 'native_async_fixed',
                     requests=[], native_trace=None, forward_events=None, profile_rounds=None)
             finished.sort(key=lambda r: r.request_id)
             responses = []

@@ -65,6 +65,20 @@ engine.load_weights(full_state_dict)  # After optimization, between rollout batc
 
 ## Validation and task 4: Engaging evaluation
 
+- Job `32472338` completed one real fixed-SparseSpec DAPO update on L40S
+  (`reward=0.125`, first rollout 1931.70 seconds), then failed on step 2 in
+  `LogsumexpBackward0` allocating 2.32 GiB. No periodic checkpoint was due yet.
+  Scoring now uses equivalent negative cross entropy, and the L40S profile
+  probes maximum-response backward with preallocated gradients and simulated
+  Adam moments before generation. Checkpoints remain every 10 steps and at the
+  final step; resume restores optimizer, RNG and policy state. GPU verification
+  of the memory fix is pending.
+
+- Job `32469955` passed the complete two-step fixed-SparseSpec synthetic smoke
+  on L40S (94 seconds, exit 0, `passed: true`), including both optimizer updates,
+  policy synchronization and final checkpoint writing. Its response cap was
+  64 tokens; this did not establish 4K training memory capacity.
+
 - Job `32467852` on L40S `node3402` passed CUDA readiness, used the patched JIT
   workspace, completed CUDA graph capture and all four first-batch responses,
   then completed scoring, optimization and weight synchronization. It failed

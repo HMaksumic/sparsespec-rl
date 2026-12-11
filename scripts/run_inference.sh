@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke|rollouts) ;;
   *) echo "Usage: bash scripts/run_inference.sh MODE [tool arguments]" >&2; exit 2 ;;
 esac
 export SSRL_BASE="${SSRL_BASE:-$PWD}"
@@ -24,7 +24,14 @@ if [[ -n "$excluded_nodes" ]]; then
 fi
 # Forward the complete argument list, including profiles/backend selections, with
 # its original quoting. GPU execution belongs to the batch script, not this wrapper.
-if [[ "$1" == grpo_smoke ]]; then
+if [[ "$1" == rollouts ]]; then
+  # CPU checks include every requested checkpoint and an existing resumable plan.
+  "$SSRL_BASE/.conda-sparsespec/bin/python" -u scripts/rollout_experiment.py \
+    --preflight-only --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out results/scratch/rollouts-paper "${@:2}" >&2
+  sbatch "${submission_options[@]}" --time="${SSRL_ROLLOUT_TIME:-06:00:00}" \
+    --mem="${SSRL_ROLLOUT_HOST_MEM:-128G}" slurm/inference.sbatch "$@"
+elif [[ "$1" == grpo_smoke ]]; then
   "$SSRL_BASE/.conda-sparsespec/bin/python" -u scripts/grpo_smoke.py \
     --preflight-only --model "$SSRL_BASE/models/Qwen3-1.7B" \
     --out results/scratch/preflight-grpo-smoke "${@:2}" >&2
