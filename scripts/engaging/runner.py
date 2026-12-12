@@ -102,6 +102,7 @@ class Cell:
     k_policy: str = ""  # launcher=ssrl: SSRL_K_POLICY JSON (shadow draft-length controller); "" = none
     opts: str = ""  # launcher=ssrl: SSRL_OPTS JSON (sparsespec_rl.optim.OptConfig); mirror_gib selects the big pool
     smoke_checks: bool = False  # launcher=ssrl: fail unless acceptance and GPU memory headroom are sane
+    probe: str = ""  # launcher=ssrl: SSRL_PROBE JSON (sparsespec_rl.probe.ProbeConfig); throughput not comparable
 
     @property
     def opt_dict(self) -> dict:
@@ -431,6 +432,109 @@ def plan_exact_opt() -> list[Cell]:
             Cell("greedy_s2", config="0.05", opts=json.dumps({**OPT_GRAPHS, **OPT_SHARE2}, sort_keys=True), **base)]
 
 
+# --- mechanism experiments (docs/runbooks/2026-12-12-mechanism-jobs.md) ----------------------------------------
+# Probe cells measure; they are slower than plain runs, so their throughput is never compared.
+PROBE_OVERLAP = {"overlap_every": 16, "overlap_requests": 32}
+# 4 windows of 20 iterations, from iteration ~15K to ~51K of a ~55-63K-iteration rollout (busy start to the tail)
+PROBE_KERNELS = {"kernel_windows": 4, "kernel_first": 3000, "kernel_every": 12000, "kernel_warmup": 5,
+                 "kernel_active": 20}
+
+
+def _mech_cell(tag: str, opts: dict, probe: dict, *, config: str = "0.05", prompt_seed: int = 0, est_s: int = 900,
+               model: str = "") -> Cell:
+    return Cell(tag, block="mech", config=config, max_batch_size=256, num_requests=512, clip_length=16384, rep=1,
+                est_s=est_s, timeout_s=max(3600, 3 * est_s), asserts=False, launcher="ssrl", dataset="dapo", group=8,
+                prompt_seed=prompt_seed, model=model, opts=json.dumps(opts, sort_keys=True) if opts else "",
+                probe=json.dumps(probe, sort_keys=True), **PAPER)
+
+
+def plan_mech_probe() -> list[Cell]:
+    # (1) Layer selection overlap in stock SparseSpec (every layer selects for itself), on the validation prompts
+    # and on held-out prompts. (2) Kernel traces for the cost model's two terms, measured directly: attention and
+    # score-kernel time per verify-KV token, at 28 / 15 / 9 / 6 scoring layers, plus dense decoding's attention.
+    return [_mech_cell("overlap_seed0", {}, PROBE_OVERLAP),
+            _mech_cell("overlap_seed1", {}, PROBE_OVERLAP, prompt_seed=1),
+            _mech_cell("kern_base", {}, PROBE_KERNELS),
+            _mech_cell("kern_s2", OPT_SHARE2, PROBE_KERNELS),
+            _mech_cell("kern_s4", OPT_SHARE4, PROBE_KERNELS),
+            _mech_cell("kern_s7", OPT_SHARE7, PROBE_KERNELS),
+            _mech_cell("kern_dense", {}, PROBE_KERNELS, config="dense", est_s=1200)]
+
+
+def plan_exact_b1() -> list[Cell]:
+    # Exactness without bf16 batch effects. At batch 1 every verification processes the same k + 1 = 7 tokens
+    # whatever was drafted, so the target's GEMM shapes (and CUDA graph) are the same with and without sharing:
+    # greedy outputs should be bit-identical to stock SparseSpec for the whole answer. At batch 16 (as exact_opt),
+    # graphs-only and sharing-only against stock separate the two causes of the early divergence seen there.
+    base = dict(block="exact", num_requests=16, clip_length=2048, rep=1, asserts=True, launcher="ssrl",
+                dataset="dapo", group=1, temperature=0.0, config="0.05")
+    b1 = dict(base, max_batch_size=1, est_s=900, timeout_s=3000)
+    b16 = dict(base, max_batch_size=16, est_s=300, timeout_s=1500)
+
+    def o(opts):
+        return json.dumps(opts, sort_keys=True) if opts else ""
+    return [Cell("b1_stock", **b1),
+            Cell("b1_s2", opts=o(OPT_SHARE2), **b1),
+            Cell("b1_s4", opts=o(OPT_SHARE4), **b1),
+            Cell("b1_s7", opts=o(OPT_SHARE7), **b1),
+            Cell("b1_gp_s4", opts=o({**FINAL_GP, **OPT_SHARE4}), **b1),
+            Cell("b16_stock", **b16),
+            Cell("b16_graphs", opts=o(OPT_GRAPHS), **b16),
+            Cell("b16_s4", opts=o(OPT_SHARE4), **b16)]
+
+
+MODEL_8B = "Qwen/Qwen3-8B"  # 36 layers, 32 query / 8 KV heads; download on the login node first (runbook)
+OPT_8B_ARMS = {  # sharing alone on stock SparseSpec (the big-pool fix gains nothing here: host and GPU caps coincide)
+    "dense": (256, {}, "dense"),
+    "base": (256, {}),
+    "s2": (256, OPT_SHARE2),
+    "s4": (256, OPT_SHARE4),
+}
+
+
+def plan_opt_8b(reps: int = 3) -> list[Cell]:
+    # Does score sharing carry over to a deeper model? Same workload and prompts (one Qwen3 tokenizer).
+    cells = [dataclasses.replace(c, est_s=2400 if c.config == "dense" else 1500, timeout_s=5000)
+             for c in _opt_cells(OPT_8B_ARMS, reps, est_s=1500)]
+    return [*cells, dataclasses.replace(_mech_cell("overlap_8b", {}, PROBE_OVERLAP, est_s=1800), block="mech8b"),
+            dataclasses.replace(_mech_cell("kern_8b_base", {}, PROBE_KERNELS, est_s=1800), block="mech8b"),
+            dataclasses.replace(_mech_cell("kern_8b_s4", OPT_SHARE4, PROBE_KERNELS, est_s=1800), block="mech8b")]
+
+
+def plan_opt_8b_smoke() -> list[Cell]:
+    # Every 8B code path once, short, before plan_opt_8b (submit it with --after this job): offloading, sharing at
+    # 36 layers, acceptance and GPU memory headroom checked.
+    def cell(tag, opts, config="0.05"):
+        return Cell(f"smoke8b_{tag}", block="smoke", config=config, max_batch_size=256, num_requests=512,
+                    clip_length=4096, rep=1, est_s=600, timeout_s=2400, asserts=False, launcher="ssrl", dataset="dapo",
+                    group=8, prompt_seed=0, opts=json.dumps(opts, sort_keys=True) if opts else "",
+                    smoke_checks=True, **PAPER)
+    return [cell("s4", OPT_SHARE4), cell("base", {}), cell("dense", {}, "dense")]
+
+
+SHARE_PLAN = "results/calibration/share_plan_qwen3-1.7b.json"  # scripts/analyze_overlap.py --write-plan
+
+
+def load_share_plan(path: str = SHARE_PLAN) -> dict:
+    p = ROOT / path
+    if not p.exists():
+        raise FileNotFoundError(f"{p} missing: run mech_probe, then scripts/analyze_overlap.py --write-plan {path}")
+    return json.loads(p.read_text())
+
+
+def plan_opt_overlap(reps: int = 3) -> list[Cell]:
+    # Sources chosen from measured overlap against the fixed middle-of-group sources, at the same number of
+    # scoring layers (9 and 15), on top of pool + graphs as in opt_final. Prediction (runbook): higher acceptance
+    # at equal verification cost.
+    sp = load_share_plan()
+    arms = {"gp": (256, FINAL_GP),
+            "gp_s4": (256, {**FINAL_GP, **OPT_SHARE4}),
+            "gp_ovl9": (256, {**FINAL_GP, "share_src": sp["L9"]["src"]}),
+            "gp_s2": (256, {**FINAL_GP, **OPT_SHARE2}),
+            "gp_ovl15": (256, {**FINAL_GP, "share_src": sp["L15"]["src"]})}
+    return _opt_cells(arms, reps, est_s=600)
+
+
 def plan_opt_smoke() -> list[Cell]:
     # GPU check of every new code path before the long plans (submit them with --after <this job>), run exactly
     # as those plans run: asserts OFF. (SparseSpec's KVPool.free_page_cpu asserts `idx not in self._free_cpu`, a
@@ -455,11 +559,19 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "budget_sweep": plan_budget_sweep, "controller_v2": plan_controller_v2,
                                               "k_sweep": plan_k_sweep, "opt_smoke": plan_opt_smoke,
                                               "opt_ablation": plan_opt_ablation, "opt_system": plan_opt_system,
-                                              "opt_final": plan_opt_final, "exact_opt": plan_exact_opt}
-OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final")
+                                              "opt_final": plan_opt_final, "exact_opt": plan_exact_opt,
+                                              "mech_probe": plan_mech_probe, "exact_b1": plan_exact_b1,
+                                              "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
+                                              "opt_overlap": plan_opt_overlap}
+OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "opt_8b_smoke", "opt_8b",
+             "opt_overlap")
+# Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
+PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
+# Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
+PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B}
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", *OPT_PLANS)
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
-PLAN_HALT_ON_FAILURE = {"opt_smoke"}
+PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke"}
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
 PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS)), **{p: 0.05 for p in OPT_PLANS}}
 # Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
@@ -469,7 +581,11 @@ PLAN_DRAFT_KV: dict[str, int] = {"budget_sweep": SWEEP_DRAFT_KV}
 # Largest --spec_stride a plan uses (each drafting request loads up to m + k - 1 extra tokens). Default kv_cap.K = 6.
 PLAN_K_MAX: dict[str, int] = {"k_sweep": max(K_SWEEP)}
 # Largest --max_batch_size a plan uses (enters the draft-KV cap). Default kv_cap.MAX_BATCH_SIZE = 256.
-PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in OPT_PLANS if p != "opt_final"}  # opt_final: all B = 256
+PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in ("opt_smoke", "opt_ablation", "opt_system")}  # others: B = 256
+
+
+def plan_model(plan: str) -> str:
+    return PLAN_MODEL.get(plan) or os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
 
 
 def plan_cap(plan: str, model: str) -> dict:
@@ -876,7 +992,8 @@ class Runner:
         env = dict(os.environ, PYTHONFAULTHANDLER="1")
         env.pop("PYTHONOPTIMIZE", None)
         for k in ("SSRL_POLICY", "SSRL_ITER_LOG", "SSRL_DATASET", "SSRL_GROUP", "SSRL_PROMPT_SEED", "SSRL_PROMPT_FILE",
-                  "SSRL_IGNORE_EOS", "SSRL_MAX_DRAFT_KV", "SSRL_WINDOW", "SSRL_K_POLICY", "SSRL_OPTS", "SSRL_SMOKE_CHECKS"):
+                  "SSRL_IGNORE_EOS", "SSRL_MAX_DRAFT_KV", "SSRL_WINDOW", "SSRL_K_POLICY", "SSRL_OPTS", "SSRL_SMOKE_CHECKS",
+                  "SSRL_PROBE"):
             env.pop(k, None)
         if cell.launcher == "ssrl":
             env.update(SSRL_POLICY=cell.policy or json.dumps({"type": "fixed"}), SSRL_ITER_LOG=str(rdir / "iterations.jsonl"))
@@ -888,6 +1005,8 @@ class Runner:
                 env["SSRL_OPTS"] = cell.opts
             if cell.smoke_checks:
                 env["SSRL_SMOKE_CHECKS"] = "1"
+            if cell.probe:
+                env["SSRL_PROBE"] = cell.probe
             draft_kv = cell_cap(self.cap, cell).get("max_draft_kv", kv_cap.MAX_TOTAL_DRAFT_KV_LEN)
             if draft_kv != kv_cap.MAX_TOTAL_DRAFT_KV_LEN:  # the pool cap assumed this buffer size
                 env["SSRL_MAX_DRAFT_KV"] = str(draft_kv)
@@ -1146,7 +1265,8 @@ PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "a
                 "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
                 "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch",
                 "controller_v2": "sweep_fixed.sbatch", "k_sweep": "sweep_fixed.sbatch",
-                "exact_opt": "sweep_fixed.sbatch", **{p: "sweep_fixed.sbatch" for p in OPT_PLANS}}
+                "exact_opt": "sweep_fixed.sbatch", "exact_b1": "sweep_fixed.sbatch",
+                **{p: "sweep_fixed.sbatch" for p in OPT_PLANS}}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")
 
@@ -1180,7 +1300,7 @@ def cmd_check(a: argparse.Namespace) -> int:
             raise AssertionError(msg)
 
     env = os.environ
-    model = env.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    model = plan_model(a.plan)
     ss_dir = Path(env.get("SSRL_SPARSESPEC_DIR", "/nonexistent"))
 
     def c_env() -> str:
@@ -1440,7 +1560,7 @@ def cmd_check(a: argparse.Namespace) -> int:
 def cmd_run(a: argparse.Namespace) -> int:
     for s in (signal.SIGTERM, signal.SIGUSR1, signal.SIGINT):
         signal.signal(s, _on_signal)
-    model = os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    model = plan_model(a.plan)
     store = Store(Path(a.out), PLANS[a.plan]())
     cap = plan_cap(a.plan, model)
     _atomic_write(Path(a.out) / "kv_cap.json", json.dumps(cap, indent=2))

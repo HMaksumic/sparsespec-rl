@@ -29,6 +29,10 @@ GOOD_LOG = """tokens per rank: 766K
 # ---- plans --------------------------------------------------------------------------------
 def test_plans_are_well_formed_and_within_the_kv_cap():
     for name, make in runner.PLANS.items():
+        if name in runner.PLAN_NEEDS_FILE and not (runner.ROOT / runner.PLAN_NEEDS_FILE[name]).exists():
+            with pytest.raises(FileNotFoundError, match="analyze_overlap"):
+                make()
+            continue
         cells = make()
         assert len({c.tag for c in cells}) == len(cells), name
         for c in cells:
@@ -644,7 +648,7 @@ def test_smoke_plan_halts_on_any_failure(tmp_path, monkeypatch):
     assert r.run() == runner.EXIT_HALTED and len(r.calls) == 1
     assert runner.classify_failure("SSRL_SMOKE_CHECK FAILED: x")[0] == "cell_fatal"
     assert runner.classify_failure("sparsespec_rl.optim.BufferOverflow: verify KV")[0] == "cell_fatal"
-    assert "SSRL_SMOKE_CHECKS" in r.envs[0][1] and runner.PLAN_HALT_ON_FAILURE == {"opt_smoke"}
+    assert "SSRL_SMOKE_CHECKS" in r.envs[0][1] and runner.PLAN_HALT_ON_FAILURE == {"opt_smoke", "opt_8b_smoke"}
 
 
 def test_smoke_problems():
@@ -656,3 +660,43 @@ def test_smoke_problems():
     probs = ssrl.smoke_problems(bad, {**ok_mem, "headroom_gib": 1.0})
     assert len(probs) == 3
     assert ssrl.smoke_problems(good, {"error": "x"})
+
+
+def test_mechanism_plans(monkeypatch):
+    mech = runner.plan_mech_probe()
+    assert all(c.probe and json.loads(c.probe) for c in mech)
+    assert {json.loads(c.opts or "{}").get("score_share", 1) for c in mech if c.tag.startswith("kern_")} == {1, 2, 4, 7}
+    assert {c.prompt_seed for c in mech if c.tag.startswith("overlap")} == {0, 1}
+    exact = runner.plan_exact_b1()
+    assert all(c.temperature == 0.0 for c in exact)
+    assert {c.max_batch_size for c in exact if c.tag.startswith("b1_")} == {1}
+    assert runner.plan_model("opt_8b") == runner.MODEL_8B == runner.plan_model("opt_8b_smoke")
+    monkeypatch.setenv("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    assert runner.plan_model("mech_probe") == "Qwen/Qwen3-1.7B"
+    b8 = runner.plan_opt_8b()
+    assert len([c for c in b8 if c.block.startswith("rep")]) == 3 * len(runner.OPT_8B_ARMS)
+    assert all(not c.model for c in b8)  # the plan's model, not a per-cell checkpoint
+
+
+def test_probe_env_reaches_the_cell(tmp_path, monkeypatch):
+    cells = [c for c in runner.plan_mech_probe() if c.tag == "kern_s4"]
+    cap = _opt_cap(monkeypatch, "mech_probe")
+    st = _store(tmp_path, cells=cells)
+    r = FakeRunner(st, lambda c, n: (0, "ok", ""))
+    r.cap = cap
+    r.run()
+    env = r.envs[0][1]
+    assert json.loads(env["SSRL_PROBE"])["kernel_windows"] == 4 and json.loads(env["SSRL_OPTS"]) == {"score_share": 4}
+
+
+def test_overlap_plan_reads_the_share_plan(tmp_path, monkeypatch):
+    src9 = [0, 1, *[2 + 4 * (i // 4) + 1 for i in range(26)]]
+    src9 = [min(s, 27) for s in src9]
+    src9 = [s if src9[s] == s else l for l, s in enumerate(src9)]  # any valid plan will do here
+    plan = {"L9": {"src": src9}, "L15": {"src": list(range(28))}}
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    (tmp_path / "results/calibration").mkdir(parents=True)
+    (tmp_path / runner.SHARE_PLAN).write_text(json.dumps(plan))
+    cells = runner.plan_opt_overlap()
+    ovl = [c for c in cells if c.tag.endswith("_gp_ovl9")]
+    assert len(ovl) == 3 and json.loads(ovl[0].opts)["share_src"] == src9

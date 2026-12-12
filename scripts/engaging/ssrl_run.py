@@ -30,6 +30,8 @@ own parser). Our options come from the environment, so they can't collide:
                  {"graph_buckets": "fine", "mirror_gib": 127, "verify_kv": 524288, "score_share": 2,
                  "large_graphs": true}. Buffer guards are always installed for sparse runs.
   SSRL_SMOKE_CHECKS  "1": exit non-zero unless acceptance and GPU memory headroom are sane (smoke cells).
+  SSRL_PROBE     JSON of sparsespec_rl.probe.ProbeConfig fields: measurement probes (layer selection overlap,
+                 kernel traces), written to --result_dir. They slow the run: don't read throughput from them.
   SSRL_MAX_DRAFT_KV  int: size of SparseSpec's draft-KV index buffer (PillarCachePtr.MAX_TOTAL_DRAFT_KV_LEN,
                  131,072 at 5c9616c). Budgets s >= 0.2 at B = 64, S = 8K need more; with asserts off
                  (PYTHONOPTIMIZE) an overflow would not be caught, so the runner sizes it from the plan.
@@ -151,6 +153,42 @@ def apply_opts(opts, sparse: bool, meta: dict) -> None:
         optim.install_graph_buckets(CUDAGraphModelWrapper, buckets)
         out["graph_buckets"] = buckets
     meta["opts"] = out
+
+
+def install_probes(argv: list[str], sparse: bool, meta: dict) -> dict:
+    """sparsespec_rl.probe from SSRL_PROBE; after apply_opts (the overlap probe wraps any score-sharing patch)."""
+    from sparsespec_rl.probe import ProbeConfig, install_kernel_profiler, install_overlap_probe
+
+    cfg = ProbeConfig.from_dict(json.loads(os.environ.get("SSRL_PROBE") or "{}"))
+    out: dict = {"config": dataclasses.asdict(cfg), "result_dir": _arg(argv, "--result_dir", ".")}
+    if cfg.overlap_every:
+        if not sparse:
+            raise ValueError("the overlap probe needs a sparse (pillar) run")
+        from serve.request.kv_cache_ptr.pillar import PillarCachePtr
+
+        out["overlap"] = install_overlap_probe(PillarCachePtr, cfg)
+    if cfg.kernel_windows:
+        from serve.profiler import Profiler
+
+        out["kernels"] = install_kernel_profiler(Profiler, cfg, out["result_dir"])
+    if cfg.active:
+        meta["probe"] = {"config": out["config"]}
+    return out
+
+
+def finish_probes(probes: dict, meta: dict) -> None:
+    from sparsespec_rl.probe import write_json
+
+    if "overlap" in probes:
+        res = probes["overlap"].result()
+        write_json(os.path.join(probes["result_dir"], "probe_overlap.json"), {**res, "opts": meta.get("opts")})
+        meta["probe"]["overlap"] = {k: res.get(k) for k in ("samples", "rows", "calls", "mean_k")}
+        print("SSRL_PROBE overlap " + json.dumps(meta["probe"]["overlap"]), flush=True)
+    if "kernels" in probes:
+        st = probes["kernels"]
+        write_json(os.path.join(st["dir"], "windows.json"), st)
+        meta["probe"]["kernels"] = {"traces": len(st["traces"]), "recorded_steps": len(st["recorded"])}
+        print("SSRL_PROBE kernels " + json.dumps(meta["probe"]["kernels"]), flush=True)
 
 
 def gpu_memory() -> dict:
@@ -308,6 +346,7 @@ def main() -> int:
     opts = OptConfig.from_dict(json.loads(os.environ.get("SSRL_OPTS") or "{}"))
     if sparse or opts.active:
         apply_opts(opts, sparse, meta)
+    probes = install_probes(argv, sparse, meta)
 
     hooks: list = []
     if sparse:
@@ -332,6 +371,7 @@ def main() -> int:
         runpy.run_path(str(run_py), run_name="__main__")
     finally:
         meta["gpu_memory"] = gpu_memory()
+        finish_probes(probes, meta)
         keys = ("controller", "iterations", "committed_tok_s", "decide_s", "by_budget", "overhead", "controller_stats",
                 "k_engine", "verify_calls_per_request", "k_controller_stats")
         for h in hooks:
