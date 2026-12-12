@@ -75,3 +75,26 @@ already near the best contiguous grouping for this model.
 
   The qualitative expectation is a gain smaller than Qwen3-1.7B's sharing-only gain, because the 8B model's GEMMs
   take a larger share of each step.
+
+## 6. Addendum (2026-12-12, written after opt_final, before any mechanism data)
+
+opt_final left two results the cost model doesn't explain. Both predictions below were written after reading
+opt_final and before mech_probe produced any data. P3.3 stays as it was pre-registered; it is not edited.
+
+**Groups of 7 vs 4.** opt_final measured acceptance of 77.2% for gp_s7 and 76.8% for gp_s4, and gp_s7 was faster
+in all 4 blocks. P3.3 predicted kept overlap L9 > L6, the opposite of what acceptance now suggests.
+
+- **P6.1.** If kept overlap drives acceptance, the L6 plan keeps at least as much overlap as L9 (on both seeds).
+  If it does not (L9 > L6, as P3.3 says), overlap does not explain the L6 result. The next candidate is then *which*
+  layers are sources: L6's sources are layers 0, 1, 5, 12, 19 and 25; L9's are 0, 1, 4, 8, 12, 16, 20, 24 and 27
+  (`optim.score_share_plan`).
+  The overlap matrix shows whether L6's source layers agree more with their groups' layers.
+
+**Drafting cost.** The iteration-level fit's draft-KV coefficient is not stable. Per cell (ns per draft-KV token):
+base 26.1, 26.5, 15.5 and 22.3; gp 41.5–47.7; gp_s4 31.5–35.8; gp_s7 32.7–37.1. The paper's "drafting got
+cheaper" (gp 43 → gp_s4 34) holds against gp but not against base.
+
+- **P6.2.** The fit's draft-KV coefficient is a fitting artifact, not a kernel cost. From the traces, kernel-level
+  draft attention per draft-KV token (`analyze_kernels.py`, attn `draft_coef`) differs by less than 10% between
+  kern_base and kern_s4. If it differs by more than 10%, drafting is genuinely cheaper under sharing, and the
+  traces show which kernels account for it.
