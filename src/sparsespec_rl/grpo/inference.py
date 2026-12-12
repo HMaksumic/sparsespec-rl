@@ -79,6 +79,8 @@ def create_rollout_backend(args, version):
         config.update(budget_ratio=args.budget, spec_stride=args.draft_length,
                       max_batch_size=concurrency,
                       max_mem_per_rank=args.inference_memory_gb, num_min_budget=args.min_budget)
+        if getattr(args, 'prefill_chunk_size', None) is not None:
+            config['chunk_size'] = args.prefill_chunk_size
         if args.backend in ('fixed', 'adaptive'):
             from ..controller.base import FixedController
             from ..inference.window_integration import window_controller_factory

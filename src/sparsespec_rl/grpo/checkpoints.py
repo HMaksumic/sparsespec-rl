@@ -14,7 +14,15 @@ from .metrics import compact_record
 
 # Output locations and run length may change when continuing the same experiment.
 RESUME_OVERRIDES = {'out', 'export', 'resume', 'steps', 'checkpoint_dir',
-                    'checkpoint_every', 'profile_dir', 'run_name', 'preflight_only', 'verify_training_memory'}
+                    'checkpoint_every', 'profile_dir', 'run_name', 'preflight_only',
+                    'verify_training_memory', 'trust_resume'}
+
+# Resource/scheduling settings do not invalidate model or optimizer state.
+# Keep them in saved configs/provenance, but tolerate changes (including legacy
+# checkpoints saved before these fields existed) when comparing a continuation.
+RESUME_EXECUTION_OVERRIDES = {'rollout_batch_size', 'inference_memory_gb',
+                              'gpu_memory_utilization', 'max_model_len', 'prefill_chunk_size'}
+INPUT_FINGERPRINT_FIELDS = {'base_model_sha256', 'controller_sha256'}
 
 
 def training_config(args):
@@ -77,20 +85,26 @@ def save_checkpoint(root, *, model, tokenizer, optimizer, rng, step, policy_vers
             shutil.rmtree(staging)
 
 
-def load_checkpoint(path, *, config, data_sha256):
+def load_checkpoint(path, *, config, data_sha256, trust_files=False):
     path = Path(path)
     manifest = json.loads((path / 'checkpoint.json').read_text())
     state = torch.load(path / 'trainer.pt', map_location='cpu', weights_only=True)
     if (manifest.get('format_version') != 1 or state.get('format_version') != 1
             or manifest['step'] != state['step'] or manifest['policy_version'] != state['policy_version']):
         raise ValueError('incompatible or incomplete training checkpoint')
-    if state['data_sha256'] != data_sha256:
+    if not trust_files and state['data_sha256'] != data_sha256:
         raise ValueError('resume dataset contents differ from the checkpoint')
+    ignored = RESUME_EXECUTION_OVERRIDES | (INPUT_FINGERPRINT_FIELDS if trust_files else set())
     changed = sorted(key for key in config.keys() | state['config'].keys()
-                     if config.get(key) != state['config'].get(key))
+                     if key not in ignored and config.get(key) != state['config'].get(key))
     if changed:
         raise ValueError(f'resume training settings differ: {", ".join(changed)}')
     state.update(manifest)
+    state['resume_execution_changes'] = {
+        key: dict(previous=state['config'].get(key), current=config.get(key))
+        for key in sorted(RESUME_EXECUTION_OVERRIDES)
+        if state['config'].get(key) != config.get(key)
+    }
     if state['history']:
         state['history'][-1].update(wall_seconds=manifest['wall_seconds'],
                                    checkpoint_seconds=manifest['checkpoint_seconds'], checkpoint=str(path))

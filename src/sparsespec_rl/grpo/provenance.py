@@ -58,8 +58,12 @@ def training_provenance(args, *, base_model, data_sha256, checkpoint, model):
     segment = dict(segment_id=uuid4().hex, meta=meta, source_sha256=source_identity(),
                    packages=packages, cuda=torch.version.cuda,
                    device=str(model.device), resumed_from=str(args.resume) if args.resume else None)
+    trusted = bool(getattr(args, 'trust_resume', False))
+    segment['input_fingerprints_reused'] = trusted
+    segment['resume_execution_changes'] = checkpoint.get('resume_execution_changes', {}) if checkpoint else {}
     return dict(parameters=parameters, data_sha256=data_sha256, base_model=base_model,
-                controller_sha256=file_digest(args.controller_model) if args.controller_model else None,
+                controller_sha256=(checkpoint['config'].get('controller_sha256') if trusted
+                                   else file_digest(args.controller_model) if args.controller_model else None),
                 resolved_model_revision=getattr(model.config, '_commit_hash', None),
                 run_id=previous.get('run_id', uuid4().hex), segment_id=segment['segment_id'],
                 label=args.run_name or previous.get('label', args.out.stem),

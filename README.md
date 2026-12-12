@@ -123,6 +123,15 @@ model: it is still the fixed KL reference and engine initialization checkpoint.
 Resume into a **new** log with the same training settings/data. `--steps` is the
 total target, not the number of additional steps:
 
+Resource settings may change on continuation: `--rollout-batch-size`,
+`--inference-memory-gb`, `--gpu-memory-utilization`, `--max-model-len` and
+`--prefill-chunk-size`. Changes are recorded in the new provenance segment;
+changing concurrency can change sampled responses and the subsequent trajectory.
+`--trust-resume` explicitly reuses saved model/data/calibration fingerprints,
+avoiding fresh reads for hashing. The saved optimizer state still must be read
+to resume. Backend, group size, learning rate and other training settings remain
+checked. Use direct `sbatch` to skip login-node preflight entirely.
+
 ```bash
 python -m sparsespec_rl.grpo.train --backend adaptive --model models/Qwen3-1.7B \
   --data data/dapo.jsonl --controller-model results/calibration/window_model_paper.json \

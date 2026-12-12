@@ -97,7 +97,7 @@ def test_window_hook_restores_scheduler_even_on_failure():
 
 
 @pytest.mark.parametrize('mode', ['dense', 'fixed', 'adaptive', 'vllm'])
-@pytest.mark.parametrize('limit', [None, 1])
+@pytest.mark.parametrize('limit', [None, 1, 8])
 def test_backend_selection_uses_shared_factory(mode, limit, tmp_path):
     model = tmp_path / 'model.json'
     WindowModel([0.001, 0, 0, 0], {'s=0.03': 0.7, 's=0.05': 0.8},
@@ -107,15 +107,17 @@ def test_backend_selection_uses_shared_factory(mode, limit, tmp_path):
                            prompts_per_step=2, group_size=4, inference_memory_gb=8,
                            min_budget=192, controller_window=8, controller_model=model, profile_dir=None)
     args.rollout_batch_size = limit
+    args.prefill_chunk_size = 64
     with patch('sparsespec_rl.inference.create_inference_backend') as create:
         backend = create_rollout_backend(args, 'A')
     assert backend.inference is create.return_value
     assert create.call_args.args[0] == ('vllm' if mode == 'vllm' else f'sparsespec_{mode}')
     if mode == 'vllm' and limit:
-        assert create.call_args.kwargs['max_num_seqs'] == 1
+        assert create.call_args.kwargs['max_num_seqs'] == limit
     elif mode != 'vllm':
         assert create.call_args.kwargs['max_batch_size'] == (limit or 8)
         assert create.call_args.kwargs['max_mem_per_rank'] == args.inference_memory_gb
+        assert create.call_args.kwargs['chunk_size'] == 64
     assert create.call_args.kwargs['max_model_len'] == args.max_model_len
     if mode in ('fixed', 'adaptive'):
         assert create.call_args.kwargs['controller_window'] == 8

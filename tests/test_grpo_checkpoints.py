@@ -55,8 +55,13 @@ def test_resume_matches_uninterrupted_training(training_case, tmp_path):
                           '--verify-training-memory'])
     main(training_case + ['--out', str(first), '--steps', '2'])
     checkpoint = tmp_path / 'first-checkpoints' / 'step-000002'
-    main(training_case + ['--out', str(resumed), '--resume', str(checkpoint), '--steps', '4',
-                          '--verify-training-memory'])
+    with patch('sparsespec_rl.grpo.train.model_identity', side_effect=AssertionError('must reuse model hash')), \
+         patch('sparsespec_rl.grpo.train.sha256', side_effect=AssertionError('must reuse input hashes')):
+        main(training_case + ['--out', str(resumed), '--resume', str(checkpoint), '--steps', '4',
+                              '--verify-training-memory', '--trust-resume',
+                              '--rollout-batch-size', '8', '--inference-memory-gb', '5',
+                              '--gpu-memory-utilization', '0.5', '--max-model-len', '64',
+                              '--prefill-chunk-size', '32'])
     full_rows = [json.loads(line) for line in full.read_text().splitlines()]
     assert 'checkpoint' not in full_rows[0]
     resumed_rows = [json.loads(line) for line in resumed.read_text().splitlines()]
@@ -82,6 +87,12 @@ def test_resume_matches_uninterrupted_training(training_case, tmp_path):
     prior_run = json.loads(first.read_text().splitlines()[0])['run']
     assert resumed_rows[0]['run']['run_id'] == prior_run['run_id']
     assert len(resumed_rows[0]['run']['segments']) == 2
+    segment = resumed_rows[0]['run']['segments'][-1]
+    assert segment['input_fingerprints_reused'] is True
+    assert segment['resume_execution_changes']['rollout_batch_size'] == dict(previous=None, current=8)
+    assert segment['resume_execution_changes']['inference_memory_gb'] == dict(previous=8, current=5)
+    assert resumed_state['config']['rollout_batch_size'] == 8
+    assert segment['resume_execution_changes']['prefill_chunk_size'] == dict(previous=None, current=32)
     from sparsespec_rl.analysis.training import load_runs
 
     combined = load_runs([first, resumed])
@@ -93,6 +104,9 @@ def test_resume_matches_uninterrupted_training(training_case, tmp_path):
                               '--steps', '4', '--temperature', '0.5'])
     with pytest.raises(ValueError, match='dataset'):
         load_checkpoint(checkpoint, config=full_state['config'], data_sha256='changed')
+    with pytest.raises(ValueError, match='learning_rate'):
+        load_checkpoint(checkpoint, config=dict(full_state['config'], learning_rate=0.5),
+                        data_sha256=None, trust_files=True)
 
 
 def test_failed_checkpoint_is_not_published(tmp_path):

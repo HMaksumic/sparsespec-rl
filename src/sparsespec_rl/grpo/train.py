@@ -209,6 +209,8 @@ def main(argv=None):
     parser.add_argument("--run-name", help="label used in comparison reports")
     parser.add_argument("--export", type=Path, help="new directory for the trained checkpoint")
     parser.add_argument("--resume", type=Path, help="completed step-NNNNNN checkpoint directory")
+    parser.add_argument('--trust-resume', action='store_true',
+                        help='reuse saved input fingerprints instead of rehashing model/data/calibration files')
     parser.add_argument("--checkpoint-dir", type=Path, help="defaults to OUT-stem-checkpoints")
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--controller-model", type=Path, help="async window calibration JSON for adaptive")
@@ -218,6 +220,7 @@ def main(argv=None):
     parser.add_argument("--prompts-per-step", type=int, default=2)
     parser.add_argument("--group-size", type=int, default=4)
     parser.add_argument('--rollout-batch-size', type=int, help='maximum simultaneous requests; complete GRPO groups are still collected')
+    parser.add_argument('--prefill-chunk-size', type=int, help='native prefill chunk size; bounds temporary sampling buffers')
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=1e-6)
     parser.add_argument("--clip-epsilon", type=float, default=0.2)
@@ -239,9 +242,13 @@ def main(argv=None):
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.25)
     args = parser.parse_args(argv)
 
+    if args.trust_resume and not args.resume:
+        parser.error('--trust-resume requires --resume')
+
     positive = (args.temperature, args.learning_rate, args.max_grad_norm, args.inference_memory_gb)
     if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.checkpoint_every) < 1
             or args.group_size < 2 or (args.rollout_batch_size is not None and args.rollout_batch_size < 1)
+            or (args.prefill_chunk_size is not None and args.prefill_chunk_size < 1)
             or not all(isfinite(x) and x > 0 for x in positive)
             or not 0 < args.clip_epsilon < 1 or not isfinite(args.beta) or args.beta < 0
             or not 0 < args.budget <= 1 or args.controller_window < 1 or args.max_model_len < 1
@@ -269,13 +276,26 @@ def main(argv=None):
             window_controller_factory(args.controller_model, budget=args.budget, k=args.draft_length,
                                       minimum=args.min_budget, window=args.controller_window)
         config = training_config(args)
-        print('GRPO stage: fingerprint base checkpoint and data', flush=True)
-        base_model = model_identity(args.model)
-        config['base_model_sha256'] = base_model['sha256']
-        config['controller_sha256'] = (sha256(args.controller_model.read_bytes()).hexdigest()
-                                       if args.controller_model else None)
-        data_sha256 = sha256(args.data.read_bytes()).hexdigest()
-        checkpoint = load_checkpoint(args.resume, config=config, data_sha256=data_sha256) if args.resume else None
+        if args.trust_resume:
+            print(f'GRPO stage: load trusted checkpoint {args.resume} '
+                  '(read optimizer state; reuse saved input fingerprints)', flush=True)
+            checkpoint = load_checkpoint(args.resume, config=config, data_sha256=None, trust_files=True)
+            config['base_model_sha256'] = checkpoint['config']['base_model_sha256']
+            config['controller_sha256'] = checkpoint['config'].get('controller_sha256')
+            base_model = dict(path=str(Path(args.model).resolve()), sha256=config['base_model_sha256'])
+            data_sha256 = checkpoint['data_sha256']
+        else:
+            print('GRPO stage: fingerprint base checkpoint and data', flush=True)
+            base_model = model_identity(args.model)
+            config['base_model_sha256'] = base_model['sha256']
+            config['controller_sha256'] = (sha256(args.controller_model.read_bytes()).hexdigest()
+                                           if args.controller_model else None)
+            data_sha256 = sha256(args.data.read_bytes()).hexdigest()
+            if args.resume:
+                print(f'GRPO stage: load checkpoint optimizer state {args.resume}', flush=True)
+            checkpoint = load_checkpoint(args.resume, config=config, data_sha256=data_sha256) if args.resume else None
+        if checkpoint and checkpoint.get('resume_execution_changes'):
+            print('GRPO resume execution changes: ' + json.dumps(checkpoint['resume_execution_changes']), flush=True)
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     if checkpoint and args.steps <= checkpoint['step']:
