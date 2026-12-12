@@ -157,6 +157,21 @@ def test_completed_step_journal_survives_checkpoint_quota_failure(training_case,
     assert 'checkpoint' not in recovered[0]['rows'][-1]
 
 
+def test_legacy_checkpoint_defaults_to_no_score_sharing(training_case, tmp_path):
+    out = tmp_path / 'legacy.jsonl'
+    main(training_case + ['--out', str(out), '--steps', '1'])
+    checkpoint = tmp_path / 'legacy-checkpoints/step-000001'
+    state = torch.load(checkpoint / 'trainer.pt', weights_only=True)
+    current = dict(state['config'])
+    state['config'].pop('score_share')
+    state['config'].pop('score_share_own_first')
+    torch.save(state, checkpoint / 'trainer.pt')
+    restored = load_checkpoint(checkpoint, config=current, data_sha256=state['data_sha256'])
+    assert restored['step'] == 1
+    with pytest.raises(ValueError, match='score_share'):
+        load_checkpoint(checkpoint, config=dict(current, score_share=7), data_sha256=state['data_sha256'])
+
+
 def test_login_preflight_checks_real_inputs_without_cuda_or_weight_loading(training_case, tmp_path, capsys):
     from transformers import AutoModelForCausalLM
 

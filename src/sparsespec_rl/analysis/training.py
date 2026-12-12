@@ -75,6 +75,8 @@ def summarize(item):
     def peak(values):
         return max((v for v in values if v is not None), default=None)
     return dict(label=item['label'], run_id=item['run_id'], backend=run['parameters']['backend'],
+                score_share=run['parameters'].get('score_share', 1),
+                score_share_own_first=run['parameters'].get('score_share_own_first', 2),
                 seed=run['parameters'].get('seed'), data_sha256=run.get('data_sha256'),
                 base_model_sha256=run.get('base_model', {}).get('sha256'),
                 controller_sha256=run.get('controller_sha256'),

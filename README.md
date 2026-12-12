@@ -61,6 +61,11 @@ slurm/job.sbatch    generic GPU job template for Engaging
 
 ## GRPO through the shared inference API
 
+The optional [draft-selection score-sharing arm](docs/grpo-score-sharing.md)
+uses `--backend fixed --score-share 7 --score-share-own-first 2`. It ports the
+teammate's groups-of-seven source-layer selection while retaining the L40S GRPO
+profile. Start this arm from original Qwen with a separate run/checkpoint directory.
+
 The trainer owns rewards, scoring, loss, optimizer steps and policy versions.
 All GPU rollout modes (`dense`, `fixed`, `adaptive`, `vllm`) use the shared
 `generate()` / `load_weights()` API and keep the engine resident across updates.

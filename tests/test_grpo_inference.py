@@ -123,3 +123,18 @@ def test_backend_selection_uses_shared_factory(mode, limit, tmp_path):
         assert create.call_args.kwargs['controller_window'] == 8
         assert create.call_args.kwargs['num_min_budget'] == 192
         assert create.call_args.kwargs['async_cpu'] is True
+
+
+def test_fixed_training_installs_requested_score_sharing():
+    args = SimpleNamespace(backend='fixed', model='/base', max_model_len=8192,
+                           prompts_per_step=8, group_size=8, rollout_batch_size=4,
+                           inference_memory_gb=6, budget=.05, draft_length=6, min_budget=192,
+                           controller_window=8, profile_dir=None, prefill_chunk_size=64,
+                           score_share=7, score_share_own_first=2)
+    with patch('sparsespec_rl.inference.create_inference_backend') as create:
+        create_rollout_backend(args, 'base')
+    assert create.call_args.args[0] == 'sparsespec_fixed'
+    assert create.call_args.kwargs['score_share'] == 7
+    assert create.call_args.kwargs['score_share_own_first'] == 2
+    assert create.call_args.kwargs['budget_ratio'] == .05
+    assert create.call_args.kwargs['max_batch_size'] == 4

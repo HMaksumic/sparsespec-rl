@@ -13,7 +13,7 @@ def inference_summary(metrics):
     accepted = sum(b.get('accepted', 0) for b in budgets.values())
     committed = sum(b.get('committed', 0) for b in budgets.values())
     verified = committed - accepted
-    return dict(drafted_tokens=drafted, accepted_tokens=accepted,
+    return dict(score_sharing=metrics.get('score_sharing'), drafted_tokens=drafted, accepted_tokens=accepted,
                 sampler_committed_tokens=committed, verified_requests=verified,
                 acceptance_rate=accepted / drafted if drafted else None,
                 sampler_tau=committed / verified if verified else None,

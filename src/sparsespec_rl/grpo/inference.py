@@ -81,6 +81,8 @@ def create_rollout_backend(args, version):
                       max_mem_per_rank=args.inference_memory_gb, num_min_budget=args.min_budget)
         if getattr(args, 'prefill_chunk_size', None) is not None:
             config['chunk_size'] = args.prefill_chunk_size
+        if getattr(args, 'score_share', 1) > 1:
+            config.update(score_share=args.score_share, score_share_own_first=args.score_share_own_first)
         if args.backend in ('fixed', 'adaptive'):
             from ..controller.base import FixedController
             from ..inference.window_integration import window_controller_factory

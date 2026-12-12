@@ -223,6 +223,10 @@ def main(argv=None):
     parser.add_argument("--group-size", type=int, default=4)
     parser.add_argument('--rollout-batch-size', type=int, help='maximum simultaneous requests; complete GRPO groups are still collected')
     parser.add_argument('--prefill-chunk-size', type=int, help='native prefill chunk size; bounds temporary sampling buffers')
+    parser.add_argument('--score-share', type=int, default=1,
+                        help='fixed SparseSpec draft selection sharing group size; 1 disables sharing')
+    parser.add_argument('--score-share-own-first', type=int, default=2,
+                        help='initial layers that keep their own draft selection')
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=1e-6)
     parser.add_argument("--clip-epsilon", type=float, default=0.2)
@@ -246,6 +250,10 @@ def main(argv=None):
 
     if args.trust_resume and not args.resume:
         parser.error('--trust-resume requires --resume')
+    if args.score_share < 1 or args.score_share_own_first < 0:
+        parser.error('invalid score-sharing group/leading-layer count')
+    if args.score_share > 1 and args.backend != 'fixed':
+        parser.error('--score-share requires --backend fixed')
 
     positive = (args.temperature, args.learning_rate, args.max_grad_norm, args.inference_memory_gb)
     if (min(args.steps, args.prompts_per_step, args.epochs, args.min_budget, args.checkpoint_every) < 1

@@ -35,3 +35,15 @@ def test_small_smoke_memory_and_context_configuration(tmp_path):
     data = tmp_path / 'data'
     smoke.write_data(data)
     assert len(json.loads(data.read_text())['prompt'][0]['content']) > 192
+
+
+def test_shared_smoke_requires_observed_sharing_in_both_steps(tmp_path):
+    (tmp_path / 'checkpoint.json').write_text(json.dumps(dict(step=2)))
+    shared = dict(stride=7, layers=28, rows=[0, 1, 5, 12, 19, 25])
+    rows = [dict(updated=True, next_policy='B', inference_metrics=dict(score_sharing=shared)),
+            dict(updated=True, rollout_policy='B', checkpoint=str(tmp_path),
+                 inference_metrics=dict(score_sharing=shared))]
+    smoke.validate_rows(rows, score_share=7)
+    rows[1]['inference_metrics'] = {}
+    with pytest.raises(RuntimeError, match='not observed'):
+        smoke.validate_rows(rows, score_share=7)

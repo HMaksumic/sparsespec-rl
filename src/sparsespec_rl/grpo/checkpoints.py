@@ -24,6 +24,7 @@ RESUME_OVERRIDES = {'out', 'export', 'resume', 'steps', 'checkpoint_dir',
 RESUME_EXECUTION_OVERRIDES = {'rollout_batch_size', 'inference_memory_gb',
                               'gpu_memory_utilization', 'max_model_len', 'prefill_chunk_size'}
 INPUT_FINGERPRINT_FIELDS = {'base_model_sha256', 'controller_sha256'}
+LEGACY_CONFIG_DEFAULTS = {'score_share': 1, 'score_share_own_first': 2}
 
 
 def training_config(args):
@@ -130,7 +131,8 @@ def load_checkpoint(path, *, config, data_sha256, trust_files=False):
         raise ValueError('resume dataset contents differ from the checkpoint')
     ignored = RESUME_EXECUTION_OVERRIDES | (INPUT_FINGERPRINT_FIELDS if trust_files else set())
     changed = sorted(key for key in config.keys() | state['config'].keys()
-                     if key not in ignored and config.get(key) != state['config'].get(key))
+                     if key not in ignored and config.get(key, LEGACY_CONFIG_DEFAULTS.get(key))
+                     != state['config'].get(key, LEGACY_CONFIG_DEFAULTS.get(key)))
     if changed:
         raise ValueError(f'resume training settings differ: {", ".join(changed)}')
     state.update(manifest)

@@ -26,10 +26,16 @@ class SparseSpec:
                  max_model_len=4096, mode="sparsespec_fixed", controller=None,
                  controller_profile=None, trace=False, cohort=False,
                  window_controller_factory=None, controller_window=8,
-                 num_min_budget=128, profile_dir=None, chunk_size=None):
+                 num_min_budget=128, profile_dir=None, chunk_size=None,
+                 score_share=1, score_share_own_first=2):
         # Accept the controller owner's object or reconstruct it from measured
         # calibration. Do not silently substitute synthetic phase-cost estimates.
         aggregate = window_controller_factory is not None
+        if (not isinstance(score_share, int) or isinstance(score_share, bool) or score_share < 1
+                or not isinstance(score_share_own_first, int) or score_share_own_first < 0):
+            raise ValueError('score sharing requires a positive integer stride and nonnegative own-first count')
+        if score_share > 1 and mode == 'sparsespec_dense':
+            raise ValueError('score sharing applies only to sparse drafting')
         if chunk_size is not None and (not isinstance(chunk_size,int) or isinstance(chunk_size,bool) or chunk_size<1):
             raise ValueError('chunk_size must be a positive integer')
         if aggregate and (mode not in ('sparsespec_fixed', 'sparsespec_adaptive')
@@ -93,8 +99,20 @@ class SparseSpec:
             # Uniform profiling requires whole prompts to prefill together, then
             # aligned k-draft/verify cohorts. Normal native admission is unchanged.
             self.config['chunk_size'] = max_model_len
+        # Install before constructing the model/pool/CUDA graphs. Captured
+        # kernels then omit non-source score work throughout this engine's life.
+        if score_share > 1:
+            from .score_sharing import score_share_scope
+            self._score_share_scope = score_share_scope(score_share, score_share_own_first)
+        else:
+            self._score_share_scope = nullcontext(None)
+        self.score_share_state = self._score_share_scope.__enter__()
         start = time.perf_counter()
-        self._run([])
+        try:
+            self._run([])
+        except BaseException:
+            self._score_share_scope.__exit__(None, None, None)
+            raise
         self.load_s = time.perf_counter() - start
 
     def _run(self, requests, **sampling):
@@ -160,7 +178,8 @@ class SparseSpec:
                 stop = next((i for i, t in enumerate(tokens) if t in eos), None)
                 responses.append(Response(tokens if stop is None else tokens[:stop + 1],
                                               "length" if stop is None else "eos"))
-            return responses, {**self.runtime["metrics"], "backend": self.mode,
+            sharing = dict(score_sharing=self.score_share_state) if self.score_share_state else {}
+            return responses, {**self.runtime["metrics"], **sharing, "backend": self.mode,
                 "kv_pool_tokens": self.runtime['kv_pool'].capacity,
                 "model_load_s": self.load_s, "peak_gpu_memory_bytes": self.torch.cuda.max_memory_allocated(),
                 **{k: v for k, v in self.config.items() if k != "model_name"}}
@@ -182,6 +201,11 @@ class SparseSpec:
 
     def close(self):
         # Upstream cache metadata is process-global; use a fresh process to switch engines.
-        self.runtime.clear()
-        gc.collect()
-        self.torch.cuda.empty_cache()
+        try:
+            self.runtime.clear()
+            gc.collect()
+            self.torch.cuda.empty_cache()
+        finally:
+            if self._score_share_scope is not None:
+                self._score_share_scope.__exit__(None, None, None)
+                self._score_share_scope = None
