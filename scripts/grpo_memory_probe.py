@@ -192,7 +192,8 @@ def main(argv=None):
     parser.add_argument('--data', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     for arm in ARMS:
-        parser.add_argument(f'--resume-{arm}', type=Path, required=True)
+        parser.add_argument(f'--resume-{arm}', type=Path)
+    parser.add_argument('--backends', nargs='+', choices=ARMS, default=list(ARMS))
     parser.add_argument('--controller-model', type=Path, required=True)
     parser.add_argument('--concurrency', type=int, default=8)
     parser.add_argument('--max-new-tokens', type=int, default=4096)
@@ -202,6 +203,9 @@ def main(argv=None):
     parser.add_argument('--min-free-gib', type=float, default=1)
     parser.add_argument('--worker', choices=ARMS, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    for arm in ((args.worker,) if args.worker else args.backends):
+        if getattr(args, f'resume_{arm}') is None:
+            parser.error(f'--resume-{arm} is required when probing {arm}')
     if min(args.concurrency, args.max_new_tokens, args.max_model_len, args.prefill_chunk_size) < 1:
         parser.error('request and token counts must be positive')
     if args.inference_memory_gb <= 0 or args.min_free_gib < 0:
@@ -211,7 +215,7 @@ def main(argv=None):
     args.out.mkdir(parents=True, exist_ok=False)
     results = {}
     original = list(sys.argv[1:] if argv is None else argv)
-    for arm in ARMS:
+    for arm in args.backends:
         directory = args.out / arm
         directory.mkdir()
         print(f'PROBE stage: isolated worker {arm}', flush=True)

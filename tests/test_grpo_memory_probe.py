@@ -19,7 +19,8 @@ def test_full_fixture_requires_concurrency_length_and_margin():
     assert 'headroom' in probe.verdict(**dict(args, phases=[dict(estimated_peak_free_bytes=0)]))[0]
 
 
-def test_worker_failure_does_not_hide_other_backend_results(tmp_path, monkeypatch):
+@pytest.mark.parametrize('backends', [probe.ARMS, ('dense', 'adaptive')])
+def test_worker_failure_does_not_hide_other_backend_results(tmp_path, monkeypatch, backends):
     import subprocess
     import json
     from types import SimpleNamespace
@@ -32,14 +33,15 @@ def test_worker_failure_does_not_hide_other_backend_results(tmp_path, monkeypatc
         return SimpleNamespace(returncode=int(arm == 'fixed'))
     monkeypatch.setattr(subprocess, 'run', run)
     args = ['--model', 'base', '--data', 'data.jsonl', '--out', str(tmp_path / 'probe'),
-            '--controller-model', 'calibration.json']
-    for arm in probe.ARMS:
+            '--controller-model', 'calibration.json', '--backends', *backends]
+    for arm in backends:
         args.extend([f'--resume-{arm}', f'{arm}-checkpoint'])
-    assert probe.main(args) == 1
-    assert calls == list(probe.ARMS)
+    failed = 'fixed' in backends
+    assert probe.main(args) == int(failed)
+    assert calls == list(backends)
     summary = json.loads((tmp_path / 'probe/summary.json').read_text())
     assert summary['status'] == 'complete'
-    assert not summary['passed']
+    assert summary['passed'] == (not failed)
     assert summary['backends']['adaptive']['passed']
 
 

@@ -7,7 +7,7 @@ import pytest
 torch = pytest.importorskip('torch')
 pytest.importorskip('transformers')
 
-from sparsespec_rl.grpo.rollouts import Generation, response_logprobs
+from sparsespec_rl.grpo.rollouts import Generation, response_logprobs, _chunked_logprobs
 from sparsespec_rl.grpo.train import verify_training_memory
 
 
@@ -36,6 +36,43 @@ def test_cross_entropy_matches_original_logprobs_and_gradients(temperature):
     actual_grad, = torch.autograd.grad((scores * weights).sum(), model.table)
     expected_grad, = torch.autograd.grad((expected * weights).sum(), model.table)
     torch.testing.assert_close(actual_grad, expected_grad, rtol=1e-5, atol=2e-6)
+
+
+@pytest.mark.parametrize('temperature', [0.7, 1.0, 2.0])
+@pytest.mark.parametrize('dtype', [torch.float32, torch.bfloat16])
+def test_chunked_scoring_preserves_values_and_weighted_gradients(temperature, dtype):
+    # Include multiple chunks and a partial final chunk, with zero and negative
+    # output gradients as produced by GRPO advantages and clipped objectives.
+    torch.manual_seed(9)
+    logits = (torch.randn(259, 257) * 3).to(dtype).requires_grad_()
+    actions = torch.randint(257, (259,))
+    weights = torch.randn(259)
+    weights[::5] = 0
+    actual = _chunked_logprobs(logits, actions, temperature)
+    expected = -torch.nn.functional.cross_entropy(logits.float() / temperature, actions, reduction='none')
+    torch.testing.assert_close(actual, expected, rtol=1e-5, atol=2e-6)
+    actual_grad, = torch.autograd.grad((actual * weights).sum(), logits)
+    expected_grad, = torch.autograd.grad((expected * weights).sum(), logits)
+    torch.testing.assert_close(actual_grad, expected_grad, rtol=1e-5, atol=2e-6)
+    with torch.no_grad():
+        untracked = _chunked_logprobs(logits, actions, temperature)
+    torch.testing.assert_close(untracked, expected.detach(), rtol=1e-5, atol=2e-6)
+
+
+def test_bf16_scoring_does_not_retain_fp32_vocabulary_matrices():
+    logits = torch.randn(259, 257, dtype=torch.bfloat16, requires_grad=True)
+    actions = torch.randint(257, (259,))
+    saved = []
+    def pack(tensor):
+        saved.append((tensor.dtype, tuple(tensor.shape)))
+        return tensor
+    with torch.autograd.graph.saved_tensors_hooks(pack, lambda tensor: tensor):
+        scores = _chunked_logprobs(logits, actions, 1.0)
+    assert saved
+    assert not any(dtype == torch.float32 and len(shape) == 2 and shape[-1] == 257
+                   for dtype, shape in saved)
+    scores.sum().backward()
+    assert torch.isfinite(logits.grad).all()
 
 
 def test_memory_probe_leaves_policy_and_rng_unchanged():

@@ -29,6 +29,18 @@ reliability. It does not accumulate all 64 production responses or write a full
 checkpoint. Original GRPO runs retain eight prompts and eight samples per step;
 only resource/scheduling settings are being tested here.
 
+Selected arms can be tested with `--backends dense adaptive`; only their
+`--resume-dense` / `--resume-adaptive` arguments are then required. This avoids
+needing the deleted step-10 fixed checkpoint after its successful step-20 save.
+
+Training scoring now uses 128-token chunks with non-reentrant activation
+checkpointing around rowwise cross entropy. It recomputes those scoring chunks
+during backward instead of retaining full-response FP32 log-softmax matrices.
+The HF forward still emits its response logits; this is a reduction in scoring
+temporaries, not a claim of eliminating the whole response-vocabulary tensor.
+The same probe must pass the headroom criterion before recommending long runs;
+successful execution with a failed margin check is not a memory-safety pass.
+
 After syncing code, submit directly on the cluster. No login-node model hash or
 optimizer load runs before `sbatch`:
 
