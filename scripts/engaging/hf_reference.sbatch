@@ -19,7 +19,7 @@
 #SBATCH --output=logs/%x-%j.out
 set -uo pipefail
 SSRL_SELF=scripts/engaging/hf_reference.sbatch
-export SSRL_GPU_PATTERN=${SSRL_GPU_PATTERN:-"H200|H100 80GB HBM3|H100 SXM|B200"}  # accuracy only, so any 80 GB+ GPU
+export SSRL_GPU_PATTERN=${SSRL_GPU_PATTERN:-"H200|H100|B200"}  # accuracy only: any of these (all >= 80 GB) will do
 # shellcheck disable=SC1091
 source "${SLURM_SUBMIT_DIR}/scripts/engaging/lib.sh"
 ssrl_job_start
