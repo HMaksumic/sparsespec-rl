@@ -18,7 +18,8 @@ patched at runtime. Baseline: S3R (He et al., arXiv 2610.13202), reproduced on o
   a power of two), and finer CUDA-graph sizes (padding 31% → 10%).
 - **Outputs are unchanged.** Verification is exact, so only speed should change. Measured: answer accuracy
   within ±1 point of stock for every configuration (all 95% intervals include 0), same response lengths and
-  truncation rates. Greedy outputs diverge from dense only where dense diverges from itself across batch sizes.
+  truncation rates. In greedy decoding, changing only the drafts perturbs outputs far less than batch shape
+  perturbs dense decoding against itself.
 - **Novelty.** Reusing token selections across layers is known for sparse attention (TidalDecode, OmniKV,
   IndexCache). Choosing draft tokens from verification scores is known for self-speculative decoding (SparseSpec,
   SparseSpec-L). We found no work that combines them, i.e. that shares verification-derived draft selections
