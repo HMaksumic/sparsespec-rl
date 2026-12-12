@@ -28,7 +28,7 @@ patched at runtime. Baseline: S3R (He et al., arXiv 2610.13202), reproduced on o
 
 **Still running** (queued on the cluster, results to be added): one job measuring the recommended configuration
 (pool + graphs + sharing every 4 layers at batch 256) against stock and dense in 4 same-GPU blocks, including a
-sharing stride of 7; and a greedy-exactness check of score sharing. See [Pending](#pending).
+sharing stride of 7. See [Pending](#pending).
 
 ## 1. Background
 
@@ -218,11 +218,25 @@ Every accuracy interval includes zero; mean lengths differ by at most 125 tokens
 includes zero too.
 
 **Greedy exactness.** With temperature 0, speculative output should equal dense greedy output token for token.
-It does not, from as early as token 12, but neither does dense against itself: dense at batch 1 vs dense at batch 8
-diverges at positions {12, 40, 61, 113, 131, 151, 226, 567}, and stock sparse vs dense at {12, 40, 61, 113, 131, 151,
-252, 567}. The divergence is bf16 numerics that depend on batch shape, not the speculative sampler. Two sparse runs
-that differ only in their drafts (budget rotation vs fixed s) produced identical outputs for 6 of 8 prompts and
-diverged only after token 1,743. The same check for score sharing is pending.
+It never does exactly, but neither does dense decoding against itself: bf16 kernels round differently for
+different batch shapes, and greedy decoding turns a flipped near-tie into a different continuation. Two greedy
+runs on DAPO prompts (outputs ~1,900 tokens):
+
+| Pair | Prompts identical | First divergence |
+|---|---|---|
+| Dense batch 1 vs dense batch 8 (Dec 1) | 0 / 8 | tokens 12–567 |
+| Stock sparse vs dense batch 8 (Dec 1) | 0 / 8 | the same positions as the row above, 7 of 8 |
+| Stock sparse, budget rotation vs fixed s (only drafts differ, Dec 1) | 6 / 8 | after token 1,743 |
+| Dense batch 1 vs dense batch 16 (Dec 11) | 0 / 16 | tokens 11–367 |
+| Sharing /2 vs sharing /4 (only drafts differ, Dec 11) | 0 / 16 | 15 of 16 after token 1,087 |
+| Sharing (with finer graphs) vs stock sparse (Dec 11) | 0 / 16 | from token 4 |
+
+Changing only the drafts (rotation, or the sharing stride) moves greedy outputs far less than changing the batch
+shape moves dense decoding, which is what exact verification predicts. The early divergence between the sharing
+runs and stock appears in sharing /2 and /4 at the same positions (12 of 16), so it comes from what both share:
+the finer CUDA graphs, which change the padded matrix shapes and hence the rounding. We did not run the control
+that would confirm this directly (stock with finer graphs, no sharing). The distributional check above (accuracy,
+length) is the stronger evidence that outputs are unchanged.
 
 ### 6.5 Overheads
 
@@ -275,12 +289,11 @@ Queued on Engaging since 2026-12-11 12:15 (the GPU queue had ~480 waiting H200 j
 - `opt_final`: 4 blocks on one GPU each; per block dense, stock, pool + graphs, and pool + graphs with sharing /2,
   /4, /7, all at batch 256. Gives the headline with a confidence interval, the recommended configuration, the
   same-run speedup over dense, and the stride-7 point of the cost model.
-- `exact_opt`: greedy outputs of sharing /2 and /4 vs stock sparse, dense, and dense at batch 1.
 
 To update this report when they finish:
 
 ```bash
-bash scripts/engaging/pull_results.sh opt_final/<id> && bash scripts/engaging/pull_results.sh exact_opt/<id>
+bash scripts/engaging/pull_results.sh opt_final/<id>
 python scripts/make_report.py --out docs/reports/figures/rollout-opt \
   --runs results/remote/engaging/results/opt_ablation/20261210-2138 \
          results/remote/engaging/results/opt_system/20261210-2139 \
@@ -289,7 +302,6 @@ python scripts/make_report.py --out docs/reports/figures/rollout-opt \
   --gt results/remote/engaging/data/dapo_gt_seed0_1.json \
   --exclude opt_system/20261210-2139/rep2_base opt_system/20261210-2139/rep3_full_s4
 python scripts/analyze_opt.py results/remote/engaging/results/opt_final/<id>
-python scripts/exactness.py results/remote/engaging/results/exact_opt/<id>
 ```
 
 ## Reproduce
@@ -306,4 +318,6 @@ python scripts/analyze_quality.py <run> --gt results/remote/engaging/data/dapo_g
 ```
 
 Runs: `results/opt_ablation/20261210-2138` (6 configurations × 2 blocks), `results/opt_system/20261210-2139`
-(4 × 3), `results/controller_v2/20261201-v2` (dense reference), `results/exactness/20261201-control`.
+(4 × 3), `results/controller_v2/20261201-v2` (dense reference), `results/exactness/20261201-control` and
+`results/exact_opt/20261211-1214` (greedy exactness; run `scripts/exactness.py` on the cluster, it reads absolute
+result paths).
