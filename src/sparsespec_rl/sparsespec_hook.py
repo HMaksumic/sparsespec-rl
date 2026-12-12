@@ -20,6 +20,13 @@ iterations < i only (completed windows go through ``CausalityGuard.observe``), a
 only affects draft cycles that start after iteration i's verifications. The acceptance
 rule (SparseSpec's RejectionSampler) is never touched.
 
+Draft length. Every ``log_throughput_metrics`` call is also counted as a (drafted,
+accepted) pair, so per-position acceptance can be measured at any ``--spec_stride``
+(summary ``accept_hist``). An optional draft-length controller
+(:mod:`sparsespec_rl.controller.draft_length`) runs in shadow mode: it decides a k at
+every window start from the same pre-window state and learns from completed windows'
+pairs, and its choices are only logged (``k_decision`` rows); the engine keeps its k.
+
 :func:`install` monkeypatches the class in place; nothing in the SparseSpec checkout
 changes. It is used by ``scripts/engaging/ssrl_run.py``.
 """
@@ -29,6 +36,7 @@ from __future__ import annotations
 import importlib
 import json
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
@@ -104,10 +112,16 @@ class SpecSchedulerHook:
     """State shared by the patched methods of one SpecScheduler instance."""
 
     def __init__(self, controller: Controller, window: int = 8, log_path: str | Path | None = None,
-                 clock: Callable[[], float] = time.perf_counter):
+                 clock: Callable[[], float] = time.perf_counter, k_controller: Any = None):
         if window < 1:
             raise ValueError("window must be >= 1")
         self.guard = CausalityGuard(controller)
+        self.k_controller = k_controller  # shadow DraftLengthController (decide(state, s) / observe(window, hist))
+        self.k_engine: int | None = None  # sched.spec_stride, read at the first iteration
+        self.k_decisions: list[dict[str, Any]] = []
+        self.accept_hist: Counter = Counter()  # (drafted, accepted) per log_throughput_metrics call, whole run
+        self._win_hist: Counter = Counter()
+        self.verify_calls = 0
         self.window = window
         self.log_path = Path(log_path) if log_path else None
         self.clock = clock
@@ -127,6 +141,10 @@ class SpecSchedulerHook:
     def before_update(self, sched) -> tuple[dict, float]:
         """Decide (at window starts) and apply the budget; snapshot the pre-iteration state."""
         t_in = self.clock()
+        if self.k_engine is None:
+            self.k_engine = _int_or_none(getattr(sched, "spec_stride", None))
+            if self.k_controller is not None and self.k_engine is not None:
+                self.k_controller.k_engine = self.k_engine  # only positions up to the engine's k are observable
         # One pass over the requests: this runs every iteration, on the host's critical path.
         # With --async_cpu a request is verified by update_requests while it is STALL.
         verifying = "STALL" if getattr(sched, "async_on", False) else "VERIFY"
@@ -163,14 +181,27 @@ class SpecSchedulerHook:
             self.decisions.append({"window": w, "iteration": self._iter, "batch_size": state.batch_size,
                                    "kv_tokens": state.kv_tokens, "budget": budget_label(d.budget),
                                    "reason": d.reason, "predicted": dict(d.predicted), "t_decide_s": t_decide})
+            if self.k_controller is not None:
+                t0 = self.clock()
+                kd = self.k_controller.decide(state, self._budget)
+                t_k = self.clock() - t0
+                t_decide += t_k
+                self.k_decisions.append({"window": w, "iteration": self._iter, "batch_size": state.batch_size,
+                                         "kv_tokens": state.kv_tokens, "budget": self._budget, "k": kd.k,
+                                         "k_engine": self.k_engine, "reason": kd.reason,
+                                         "predicted": dict(kd.predicted), "t_decide_s": t_k})
         self._acc = {"drafted": 0, "accepted": 0, "committed": 0}
         self._t_before = self.clock() - t_in
         return snap, t_decide
 
     def on_verified(self, num_total_spec_tokens: int, num_acc_spec_tokens: int, num_acc_tokens: int) -> None:
-        self._acc["drafted"] += int(num_total_spec_tokens)
-        self._acc["accepted"] += int(num_acc_spec_tokens)
+        d, a = int(num_total_spec_tokens), int(num_acc_spec_tokens)
+        self._acc["drafted"] += d
+        self._acc["accepted"] += a
         self._acc["committed"] += int(num_acc_tokens)
+        self.verify_calls += 1
+        self.accept_hist[(d, a)] += 1
+        self._win_hist[(d, a)] += 1
 
     def after_update(self, sched, snap: dict, t_decide: float) -> None:
         now = self.clock()
@@ -211,6 +242,9 @@ class SpecSchedulerHook:
         )
         self.guard.observe(r)
         self.windows.append(r)
+        hist, self._win_hist = self._win_hist, Counter()
+        if self.k_controller is not None:
+            self.k_controller.observe(first.window, hist)
 
     def finish(self, meta: dict | None = None) -> dict:
         if self._win and self._iter % self.window != 0:
@@ -222,14 +256,27 @@ class SpecSchedulerHook:
         stats = getattr(self.guard.controller, "stats", None)
         if callable(stats):
             out["controller_stats"] = stats()
+        out["k_engine"] = self.k_engine
+        out["accept_hist"] = {f"{d}:{a}": n for (d, a), n in sorted(self.accept_hist.items())}
+        # calls per verifying request: 1.0 means log_throughput_metrics reports one request at a time,
+        # so accept_hist is per request; less means batch totals (then use single-verify iterations)
+        verifying = sum(i.n_verify for i in self.iterations)
+        out["verify_calls"] = self.verify_calls
+        out["verify_calls_per_request"] = self.verify_calls / verifying if verifying else None
+        if self.k_controller is not None:
+            out["k_controller"] = getattr(self.k_controller, "name", type(self.k_controller).__name__)
+            out["k_controller_stats"] = self.k_controller.stats()
         if meta:
             out["meta"] = meta
-        write_log(self.log_path, self.iterations, self.decisions, out)
+        write_log(self.log_path, self.iterations, self.decisions, out,
+                  extra=[{"kind": "k_decision", **d} for d in self.k_decisions])
         return out
 
 
-def write_log(path: Path | None, iterations: list[IterationStats], decisions: list[dict], summary: dict) -> None:
-    """JSONL: one row per iteration, then the decisions, then the summary (kind = iteration|decision|summary)."""
+def write_log(path: Path | None, iterations: list[IterationStats], decisions: list[dict], summary: dict,
+              extra: list[dict] = ()) -> None:
+    """JSONL: one row per iteration, then the decisions, then ``extra`` rows (each with its own kind, e.g.
+    k_decision), then the summary (kind = iteration|decision|...|summary)."""
     if not path:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -238,6 +285,8 @@ def write_log(path: Path | None, iterations: list[IterationStats], decisions: li
             f.write(json.dumps({"kind": "iteration", **_jsonable(asdict(it))}) + "\n")
         for d in decisions:
             f.write(json.dumps({"kind": "decision", **d}) + "\n")
+        for row in extra:
+            f.write(json.dumps(row) + "\n")
         f.write(json.dumps({"kind": "summary", **_jsonable(summary)}) + "\n")
 
 
@@ -338,10 +387,12 @@ def summarize(iterations: list[IterationStats]) -> dict:
 
 
 def install(spec_scheduler_cls, controller_factory: Callable[[], Controller], window: int = 8,
-            log_path: str | Path | None = None, registry: list | None = None) -> None:
+            log_path: str | Path | None = None, registry: list | None = None,
+            k_controller_factory: Callable[[], Any] | None = None) -> None:
     """Patch ``spec_scheduler_cls`` so every instance is controlled and instrumented.
 
     ``registry`` (if given) collects each instance's hook, so the caller can ``finish`` it.
+    ``k_controller_factory`` (if given) adds a shadow draft-length controller to every hook.
     """
     orig_init = spec_scheduler_cls.__init__
     orig_update = spec_scheduler_cls.update_requests
@@ -349,7 +400,8 @@ def install(spec_scheduler_cls, controller_factory: Callable[[], Controller], wi
 
     def __init__(self, *a, **kw):
         orig_init(self, *a, **kw)
-        self._ssrl_hook = SpecSchedulerHook(controller_factory(), window=window, log_path=log_path)
+        self._ssrl_hook = SpecSchedulerHook(controller_factory(), window=window, log_path=log_path,
+                                            k_controller=k_controller_factory() if k_controller_factory else None)
         if registry is not None:
             registry.append(self._ssrl_hook)
 
@@ -373,6 +425,13 @@ def install(spec_scheduler_cls, controller_factory: Callable[[], Controller], wi
 def _status(req) -> str:
     s = getattr(req, "status", None)
     return getattr(s, "name", str(s))
+
+
+def _int_or_none(x) -> int | None:
+    try:
+        return int(x)
+    except (TypeError, ValueError):
+        return None
 
 
 def _jsonable(d: dict) -> dict:

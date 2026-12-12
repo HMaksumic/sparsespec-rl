@@ -1,0 +1,77 @@
+# Mechanism experiments: predictions, fixed before the runs
+
+Written 2026-12-12, before any of these plans ran: probe_smoke, mech_probe, exact_b1, opt_8b and opt_overlap
+(runner.py, commit 3574ba8 or later). The procedure is in docs/runbooks/2026-12-12-mechanism-jobs.md. The
+opt_final predictions are in 2026-12-11-opt-final-predictions.md.
+
+## Physical basis of the cost model (derived from model shapes, not fitted)
+
+Qwen3-1.7B has 28 layers, 8 KV heads and head dimension 128, in bf16. Per KV token and layer, K is 2 KiB and
+K+V is 4 KiB. The H200's peak HBM bandwidth is 4.8 TB/s. Both attention and the score kernel are memory-bound at
+these batch sizes, so:
+
+- **Attention.** Reads K+V in all 28 layers: 114.7 KB per token, a floor of 23.9 ns at peak bandwidth. The
+  measured dense decoding attention is 24.9 ns, and the fitted intercept of c(L) is 27.5 ns.
+- **Score kernel.** Re-reads K: 2 KiB per token per layer, a floor of 0.43 ns per scoring layer. The fitted
+  slope b = 0.81 ns implies about 53% of peak bandwidth.
+
+Qwen3-8B has 36 layers with the same 8 KV heads and head dimension 128, so its per-layer bytes are identical.
+
+## 1. Kernel-level costs (mech_probe kern_* cells; scripts/analyze_kernels.py)
+
+- **P1.1.** The score kernel costs between 0.43 and 0.81 ns per verify-KV token per scoring layer, in every
+  kern_* cell. The low end is the roofline floor; the high end is the fitted b.
+- **P1.2.** The per-layer score cost is the same at L = 28, 15, 9 and 6, within ±15% of the kern_base value.
+  This is the linearity assumption of c(L), now tested on kernel time.
+- **P1.3.** (score + top-k) / L, called b_kernel, lies in [0.64, 0.99] ns, the bootstrap 95% interval of b
+  from the iteration-level fit.
+- **P1.4.** The attention coefficient per verify-KV token is the same in every sparse arm within ±10%. It lies
+  between 23.9 and 30 ns.
+- **P1.5.** The eager cells (kern_base_eager, kern_s4_eager) agree with their graph counterparts within ±10% on
+  the score and attention coefficients.
+
+## 2. Exactness at batch 1 (exact_b1; scripts/exactness.py)
+
+- **P2.1.** b1_s2, b1_s4, b1_s7 and b1_gp_s4 are bit-identical to b1_stock: 16 of 16 requests, every token.
+  Reason: at batch 1 every verification computes 7 tokens with the same shapes and the same graph, whatever was
+  drafted. The verdict is FAIL if any token differs.
+- **P2.2.** These two batch-16 control pairs are reported, not scored:
+  - b16_graphs vs b16_stock diverges early, within the first ~50 tokens for most requests, as greedy_s4 vs
+    greedy_0.05 did in exact_opt.
+  - b16_s4 vs b16_stock, sharing only, has more identical requests or later first divergences than b16_graphs.
+
+## 3. Selection overlap (mech_probe overlap_* cells; scripts/analyze_overlap.py)
+
+- **P3.1.** Adjacent-layer overlap is high but below 1: a mean of 0.5–0.9 at k ≈ 5% of the context.
+- **P3.2.** The overlap matrices from validation prompts (seed 0) and held-out prompts (seed 1) correlate above
+  0.95.
+- **P3.3.** The kept overlap of the stride plans is ordered L15 > L9 > L6, the same order as acceptance (78.3% >
+  76.2% > gp_s7's, from opt_final).
+
+## 4. Overlap-chosen sources (opt_overlap; only if §3 shows a held-out gain)
+
+opt_overlap is submitted only if the best plan's kept overlap on held-out prompts beats the middle-source plan's
+by at least 0.01, for L9 or L15. If it does:
+
+- **P4.1.** The acceptance of gp_ovl9 is higher than gp_s4's in every rep (paired), and gp_ovl15's is higher than
+  gp_s2's.
+- **P4.2.** Verification cost per KV token is equal within noise (|Δ| < 2 ns), since L is the same.
+- **P4.3.** Throughput of gp_ovl9 is at least gp_s4's, with the mean paired ratio ≥ 1.
+
+If the held-out gain is below 0.01, opt_overlap is not run. The conclusion is then that fixed middle sources are
+already near the best contiguous grouping for this model.
+
+## 5. Qwen3-8B (opt_8b; analyze_cost.py, analyze_kernels.py, analyze_opt.py)
+
+- **P5.1.** For kern_8b_base, the per-layer score cost is within ±20% of the Qwen3-1.7B value, because the
+  per-layer K bytes are identical. The attention cost per verify-KV token is about 36/28 of the 1.7B value.
+- **P5.2.** Sharing improves throughput: s4 > base and s2 > base in mean paired ratio.
+- **P5.3.** The 8B throughput gain is predicted before its sharing throughput is examined, by this protocol:
+  1. From the base cells, fit the share of wall time spent verifying (f_v, analyze_cost.py).
+  2. From kern_8b_base and kern_8b_s4, take c(L).
+  3. Take acceptance from the s4 cells. Acceptance only, not throughput.
+  4. Predicted gain = f_v · (1 − c(L_s4)/c(36)) − (acceptance-driven step increase).
+  5. Write the prediction into this file, commit it, and only then compute the measured gain.
+
+  The qualitative expectation is a gain smaller than Qwen3-1.7B's sharing-only gain, because the 8B model's GEMMs
+  take a larger share of each step.

@@ -29,10 +29,14 @@ GOOD_LOG = """tokens per rank: 766K
 # ---- plans --------------------------------------------------------------------------------
 def test_plans_are_well_formed_and_within_the_kv_cap():
     for name, make in runner.PLANS.items():
+        if name in runner.PLAN_NEEDS_FILE and not (runner.ROOT / runner.PLAN_NEEDS_FILE[name]).exists():
+            with pytest.raises(FileNotFoundError, match="analyze_overlap"):
+                make()
+            continue
         cells = make()
         assert len({c.tag for c in cells}) == len(cells), name
         for c in cells:
-            assert c.max_batch_size <= CAP["max_batch_size"]
+            assert c.max_batch_size <= runner.PLAN_MAX_BATCH.get(name, CAP["max_batch_size"])
             assert c.budget_ratio <= runner.PLAN_S_MAX.get(name, CAP["s_max"]), (name, c.tag)
             assert c.min_budget == runner.PLAN_MIN_BUDGET.get(name, c.min_budget), (name, c.tag)
             assert c.est_s < c.timeout_s
@@ -439,7 +443,8 @@ def test_exactness_comparison(tmp_path):
     assert not ex.compare(same, early, 256)["pass"]
     # end to end over the runner's result layout
     out = tmp_path / "exact"
-    for tag, toks in [("greedy_dense", same), ("greedy_0.05", same), ("greedy_0.10", late), ("greedy_rotate", same)]:
+    for tag, toks in [("greedy_dense", same), ("greedy_dense_B1", early), ("greedy_0.05", same), ("greedy_0.10", late),
+                      ("greedy_rotate", same)]:
         rd = tmp_path / "rd" / tag
         rd.mkdir(parents=True)
         (rd / "requests.json").write_text(json.dumps([{"id": k, "output_token_ids": json.dumps(v)} for k, v in toks.items()]))
@@ -447,7 +452,10 @@ def test_exactness_comparison(tmp_path):
         (out / "cells" / tag / "result.json").write_text(json.dumps({"status": "ok", "result_dir": str(rd)}))
     import sys as _sys
     _sys.argv = ["exactness.py", str(out)]
-    assert ex.main() == 0 and json.loads((out / "exactness.json").read_text())["pass"]
+    assert ex.main() == 0  # an early-diverging control does not fail the verdict
+    report = json.loads((out / "exactness.json").read_text())
+    assert report["pass"]
+    assert report["pairs"]["greedy_dense_B1 vs greedy_dense"]["control"]
 
 
 @pytest.mark.parametrize("version", ["v1", "v2"])
@@ -503,3 +511,195 @@ def test_ignore_eos_clears_the_stop_tokens_after_init():
 
     ssrl.patch_ignore_eos(Base)
     assert Base(eos_token_id=[151645]).eos_token_id == [] and Spec(eos_token_id=[151645]).eos_token_id == []
+
+
+# ---- draft-length sweep ----------------------------------------------------------------------
+def test_k_sweep_cells_pass_k_after_common_flags_and_keep_the_pool():
+    import kv_cap
+    from sparsespec_rl.controller.budget import kv_pool_cap_tokens
+
+    cells = runner.plan_k_sweep()
+    assert sorted({c.k for c in cells}) == list(runner.K_SWEEP) and len(cells) == 2 * len(runner.K_SWEEP)
+    assert all(c.config == "0.05" and c.min_budget == 192 and c.temperature == 1.0 and c.k_policy for c in cells)
+    assert [c.k for c in cells[:5]] != [c.k for c in cells[5:]]  # order rotates per repetition
+    for c in cells:
+        argv = runner.run_py_args(c, "Qwen/Qwen3-1.7B", 87, "/r")
+        last = argv[len(argv) - 1 - argv[::-1].index("--spec_stride") + 1]
+        assert last == str(c.k) and argv.count("--spec_stride") == (1 if c.k == kv_cap.K else 2)
+        assert c.window == c.k + 2
+    # the largest k still leaves the draft-KV cap above the pool every other paper plan uses
+    assert runner.PLAN_K_MAX["k_sweep"] == max(runner.K_SWEEP)
+    assert kv_pool_cap_tokens(0.10, 256, max(runner.K_SWEEP), 192) > CAP["pool_tokens"]
+
+
+def test_k_sweep_cells_get_window_and_k_policy(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSRL_SCRATCH", "/scratch/x")
+    monkeypatch.setenv("SSRL_WINDOW", "99")  # must not leak into k = 6 cells
+    cells = [c for c in runner.plan_k_sweep() if c.rep == 1 and c.k in (6, 12)]
+    st = _store(tmp_path, cells=cells)
+    r = FakeRunner(st, lambda c, n: (0, "ok", HOOK_LOG))
+    r.run()
+    by_k = {c.k: env for c, (argv, env) in zip(st.cells, r.envs)}
+    assert by_k[12]["SSRL_WINDOW"] == "14" and "SSRL_WINDOW" not in by_k[6]
+    assert json.loads(by_k[12]["SSRL_K_POLICY"])["type"] == "shadow"
+
+
+def test_k_policy_factory_and_stride_bound():
+    ssrl = _ssrl_run()
+    argv = ["--spec_stride", "6", "--spec_stride", "12", "--num_min_budget", "192"]
+    make = ssrl.make_k_controller_factory({"type": "shadow", "candidates": [4, 6, 8, 10, 12], "default": 6}, argv)
+    c = make()
+    assert c.k_engine == 12 and c.num_min_budget == 192 and c.config.candidates == (4, 6, 8, 10, 12)
+    assert ssrl.make_k_controller_factory(None, argv) is None
+    with pytest.raises(NotImplementedError, match="per-request spec_stride"):
+        ssrl.make_k_controller_factory({"type": "actuate"}, argv)
+    assert ssrl.check_spec_stride(12, 16) == 12
+    with pytest.raises(ValueError):
+        ssrl.check_spec_stride(15, 15)
+
+    # checked when the scheduler is built, i.e. after run.py resized MAX_SPEC_LEN for the stride
+    class Sampler:
+        MAX_SPEC_LEN = 10
+
+    class Sched:
+        def __init__(self, spec_stride):
+            self.spec_stride = spec_stride
+
+    meta = {}
+    ssrl.guard_spec_stride(Sched, Sampler, meta)
+    Sampler.MAX_SPEC_LEN = 16  # run.py: ceil((12 + 1) / 4) * 4
+    Sched(12)
+    assert meta == {"spec_stride": 12, "max_spec_len": 16}
+    with pytest.raises(ValueError):
+        Sched(16)
+
+
+# ---- throughput optimization plans ------------------------------------------------------------
+def _opt_cap(monkeypatch, plan):
+    import kv_cap
+
+    cfg = {"head_dim": 128, "num_key_value_heads": 8, "num_hidden_layers": 28, "hidden_size": 2048,
+           "num_attention_heads": 16}
+    monkeypatch.setattr(kv_cap, "model_config", lambda m: cfg)
+    return runner.plan_cap(plan, "Qwen/Qwen3-1.7B")
+
+
+def test_opt_plans_compare_every_arm_within_one_block(monkeypatch):
+    for make, arms, reps in ((runner.plan_opt_ablation, runner.ABLATION_ARMS, 2),
+                             (runner.plan_opt_system, runner.SYSTEM_ARMS, 3)):
+        cells = make()
+        assert len(cells) == reps * len(arms)
+        blocks: dict[str, list] = {}
+        for c in cells:
+            blocks.setdefault(c.block, []).append(c.tag.split("_", 1)[1])
+            assert c.config == "0.05" and c.k == 6 and c.min_budget == 192 and not c.asserts and not c.smoke_checks
+            assert c.max_batch_size <= 256 or json.loads(c.opts)["large_graphs"]
+        assert all(sorted(v) == sorted(arms) for v in blocks.values())
+        assert len({tuple(v) for v in blocks.values()}) == reps  # order rotates
+    smoke = runner.plan_opt_smoke()
+    assert all(not c.asserts and c.smoke_checks and c.opts for c in smoke)  # asserts on: 12 s per restore
+    used = {k for c in smoke for k, v in c.opt_dict.items() if v}
+    assert used >= {"graph_buckets", "mirror_gib", "verify_kv", "score_share", "large_graphs"}
+
+
+def test_big_pool_cells_get_their_own_cap(monkeypatch):
+    cap = _opt_cap(monkeypatch, "opt_system")
+    big = cap["big_pool"]
+    assert cap["pool_tokens"] == CAP["pool_tokens"] and cap["max_mem_per_rank_gb"] == 87
+    assert big["mirror_gib"] == 127 and big["binding"] == "gpu" and big["pool_tokens"] > 1.2 * cap["pool_tokens"]
+    # the capped mirror is still one 128 GiB pinned block: host memory as in stock runs
+    assert big["host_pinned_alloc_gib"] == 128 and big["host_mem_need_gib"] == cap["host_mem_need_gib"] == 152
+    # ...and holds > 6x the most any stock run offloaded (10% of 1.5x a 785K pool)
+    assert big["mirror_tokens"] > 6 * 0.10 * 1.5 * CAP["pool_tokens"]
+    # every iteration's draft KV fits the stock buffer at s = 0.05 even at B = 384 on the big pool
+    assert 0.05 * big["pool_tokens"] + 384 * (192 + 6 - 1) < big["max_draft_kv"]
+    cells = runner.plan_opt_system()
+    full = next(c for c in cells if c.big_pool)
+    base = next(c for c in cells if not c.opts)
+    assert runner.cell_cap(cap, full) is big and runner.cell_cap(cap, base) is cap
+    assert "big_pool" not in _opt_cap(monkeypatch, "k_sweep")
+
+
+def test_opt_cells_get_opts_env_and_big_pool_memory(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSRL_SCRATCH", "/scratch/x")
+    monkeypatch.setenv("SSRL_OPTS", "stale")
+    cap = _opt_cap(monkeypatch, "opt_system")
+    cells = [c for c in runner.plan_opt_system() if c.rep == 1]
+    st = _store(tmp_path, cells=cells)
+    r = FakeRunner(st, lambda c, n: (0, "ok", HOOK_LOG))
+    r.cap = cap
+    assert r.run() == runner.EXIT_OK
+    for c, (argv, env) in zip(st.cells, r.envs):
+        mem = argv[argv.index("--max_mem_per_rank") + 1]
+        if c.big_pool:
+            assert mem == str(cap["big_pool"]["max_mem_per_rank_gb"]) and json.loads(env["SSRL_OPTS"])["mirror_gib"]
+        else:
+            assert mem == "87"
+        if not c.opts:
+            assert "SSRL_OPTS" not in env
+        assert argv[argv.index("--max_batch_size") + 1] == str(c.max_batch_size)
+
+
+def test_smoke_plan_halts_on_any_failure(tmp_path, monkeypatch):
+    cap = _opt_cap(monkeypatch, "opt_smoke")
+    st = _store(tmp_path, cells=runner.plan_opt_smoke())
+    r = FakeRunner(st, lambda c, n: (3, "ok", "SSRL_SMOKE_CHECK FAILED: acceptance 0.1\n"))
+    r.cap, r.halt_on_failure = cap, True
+    assert r.run() == runner.EXIT_HALTED and len(r.calls) == 1
+    assert runner.classify_failure("SSRL_SMOKE_CHECK FAILED: x")[0] == "cell_fatal"
+    assert runner.classify_failure("sparsespec_rl.optim.BufferOverflow: verify KV")[0] == "cell_fatal"
+    assert "SSRL_SMOKE_CHECKS" in r.envs[0][1] and runner.PLAN_HALT_ON_FAILURE == {"opt_smoke", "opt_8b_smoke", "probe_smoke"}
+
+
+def test_smoke_problems():
+    ssrl = _ssrl_run()
+    ok_mem = {"total_gib": 140.4, "max_reserved_gib": 120, "free_end_gib": 18, "headroom_gib": 20.4}
+    good = {"iterations": 5000, "by_budget": {"s=0.05": {"drafted": 1000, "accepted": 850}}}
+    assert ssrl.smoke_problems(good, ok_mem) == []
+    bad = {"iterations": 50, "by_budget": {"s=0.05": {"drafted": 1000, "accepted": 300}}}
+    probs = ssrl.smoke_problems(bad, {**ok_mem, "headroom_gib": 1.0})
+    assert len(probs) == 3
+    assert ssrl.smoke_problems(good, {"error": "x"})
+
+
+def test_mechanism_plans(monkeypatch):
+    mech = runner.plan_mech_probe()
+    assert all(c.probe and json.loads(c.probe) for c in mech)
+    assert {json.loads(c.opts or "{}").get("score_share", 1) for c in mech if c.tag.startswith("kern_")} == {1, 2, 4, 7}
+    assert {c.prompt_seed for c in mech if c.tag.startswith("overlap")} == {0, 1}
+    eager = [c for c in mech if not c.cuda_graph]
+    assert eager and all("--cuda_graph" not in runner.run_py_args(c, "m", 50, "/x") for c in eager)
+    assert all("--cuda_graph" in runner.run_py_args(c, "m", 50, "/x") for c in mech if c.cuda_graph)
+    exact = runner.plan_exact_b1()
+    assert all(c.temperature == 0.0 for c in exact)
+    assert {c.max_batch_size for c in exact if c.tag.startswith("b1_")} == {1}
+    assert runner.plan_model("opt_8b") == runner.MODEL_8B == runner.plan_model("opt_8b_smoke")
+    monkeypatch.setenv("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    assert runner.plan_model("mech_probe") == "Qwen/Qwen3-1.7B"
+    b8 = runner.plan_opt_8b()
+    assert len([c for c in b8 if c.block.startswith("rep")]) == 3 * len(runner.OPT_8B_ARMS)
+    assert all(not c.model for c in b8)  # the plan's model, not a per-cell checkpoint
+
+
+def test_probe_env_reaches_the_cell(tmp_path, monkeypatch):
+    cells = [c for c in runner.plan_mech_probe() if c.tag == "kern_s4"]
+    cap = _opt_cap(monkeypatch, "mech_probe")
+    st = _store(tmp_path, cells=cells)
+    r = FakeRunner(st, lambda c, n: (0, "ok", ""))
+    r.cap = cap
+    r.run()
+    env = r.envs[0][1]
+    assert json.loads(env["SSRL_PROBE"])["kernel_windows"] == 4 and json.loads(env["SSRL_OPTS"]) == {"score_share": 4}
+
+
+def test_overlap_plan_reads_the_share_plan(tmp_path, monkeypatch):
+    src9 = [0, 1, *[2 + 4 * (i // 4) + 1 for i in range(26)]]
+    src9 = [min(s, 27) for s in src9]
+    src9 = [s if src9[s] == s else l for l, s in enumerate(src9)]  # any valid plan will do here
+    plan = {"L9": {"src": src9}, "L15": {"src": list(range(28))}}
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    (tmp_path / "results/calibration").mkdir(parents=True)
+    (tmp_path / runner.SHARE_PLAN).write_text(json.dumps(plan))
+    cells = runner.plan_opt_overlap()
+    ovl = [c for c in cells if c.tag.endswith("_gp_ovl9")]
+    assert len(ovl) == 3 and json.loads(ovl[0].opts)["share_src"] == src9
