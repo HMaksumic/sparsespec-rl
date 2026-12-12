@@ -63,6 +63,26 @@ def check_effective(model, kw: dict) -> dict:
     return got
 
 
+def saved_ids(att: Path) -> set[int]:
+    return {r["id"] for bf in att.glob("batch_*.json") for r in json.loads(bf.read_text())}
+
+
+def plan_batches(n: int, saved: set[int], batch: int) -> list[list[int]]:
+    todo = [i for i in range(n) if i not in saved]
+    return [todo[k:k + batch] for k in range(0, len(todo), batch)]
+
+
+def assemble(att: Path, n: int) -> list[dict] | None:
+    """All n requests in id order, or None if any is missing. A request saved twice keeps its first copy."""
+    by_id: dict[int, dict] = {}
+    for bf in sorted(att.glob("batch_*.json")):
+        for r in json.loads(bf.read_text()):
+            by_id.setdefault(r["id"], r)
+    if sorted(by_id) != list(range(n)):
+        return None
+    return [by_id[i] for i in range(n)]
+
+
 def job_running(job: str) -> bool:
     try:
         out = subprocess.run(["squeue", "-h", "-j", job, "-t", "R,CG", "-o", "%i"], capture_output=True, text=True,
@@ -103,9 +123,12 @@ def main() -> int:
     ap.add_argument("--group", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0, help="DAPO prompt sample (opt_final: 0)")
     ap.add_argument("--clip", type=int, default=16384, help="prompt + output tokens, as the cells' --clip_length")
-    ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--batch", type=int, default=0, help="0: 32 on GPUs with >= 100 GiB, else 16")
     a = ap.parse_args()
 
+    # HF's dynamic KV cache grows by concatenation; without this an 80 GB H100 lost 29 GiB to fragmentation and ran
+    # out of memory at batch 32.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -124,17 +147,24 @@ def main() -> int:
     tok.padding_side = "left"
     model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16, attn_implementation="sdpa")
     model = model.cuda().eval()
+    if a.batch <= 0:
+        a.batch = 32 if torch.cuda.get_device_properties(0).total_memory >= 100 * 2**30 else 16
     print(f"hf_reference: {len(prompts)} prompts ({len(set(ids))} problems), seed {a.seed}, batch {a.batch}, "
           f"torch {torch.__version__}", flush=True)
 
     print("effective sampling settings:", check_effective(model, generation_kwargs(tok, model, a.clip)), flush=True)
 
+    # Saved batches are named by their first request id and length, so a job that resumes on another GPU type
+    # (another batch size) generates exactly the requests still missing. Batch size and seed change which random
+    # numbers each request gets, not the distribution it is sampled from.
     t0 = time.time()
-    for b0 in range(0, len(prompts), a.batch):
-        bf = att / f"batch_{b0 // a.batch:03d}.json"
-        if bf.exists():
-            continue
-        texts = prompts[b0:b0 + a.batch]
+    chunks = plan_batches(len(prompts), saved_ids(att), a.batch)
+    todo = sum(len(c) for c in chunks)
+    print(f"{len(prompts) - todo} requests already saved, {todo} to generate", flush=True)
+    for chunk in chunks:
+        b0 = chunk[0]
+        bf = att / f"batch_{b0:03d}_{len(chunk):02d}.json"
+        texts = [prompts[i] for i in chunk]
         enc = tok(texts, return_tensors="pt", padding=True, add_special_tokens=False).to("cuda")
         width = enc["input_ids"].shape[1]
         lens = enc["attention_mask"].sum(1).tolist()
@@ -149,19 +179,16 @@ def main() -> int:
             end = next((j + 1 for j, t in enumerate(gen) if t in eos), len(gen))  # keep the stop token, drop pads
             gen = gen[:end]
             gtext = tok.decode(gen, skip_special_tokens=True)
-            rows.append({"id": b0 + i, "len_input": int(lens[i]), "len_output": len(gen), "output_token_ids": gen,
+            rows.append({"id": chunk[i], "len_input": int(lens[i]), "len_output": len(gen), "output_token_ids": gen,
                          "tokens": text + gtext, "generated_tokens": gtext})
         tmp = bf.with_suffix(".tmp")
         tmp.write_text(json.dumps(rows))
         tmp.replace(bf)
-        done = b0 + len(texts)
-        print(f"  {done}/{len(prompts)} requests, {time.time() - t0:.0f}s", flush=True)
+        print(f"  {len(saved_ids(att))}/{len(prompts)} requests, {time.time() - t0:.0f}s", flush=True)
 
-    rows = []
-    for bf in sorted(att.glob("batch_*.json")):
-        rows += json.loads(bf.read_text())
-    if len(rows) != len(prompts):
-        print(f"incomplete: {len(rows)}/{len(prompts)}", flush=True)
+    rows = assemble(att, len(prompts))
+    if rows is None:
+        print(f"incomplete: {len(saved_ids(att))}/{len(prompts)}", flush=True)
         return 1
     (att / "requests.json").write_text(json.dumps(rows))
     res = {"status": "ok", "cell": {"tag": "hf_ref", "prompt_seed": a.seed, "clip_length": a.clip, "group": a.group,
