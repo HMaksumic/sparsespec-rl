@@ -22,7 +22,8 @@ score_share    Every layer's verification runs a second kernel (rematerialize_sc
                K to dump attention scores for the next draft's top-k, then a top-k runs over all 28
                layers. With stride S, layers share the selection of one source layer per group of S
                (the first ``own_first`` layers keep their own, as in TidalDecode): the score kernel
-               and the top-k run on ~1/S of the layers.
+               and the top-k run on ~1/S of the layers. ``share_src`` instead gives every layer's source
+               explicitly (e.g. groups chosen from measured selection overlap: scripts/analyze_overlap.py).
 guards         The draft/verify index buffers are protected only by asserts, which PYTHONOPTIMIZE removes:
                an overflow would silently corrupt memory. The guard raises instead. Always installed.
 """
@@ -50,6 +51,7 @@ class OptConfig:
     verify_kv: int = 0  # 0 = stock 256K
     score_share: int = 1  # layers per shared selection (1 = off)
     own_first: int = 2  # leading layers that always select for themselves
+    share_src: tuple[int, ...] = ()  # explicit source layer of every layer (overrides score_share/own_first)
 
     def __post_init__(self):
         if self.graph_buckets not in ("", "fine"):
@@ -58,6 +60,15 @@ class OptConfig:
             raise ValueError("score_share must be >= 1 and own_first >= 0")
         if self.verify_kv and self.verify_kv < STOCK_VERIFY_KV:
             raise ValueError(f"verify_kv {self.verify_kv} is below SparseSpec's stock {STOCK_VERIFY_KV}")
+        if self.share_src:
+            object.__setattr__(self, "share_src", tuple(int(x) for x in self.share_src))
+            if self.score_share != 1:
+                raise ValueError("give either score_share or share_src, not both")
+            check_share_src(self.share_src)
+
+    @property
+    def shares(self) -> bool:
+        return self.score_share > 1 or bool(self.share_src)
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "OptConfig":
@@ -81,6 +92,24 @@ class OptConfig:
 
 # ---------------------------------------------------------------------------------------------
 # score sharing
+def check_share_src(src) -> None:
+    """Every source must select for itself, so its own scores exist."""
+    for layer, s in enumerate(src):
+        if not 0 <= s < len(src):
+            raise ValueError(f"share_src[{layer}] = {s} is not a layer of a {len(src)}-layer model")
+        if src[s] != s:
+            raise ValueError(f"share_src[{layer}] = {s}, but layer {s} takes layer {src[s]}'s selection")
+
+
+def plan_from_src(src) -> tuple[list[int], list[int], list[int]]:
+    """-> (source of every layer, source layers in row order, row of every layer's source)."""
+    src = [int(x) for x in src]
+    check_share_src(src)
+    rows = sorted(set(src))
+    row_of = {s: i for i, s in enumerate(rows)}
+    return src, rows, [row_of[s] for s in src]
+
+
 def score_share_plan(num_layers: int, stride: int, own_first: int = 2) -> tuple[list[int], list[int], list[int]]:
     """-> (source layer of every layer, source layers in row order, row of every layer's source).
 
@@ -97,9 +126,7 @@ def score_share_plan(num_layers: int, stride: int, own_first: int = 2) -> tuple[
         start = own_first + (layer - own_first) // stride * stride
         end = min(start + stride, num_layers)
         src.append(start + (end - start) // 2)
-    rows = sorted(set(src))
-    row_of = {s: i for i, s in enumerate(rows)}
-    return src, rows, [row_of[s] for s in src]
+    return plan_from_src(src)
 
 
 class SharedTopK:
@@ -123,15 +150,20 @@ class SharedTopK:
         return None, out_idx.index_select(1, self._index)
 
 
-def install_score_share(pillar_cls, stride: int, own_first: int = 2) -> dict:
-    """Patch PillarCachePtr (before the model and its CUDA graphs are built)."""
+def install_score_share(pillar_cls, stride: int, own_first: int = 2, share_src: tuple[int, ...] = ()) -> dict:
+    """Patch PillarCachePtr (before the model and its CUDA graphs are built). ``share_src``, if given, is
+    every layer's source layer and replaces the stride plan."""
     num_layers_attr = "NUM_LAYERS"
-    state: dict[str, Any] = {"stride": stride, "own_first": own_first}
+    state: dict[str, Any] = {"stride": stride, "own_first": own_first, "share_src": list(share_src)}
     orig_update = pillar_cls.dispatch_update_selected_indices.__func__
 
     def plan(cls):
         if state.get("layers") != getattr(cls, num_layers_attr):
-            src, rows, layer_rows = score_share_plan(getattr(cls, num_layers_attr), stride, own_first)
+            n = getattr(cls, num_layers_attr)
+            if share_src and len(share_src) != n:
+                raise ValueError(f"share_src has {len(share_src)} layers, the model {n}")
+            src, rows, layer_rows = (plan_from_src(share_src) if share_src
+                                     else score_share_plan(n, stride, own_first))
             state.update(layers=getattr(cls, num_layers_attr), src=src, rows=rows, layer_rows=layer_rows,
                          row_of_source={s: i for i, s in enumerate(rows)})
         return state
@@ -263,5 +295,5 @@ def mirror_bytes(pool_tokens: int, kv_bytes_per_token: int, factor: float = 1.5)
 
 
 __all__ = ["BufferOverflow", "FINE_GRAPH_BUCKETS", "LARGE_GRAPH_BUCKETS", "OptConfig", "STOCK_GRAPH_BUCKETS",
-           "STOCK_VERIFY_KV", "SharedTopK", "install_buffer_guards", "install_mirror_cap", "install_graph_buckets",
-           "install_score_share", "mirror_bytes", "score_share_plan"]
+           "STOCK_VERIFY_KV", "SharedTopK", "check_share_src", "install_buffer_guards", "install_mirror_cap",
+           "install_graph_buckets", "install_score_share", "mirror_bytes", "plan_from_src", "score_share_plan"]

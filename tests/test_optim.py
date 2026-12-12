@@ -117,6 +117,42 @@ def test_score_share_scores_source_layers_only_and_expands_the_selection():
         Pillar.dispatch_output_snapshot([core, topk], md, {"dump_logits_len": 8})
 
 
+def test_share_src_validation():
+    cfg = OptConfig.from_dict({"share_src": [0, 1, 3, 3, 3, 5, 5, 5]})
+    assert cfg.shares and cfg.share_src == (0, 1, 3, 3, 3, 5, 5, 5) and cfg.active
+    assert not OptConfig().shares and OptConfig(score_share=2).shares
+    with pytest.raises(ValueError, match="takes layer"):  # source 3 doesn't select for itself
+        OptConfig(share_src=(0, 1, 3, 2))
+    with pytest.raises(ValueError, match="not a layer"):
+        OptConfig(share_src=(0, 1, 9))
+    with pytest.raises(ValueError, match="either"):
+        OptConfig(score_share=2, share_src=(0, 1))
+    # the stride plan is one particular share_src
+    src, rows, layer_rows = score_share_plan(28, 4, own_first=2)
+    assert optim.plan_from_src(src) == (src, rows, layer_rows)
+
+
+def test_score_share_with_explicit_sources():
+    Pillar, captured = _pillar(layers=8)
+    src = (0, 1, 4, 4, 4, 4, 7, 7)  # uneven groups, a source at the end of its group
+    state = optim.install_score_share(Pillar, stride=1, share_src=src)
+    core, topk = FakeCore(), FakeTopK()
+    md = {"kv_indices": None, "flatten_indices": torch.zeros(8, 1), "request_type": None, "verify_kv_indptr": None,
+          "dump_logits": torch.zeros(8, 2, 8)}
+    pool = SimpleNamespace(vanilla_backend=False, _physical_mem_gpu=torch.zeros(8, 1))
+    for layer in range(8):
+        Pillar.dispatch_attn_fwd([core, topk], md, pool, q=torch.ones(1), layer_idx=layer)
+    assert state["rows"] == [0, 1, 4, 7] and len(core.scored) == 4
+    snap = Pillar.dispatch_output_snapshot([core, topk], md, {"dump_logits_len": 6})
+    Pillar.dispatch_update_selected_indices([core, topk], [], {}, {"dump_logits": snap["dump_logits"]}, "cpu")
+    out_idx = captured["out_idx"]
+    assert [int(out_idx[0, layer, 0, 0]) for layer in range(8)] == [0, 1, 2, 2, 2, 2, 3, 3]
+    Bad, _ = _pillar(layers=8)
+    optim.install_score_share(Bad, stride=1, share_src=(0, 1, 2))
+    with pytest.raises(ValueError, match="3 layers"):
+        Bad.dispatch_attn_fwd([core, topk], md, pool, q=torch.ones(1), layer_idx=0)
+
+
 def test_buffer_guards_raise_before_an_overflow():
     Pillar, _ = _pillar()
     optim.install_buffer_guards(Pillar)

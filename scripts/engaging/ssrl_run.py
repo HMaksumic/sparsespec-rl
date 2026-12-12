@@ -134,9 +134,10 @@ def apply_opts(opts, sparse: bool, meta: dict) -> None:
         if opts.verify_kv:
             PillarCachePtr.MAX_TOTAL_VERIFY_KV_LEN = int(opts.verify_kv)
             out["verify_kv"] = PillarCachePtr.MAX_TOTAL_VERIFY_KV_LEN
-        if opts.score_share > 1:
-            out["score_share"] = optim.install_score_share(PillarCachePtr, opts.score_share, opts.own_first)
-    elif opts.verify_kv or opts.score_share > 1:
+        if opts.shares:
+            out["score_share"] = optim.install_score_share(PillarCachePtr, opts.score_share, opts.own_first,
+                                                           opts.share_src)
+    elif opts.verify_kv or opts.shares:
         raise ValueError("verify_kv / score_share apply to sparse runs only")
     if opts.mirror_gib:
         import torch
