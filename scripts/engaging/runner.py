@@ -433,6 +433,24 @@ def plan_exact_opt() -> list[Cell]:
             Cell("greedy_s2", config="0.05", opts=json.dumps({**OPT_GRAPHS, **OPT_SHARE2}, sort_keys=True), **base)]
 
 
+def plan_dense_check() -> list[Cell]:
+    # Why does dense decoding answer 13.5 points worse than every speculative arm (opt_final/20261211-1215,
+    # controller_v2/20261201-v2)? Exact speculative sampling makes both draw from the same distribution, so one path
+    # is wrong. Same 64 DAPO problems as opt_final (prompt_seed 0), 4 samples each, temperature 1, 16K.
+    #   dense_b16 / base_b16: no memory pressure (16 x 16K = 262K tokens << 766K pool): no offloading at all.
+    #                         Dense recovers here -> the offload/restore path of the full KV cache is suspect.
+    #   dense_eager:          opt_final's dense cell (512 requests, batch 256, offloading) with CUDA graphs off.
+    #                         Recovers -> graph replay of the dense path.
+    # The independent reference (HuggingFace sampling, same prompts) is scripts/engaging/hf_reference.sbatch:
+    # whichever SparseSpec path matches it samples the model's distribution.
+    base = dict(block="dense_check", num_requests=256, clip_length=16384, rep=1, timeout_s=5400, asserts=False,
+                launcher="ssrl", dataset="dapo", group=4, prompt_seed=0, **PAPER)
+    return [Cell("dense_b16", config="dense", max_batch_size=16, est_s=2400, **base),
+            Cell("base_b16", config="0.05", max_batch_size=16, est_s=1500, **base),
+            Cell("dense_eager", config="dense", **{**base, "max_batch_size": 256, "num_requests": 512, "group": 8,
+                                                   "est_s": 1800}, cuda_graph=False)]
+
+
 # --- mechanism experiments (docs/runbooks/2026-12-12-mechanism-jobs.md) ----------------------------------------
 # Probe cells measure; they are slower than plain runs, so their throughput is never compared.
 PROBE_OVERLAP = {"overlap_every": 16, "overlap_requests": 32}
@@ -586,18 +604,18 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "mech_probe": plan_mech_probe, "exact_b1": plan_exact_b1,
                                               "probe_smoke": plan_probe_smoke,
                                               "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
-                                              "opt_overlap": plan_opt_overlap}
+                                              "opt_overlap": plan_opt_overlap, "dense_check": plan_dense_check}
 OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "probe_smoke", "opt_8b_smoke",
              "opt_8b", "opt_overlap")
 # Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
 PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
 PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B}
-PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", *OPT_PLANS)
+PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", "dense_check", *OPT_PLANS)
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
 PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke", "probe_smoke"}
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
-PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS)), **{p: 0.05 for p in OPT_PLANS}}
+PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS)), **{p: 0.05 for p in (*OPT_PLANS, "dense_check")}}
 # Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
 PLAN_MIN_BUDGET: dict[str, int] = {p: PAPER_MIN_BUDGET for p in PAPER_PLANS}
 # SparseSpec's draft-KV buffer for a plan (raised in memory via SSRL_MAX_DRAFT_KV). Default 131,072.
@@ -1291,7 +1309,7 @@ PLAN_SCRIPTS = {"smoke": "smoke.sbatch", "sweep_fixed": "sweep_fixed.sbatch", "a
                 "eval_adaptive": "sweep_fixed.sbatch", "paper_rollout": "sweep_fixed.sbatch",
                 "bundles": "sweep_fixed.sbatch", "budget_sweep": "sweep_fixed.sbatch",
                 "controller_v2": "sweep_fixed.sbatch", "k_sweep": "sweep_fixed.sbatch",
-                "exact_opt": "sweep_fixed.sbatch", "exact_b1": "sweep_fixed.sbatch",
+                "exact_opt": "sweep_fixed.sbatch", "exact_b1": "sweep_fixed.sbatch", "dense_check": "sweep_fixed.sbatch",
                 **{p: "sweep_fixed.sbatch" for p in OPT_PLANS}}
 ARCH_KEYS = ("architectures", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
              "head_dim", "intermediate_size", "vocab_size")

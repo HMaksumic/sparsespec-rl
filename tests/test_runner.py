@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import math
@@ -703,3 +704,21 @@ def test_overlap_plan_reads_the_share_plan(tmp_path, monkeypatch):
     cells = runner.plan_opt_overlap()
     ovl = [c for c in cells if c.tag.endswith("_gp_ovl9")]
     assert len(ovl) == 3 and json.loads(ovl[0].opts)["share_src"] == src9
+
+
+def test_dense_check_isolates_offloading_and_graphs():
+    cells = {c.tag: c for c in runner.PLANS["dense_check"]()}
+    final_dense = next(c for c in runner.PLANS["opt_final"]() if c.tag == "rep1_dense")
+    b16 = cells["dense_b16"]
+    # dense and speculative at batch 16 differ only in the KV cache; no offloading at 16 x 16K
+    assert dataclasses.replace(cells["base_b16"], tag=b16.tag, config="dense", est_s=b16.est_s) == b16
+    assert b16.max_batch_size * b16.clip_length < 766_000
+    # dense_eager is opt_final's dense cell with CUDA graphs off
+    e = cells["dense_eager"]
+    assert not e.cuda_graph and final_dense.cuda_graph
+    for f in ("config", "max_batch_size", "num_requests", "group", "clip_length", "temperature", "min_budget",
+              "prompt_seed", "dataset", "launcher", "opts"):
+        assert getattr(e, f) == getattr(final_dense, f), f
+    assert "--cuda_graph" not in runner.run_py_args(e, "m", 87, "/r")
+    # same 64 problems as opt_final
+    assert {c.num_requests // c.group for c in cells.values()} == {final_dense.num_requests // final_dense.group}
