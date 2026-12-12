@@ -103,6 +103,7 @@ class Cell:
     opts: str = ""  # launcher=ssrl: SSRL_OPTS JSON (sparsespec_rl.optim.OptConfig); mirror_gib selects the big pool
     smoke_checks: bool = False  # launcher=ssrl: fail unless acceptance and GPU memory headroom are sane
     probe: str = ""  # launcher=ssrl: SSRL_PROBE JSON (sparsespec_rl.probe.ProbeConfig); throughput not comparable
+    cuda_graph: bool = True  # False drops --cuda_graph (eager kernel launches; kernel-probe fallback)
 
     @property
     def opt_dict(self) -> dict:
@@ -441,11 +442,11 @@ PROBE_KERNELS = {"kernel_windows": 4, "kernel_first": 3000, "kernel_every": 1200
 
 
 def _mech_cell(tag: str, opts: dict, probe: dict, *, config: str = "0.05", prompt_seed: int = 0, est_s: int = 900,
-               model: str = "") -> Cell:
+               model: str = "", cuda_graph: bool = True) -> Cell:
     return Cell(tag, block="mech", config=config, max_batch_size=256, num_requests=512, clip_length=16384, rep=1,
                 est_s=est_s, timeout_s=max(3600, 3 * est_s), asserts=False, launcher="ssrl", dataset="dapo", group=8,
                 prompt_seed=prompt_seed, model=model, opts=json.dumps(opts, sort_keys=True) if opts else "",
-                probe=json.dumps(probe, sort_keys=True), **PAPER)
+                probe=json.dumps(probe, sort_keys=True), cuda_graph=cuda_graph, **PAPER)
 
 
 def plan_mech_probe() -> list[Cell]:
@@ -458,7 +459,29 @@ def plan_mech_probe() -> list[Cell]:
             _mech_cell("kern_s2", OPT_SHARE2, PROBE_KERNELS),
             _mech_cell("kern_s4", OPT_SHARE4, PROBE_KERNELS),
             _mech_cell("kern_s7", OPT_SHARE7, PROBE_KERNELS),
-            _mech_cell("kern_dense", {}, PROBE_KERNELS, config="dense", est_s=1200)]
+            _mech_cell("kern_dense", {}, PROBE_KERNELS, config="dense", est_s=1200),
+            # fallback if the profiler can't see kernels replayed from CUDA graphs: same kernels, launched eagerly
+            _mech_cell("kern_base_eager", {}, PROBE_KERNELS, est_s=1800, cuda_graph=False),
+            _mech_cell("kern_s4_eager", OPT_SHARE4, PROBE_KERNELS, est_s=1800, cuda_graph=False)]
+
+
+def plan_probe_smoke() -> list[Cell]:
+    # The probes' GPU code paths, short (4K-token answers), before mech_probe / exact_b1 (submit those with --after
+    # this job; any failure halts it and cancels them). Overlap sampled often; two short kernel windows, with and
+    # without CUDA graphs; one greedy batch-1 sharing cell (asserts on, as exact_b1 runs).
+    def cell(tag, opts, probe, cuda_graph=True):
+        return Cell(f"smoke_{tag}", block="smoke", config="0.05", max_batch_size=256, num_requests=512,
+                    clip_length=4096, rep=1, est_s=420, timeout_s=1800, asserts=False, launcher="ssrl", dataset="dapo",
+                    group=8, prompt_seed=0, opts=json.dumps(opts, sort_keys=True) if opts else "",
+                    probe=json.dumps(probe, sort_keys=True), cuda_graph=cuda_graph, smoke_checks=True, **PAPER)
+    short_kernels = {"kernel_windows": 2, "kernel_first": 300, "kernel_every": 1500, "kernel_warmup": 5,
+                     "kernel_active": 10}
+    return [cell("overlap", {}, {"overlap_every": 4, "overlap_requests": 32}),
+            cell("kernels_s4", OPT_SHARE4, short_kernels),
+            cell("kernels_eager", {}, short_kernels, cuda_graph=False),
+            Cell("smoke_b1_s4", block="smoke", config="0.05", max_batch_size=1, num_requests=2, clip_length=1024, rep=1,
+                 est_s=300, timeout_s=1200, asserts=True, launcher="ssrl", dataset="dapo", group=1, temperature=0.0,
+                 min_budget=PAPER_MIN_BUDGET, opts=json.dumps(OPT_SHARE4))]
 
 
 def plan_exact_b1() -> list[Cell]:
@@ -561,17 +584,18 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "opt_ablation": plan_opt_ablation, "opt_system": plan_opt_system,
                                               "opt_final": plan_opt_final, "exact_opt": plan_exact_opt,
                                               "mech_probe": plan_mech_probe, "exact_b1": plan_exact_b1,
+                                              "probe_smoke": plan_probe_smoke,
                                               "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
                                               "opt_overlap": plan_opt_overlap}
-OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "opt_8b_smoke", "opt_8b",
-             "opt_overlap")
+OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "probe_smoke", "opt_8b_smoke",
+             "opt_8b", "opt_overlap")
 # Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
 PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
 PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B}
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", *OPT_PLANS)
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
-PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke"}
+PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke", "probe_smoke"}
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
 PLAN_S_MAX: dict[str, float] = {"budget_sweep": max(map(float, SWEEP_BUDGETS)), **{p: 0.05 for p in OPT_PLANS}}
 # Minimum draft budget a plan uses (enters the draft-KV cap). Default kv_cap.NUM_MIN_BUDGET = 128.
@@ -614,7 +638,9 @@ def run_py_args(cell: Cell, model: str, max_mem_gb: int, result_dir: str) -> lis
     return [
         "--model_name", model, "--num_requests", str(cell.num_requests), "--max_batch_size", str(cell.max_batch_size),
         "--clip_length", str(cell.clip_length), "--max_mem_per_rank", str(max_mem_gb), "--kv_cache", cell.kv_cache,
-        "--budget_ratio", f"{cell.budget_ratio:g}", *COMMON_FLAGS, "--result_dir", result_dir,
+        "--budget_ratio", f"{cell.budget_ratio:g}",
+        *(COMMON_FLAGS if cell.cuda_graph else tuple(f for f in COMMON_FLAGS if f != "--cuda_graph")),
+        "--result_dir", result_dir,
         # argparse keeps the last --temperature: only cells that differ from COMMON_FLAGS' 0.6 add one
         *([] if cell.temperature == 0.6 else ["--temperature", f"{cell.temperature:g}"]),
         *([] if cell.min_budget == kv_cap.NUM_MIN_BUDGET else ["--num_min_budget", str(cell.min_budget)]),

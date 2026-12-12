@@ -648,7 +648,7 @@ def test_smoke_plan_halts_on_any_failure(tmp_path, monkeypatch):
     assert r.run() == runner.EXIT_HALTED and len(r.calls) == 1
     assert runner.classify_failure("SSRL_SMOKE_CHECK FAILED: x")[0] == "cell_fatal"
     assert runner.classify_failure("sparsespec_rl.optim.BufferOverflow: verify KV")[0] == "cell_fatal"
-    assert "SSRL_SMOKE_CHECKS" in r.envs[0][1] and runner.PLAN_HALT_ON_FAILURE == {"opt_smoke", "opt_8b_smoke"}
+    assert "SSRL_SMOKE_CHECKS" in r.envs[0][1] and runner.PLAN_HALT_ON_FAILURE == {"opt_smoke", "opt_8b_smoke", "probe_smoke"}
 
 
 def test_smoke_problems():
@@ -667,6 +667,9 @@ def test_mechanism_plans(monkeypatch):
     assert all(c.probe and json.loads(c.probe) for c in mech)
     assert {json.loads(c.opts or "{}").get("score_share", 1) for c in mech if c.tag.startswith("kern_")} == {1, 2, 4, 7}
     assert {c.prompt_seed for c in mech if c.tag.startswith("overlap")} == {0, 1}
+    eager = [c for c in mech if not c.cuda_graph]
+    assert eager and all("--cuda_graph" not in runner.run_py_args(c, "m", 50, "/x") for c in eager)
+    assert all("--cuda_graph" in runner.run_py_args(c, "m", 50, "/x") for c in mech if c.cuda_graph)
     exact = runner.plan_exact_b1()
     assert all(c.temperature == 0.0 for c in exact)
     assert {c.max_batch_size for c in exact if c.tag.startswith("b1_")} == {1}
