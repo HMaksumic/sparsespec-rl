@@ -39,6 +39,7 @@ def load(path: Path) -> dict:
     res = path / "result.json"
     if res.exists():
         rd = Path(json.loads(res.read_text())["result_dir"])
+        rd = rd if rd.exists() else path / rd.name  # pulled copy
         if (rd / "probe_overlap.json").exists():
             return json.loads((rd / "probe_overlap.json").read_text())
     found = sorted(path.glob("attempt*/probe_overlap.json"))

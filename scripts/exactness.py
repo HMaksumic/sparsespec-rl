@@ -47,7 +47,9 @@ def load_outputs(out: Path, tag: str) -> dict[str, list[int]]:
     res = json.loads((out / "cells" / tag / "result.json").read_text())
     if res.get("status") != "ok":
         raise SystemExit(f"{tag}: status {res.get('status')}")
-    reqs = json.loads((Path(res["result_dir"]) / "requests.json").read_text())
+    rd = Path(res["result_dir"])
+    rd = rd if rd.exists() else out / "cells" / tag / rd.name  # pulled copy: the cluster path doesn't exist here
+    reqs = json.loads((rd / "requests.json").read_text())
     return {str(r["id"]): [int(t) for t in (json.loads(r["output_token_ids"]) if isinstance(r["output_token_ids"], str)
                                              else r["output_token_ids"])] for r in reqs}
 

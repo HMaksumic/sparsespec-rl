@@ -83,9 +83,16 @@ def per_step_times(events: list[dict]) -> tuple[dict[int, dict[str, float]], dic
     return times, counts, names
 
 
+def local_result_dir(cell: Path, recorded: str) -> Path:
+    """result.json records the cluster path; pulled copies keep the attempt folder next to it."""
+    p = Path(recorded)
+    return p if p.exists() else Path(cell) / p.name
+
+
 def iteration_log(cell: Path) -> tuple[dict[int, dict], dict]:
     res = json.loads((cell / "result.json").read_text())
-    rd = Path(res["result_dir"])
+    rd = local_result_dir(cell, res["result_dir"])
+    res["result_dir"] = str(rd)
     rows = {}
     with open(rd / "iterations.jsonl") as f:
         for line in f:
