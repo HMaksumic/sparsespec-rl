@@ -120,6 +120,43 @@ def test_failed_checkpoint_is_not_published(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_retention_publishes_before_pruning_and_ignores_unrelated_directories(tmp_path):
+    model = SimpleNamespace(save_pretrained=lambda path, **kwargs: Path(path).mkdir())
+    tokenizer = SimpleNamespace(save_pretrained=lambda path: None)
+    optimizer = SimpleNamespace(state_dict=lambda: {})
+    def save(step):
+        return save_checkpoint(tmp_path, model=model, tokenizer=tokenizer, optimizer=optimizer,
+                               rng=random.Random(0), step=step, policy_version=f'v{step}', config={},
+                               data_sha256='', run={}, history=[], wall_seconds=0, keep=1)
+    save(1)
+    unrelated = tmp_path / 'step-999999'
+    unrelated.mkdir()  # No completion manifest: never eligible for deletion.
+    save(2)
+    assert not (tmp_path / 'step-000001').exists()
+    assert (tmp_path / 'step-000002/checkpoint.json').exists()
+    assert unrelated.exists()
+    with patch.object(model, 'save_pretrained', side_effect=OSError('Disk quota exceeded')):
+        with pytest.raises(OSError, match='quota'):
+            save(3)
+    assert (tmp_path / 'step-000002/checkpoint.json').exists()
+    assert not (tmp_path / 'step-000003').exists()
+    assert not list(tmp_path.glob('.incomplete-*'))
+
+
+def test_completed_step_journal_survives_checkpoint_quota_failure(training_case, tmp_path):
+    from sparsespec_rl.analysis.training import load_runs
+
+    out = tmp_path / 'quota.jsonl'
+    with patch('sparsespec_rl.grpo.train.save_checkpoint', side_effect=OSError(122, 'Disk quota exceeded')):
+        with pytest.raises(OSError, match='quota'):
+            main(training_case + ['--out', str(out), '--steps', '2'])
+    assert [json.loads(line)['step'] for line in out.read_text().splitlines()] == [1]
+    journal = out.with_suffix('.steps.jsonl')
+    recovered = load_runs([journal])
+    assert [r['step'] for r in recovered[0]['rows']] == [1, 2]
+    assert 'checkpoint' not in recovered[0]['rows'][-1]
+
+
 def test_login_preflight_checks_real_inputs_without_cuda_or_weight_loading(training_case, tmp_path, capsys):
     from transformers import AutoModelForCausalLM
 

@@ -32,6 +32,8 @@ def load_runs(paths):
             target['run'] = run
         target['paths'].append(str(path))
         sidecar = path.with_suffix('.run.json')
+        if path.name.endswith('.steps.jsonl'):
+            sidecar = path.with_name(path.name.removesuffix('.steps.jsonl') + '.run.json')
         prior = json.loads(sidecar.read_text()).get('prior_history', []) if sidecar.exists() else []
         for row in [*prior, *rows]:
             step = row['step']

@@ -213,6 +213,8 @@ def main(argv=None):
                         help='reuse saved input fingerprints instead of rehashing model/data/calibration files')
     parser.add_argument("--checkpoint-dir", type=Path, help="defaults to OUT-stem-checkpoints")
     parser.add_argument("--checkpoint-every", type=int, default=10)
+    parser.add_argument('--checkpoint-keep', type=int, default=1,
+                        help='completed checkpoints to retain per checkpoint directory; 0 keeps all')
     parser.add_argument("--controller-model", type=Path, help="async window calibration JSON for adaptive")
     parser.add_argument("--profile-dir", type=Path, help="new directory for sparse iteration logs")
     parser.add_argument("--device", choices=("cpu", "cuda"))
@@ -254,7 +256,10 @@ def main(argv=None):
             or not 0 < args.budget <= 1 or args.controller_window < 1 or args.max_model_len < 1
             or not 0 < args.gpu_memory_utilization < 1 or not 0 <= args.seed < 2**32):
         parser.error("invalid training settings")
-    if any(path is not None and path.exists() for path in (args.out, args.export, args.profile_dir)):
+    if args.checkpoint_keep < 0:
+        parser.error('--checkpoint-keep must be nonnegative')
+    journal_path = args.out.with_suffix('.steps.jsonl')
+    if any(path is not None and path.exists() for path in (args.out, args.export, args.profile_dir, journal_path)):
         parser.error("log, profile and export paths must be new")
     if args.out.with_suffix('.run.json').exists():
         parser.error('run metadata path must be new')
@@ -380,7 +385,7 @@ def main(argv=None):
         with args.out.with_suffix('.run.json').open('x', encoding='utf-8') as metadata:
             metadata.write(json.dumps(dict(run=run, prior_history=history), allow_nan=False, indent=2) + '\n')
         start = perf_counter()
-        with args.out.open("x", encoding="utf-8") as stream:
+        with args.out.open("x", encoding="utf-8") as stream, journal_path.open('x', encoding='utf-8') as journal:
             for step in range(first_step, args.steps + 1):
                 examples = rng.sample(rows, args.prompts_per_step)
                 generation = Generation(args.max_new_tokens, args.temperature, args.draft_length, rng.randrange(2**32))
@@ -393,12 +398,19 @@ def main(argv=None):
                 # Normalize before retaining checkpoint history as well as JSONL.
                 row = json_compatible(row)
                 history.append(compact_record(row))
+                # Persist small completed-step metrics before a multi-GB save
+                # can consume the remaining quota. The main log retains native
+                # arrays and successful checkpoint timings as before.
+                journal.write(json.dumps(dict(compact_record(row), run=run), allow_nan=False) + '\n')
+                journal.flush()
+                os.fsync(journal.fileno())
                 if step % args.checkpoint_every == 0 or step == args.steps:
                     print(f'GRPO stage: save checkpoint step={step}', flush=True)
                     saved, manifest = save_checkpoint(
                         checkpoint_dir, model=model, tokenizer=tokenizer, optimizer=optimizer, rng=rng,
                         step=step, policy_version=backend.policy_version, config=config,
-                        data_sha256=data_sha256, run=run, history=history, wall_seconds=row['wall_seconds'])
+                        data_sha256=data_sha256, run=run, history=history, wall_seconds=row['wall_seconds'],
+                        keep=args.checkpoint_keep)
                     row.update(checkpoint=str(saved), checkpoint_seconds=manifest['checkpoint_seconds'],
                                wall_seconds=elapsed_before + perf_counter() - start)
                     history[-1] = compact_record(row)

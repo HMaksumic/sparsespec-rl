@@ -120,6 +120,26 @@ optimizer, policy version, completed-step history and Python/NumPy/Torch/sampler
 RNG states. Interrupted writes remain unpublished. Retain the original base
 model: it is still the fixed KL reference and engine initialization checkpoint.
 
+By default, `--checkpoint-keep 1` retains only the newest complete checkpoint
+**within that checkpoint directory**, pruning older complete siblings only after
+the replacement is published. Use `--checkpoint-keep 0` to retain all. A failed
+replacement leaves the previous checkpoint intact, so space for both copies is
+still needed during a save. Separate job-numbered directories are not pruned
+across runs; reuse a dedicated per-backend `--checkpoint-dir` for bounded storage.
+
+A small `OUT-stem.steps.jsonl` journal is flushed and synced before every
+checkpoint attempt. It preserves completed-step metrics if a later model/Adam
+save fails. It does not certify that a checkpoint was saved; the checkpoint's
+completion manifest does. Keep the journal and sibling `.run.json` with results.
+
+On ORCD, place large checkpoint directories under
+`$HOME/orcd/scratch/sparsespec-rl/checkpoints/` rather than HOME. Scratch is a
+separate quota and is not backed up; see the
+[ORCD filesystem guide](https://orcd-docs.mit.edu/filesystems-file-transfer/filesystems/).
+The full FP32 Qwen3 training checkpoint includes model weights and two Adam
+moment arrays, roughly 20 GB per checkpoint. Retention does not reduce the
+temporary room required to publish its replacement safely.
+
 Resume into a **new** log with the same training settings/data. `--steps` is the
 total target, not the number of additional steps:
 

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import tempfile
 from time import perf_counter
@@ -15,7 +16,7 @@ from .metrics import compact_record
 # Output locations and run length may change when continuing the same experiment.
 RESUME_OVERRIDES = {'out', 'export', 'resume', 'steps', 'checkpoint_dir',
                     'checkpoint_every', 'profile_dir', 'run_name', 'preflight_only',
-                    'verify_training_memory', 'trust_resume'}
+                    'verify_training_memory', 'trust_resume', 'checkpoint_keep'}
 
 # Resource/scheduling settings do not invalidate model or optimizer state.
 # Keep them in saved configs/provenance, but tolerate changes (including legacy
@@ -58,8 +59,33 @@ def restore_random_states(states, rng):
         np.random.set_state((name, np.array(keys, dtype=np.uint32), position, gaussian, cached))
 
 
+def prune_checkpoints(root, *, keep, current):
+    """Prune complete sibling checkpoints only after publishing their replacement."""
+    if keep == 0:
+        return []
+    candidates = []
+    for path in Path(root).iterdir():
+        if path.is_symlink() or not path.is_dir() or not re.fullmatch(r'step-\d{6,}', path.name):
+            continue
+        try:
+            manifest = json.loads((path / 'checkpoint.json').read_text())
+        except (OSError, ValueError):
+            continue
+        if (manifest.get('format_version') == 1 and manifest.get('step') == int(path.name[5:])
+                and (path / 'trainer.pt').is_file() and (path / 'model').is_dir()):
+            candidates.append(path)
+    others = sorted((p for p in candidates if p != current), key=lambda p: int(p.name[5:]), reverse=True)
+    removed = []
+    for path in others[max(0, keep - 1):]:
+        shutil.rmtree(path)
+        removed.append(str(path))
+    return removed
+
+
 def save_checkpoint(root, *, model, tokenizer, optimizer, rng, step, policy_version,
-                    config, data_sha256, run, history, wall_seconds):
+                    config, data_sha256, run, history, wall_seconds, keep=1):
+    if keep < 0:
+        raise ValueError('checkpoint retention count must be nonnegative')
     start = perf_counter()
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -79,6 +105,14 @@ def save_checkpoint(root, *, model, tokenizer, optimizer, rng, step, policy_vers
                         wall_seconds=wall_seconds + duration, checkpoint_seconds=duration)
         (staging / 'checkpoint.json').write_text(json.dumps(manifest, indent=2) + '\n')
         staging.rename(destination)
+        # A failed replacement never deletes the last usable checkpoint. Pruning
+        # failure also must not invalidate a successfully published replacement.
+        try:
+            removed = prune_checkpoints(root, keep=keep, current=destination)
+            if removed:
+                print('GRPO checkpoint retention removed: ' + json.dumps(removed), flush=True)
+        except OSError as error:
+            print(f'GRPO checkpoint saved at {destination}; retention cleanup failed: {error}', flush=True)
         return destination, manifest
     finally:
         if staging.exists():
