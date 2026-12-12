@@ -93,3 +93,21 @@ different code than dense decoding uses.
 **This is open.** It does not affect comparisons among the speculative arms (all against base). It does affect any
 claim that compares with dense, including the S3R reproduction's speedup over dense and "outputs match the target
 model".
+
+### Follow-up: dense_check (`results/dense_check/20261212-1124`)
+
+Same 64 problems (prompt seed 0), temperature 1, min budget 192. Scored with `scripts/analyze_quality.py`.
+
+| Cell | What changes vs opt_final dense | n | Accuracy | vs base (paired) |
+|---|---|---|---|---|
+| dense_b16 | batch 16, so no KV offloading | 256 | 52.3% | −8.6 [−15.0, −2.1] |
+| base_b16 | speculative, batch 16 | 256 | 65.2% | +4.3 [+0.9, +7.6] |
+| dense_eager | CUDA graphs off (batch 256, as opt_final) | 512 | 49.0% | −11.9 [−17.7, −6.4] |
+
+dense_b16 against base_b16, paired by problem: **−12.9 pts [−19.9, −5.5]**. That is the same size as at batch 256.
+Dense answers as often (82.4% vs 78.5%) but is right less often when it answers (63.5% vs 83.1%).
+
+So the gap is not offload/restore, not batch size and not CUDA graphs. dense_eager ran with
+`enable_cuda_graph: False` on all 512 requests (1045 s). Every dense cell goes through `BaseScheduler`, and every
+speculative cell goes through the speculative scheduler. The HF reference (`hf_reference.py`, plain transformers
+sampling at T=1) decides which of the two samples the model's distribution.
