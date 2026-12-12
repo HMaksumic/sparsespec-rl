@@ -14,12 +14,18 @@ Output looks like a runner cell, so scripts/analyze_quality.py scores it next to
   <out>/cells/hf_ref/attempt1/requests.json [{"id", "len_input", "len_output", "output_token_ids", "tokens",
                                               "generated_tokens"}]
 Batches are saved as they finish (<out>/cells/hf_ref/attempt1/batch_<i>.json), so a requeued job resumes.
+
+Several jobs may share one --out, one per GPU type, so the reference runs on whichever GPU frees up first. The
+first to start claims it (<out>/cells/hf_ref/claim). The others exit 0 while that job runs, take over (resuming
+its batches) if it died, and exit at once once result.json exists. The GPU type changes speed, not the output's
+distribution: every job uses the same prompts, sampler settings, batch size and seeds.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -38,6 +44,38 @@ def generation_kwargs(tokenizer, model, max_new_tokens: int) -> dict:
                            max_new_tokens=max_new_tokens, eos_token_id=eos,
                            pad_token_id=tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos[0])
     return {"generation_config": cfg}
+
+
+def job_running(job: str) -> bool:
+    try:
+        out = subprocess.run(["squeue", "-h", "-j", job, "-t", "R,CG", "-o", "%i"], capture_output=True, text=True,
+                             timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return job in out.split()
+
+
+def claim(cell: Path, me: str) -> bool:
+    """True if this job should generate: nobody has claimed the reference, we already own it, or its owner died."""
+    if (cell / "result.json").exists():
+        print(f"hf_reference: {cell}/result.json already exists; nothing to do", flush=True)
+        return False
+    f = cell / "claim"
+    try:
+        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, me.encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        owner = f.read_text().strip()
+    if owner == me:
+        return True
+    if job_running(owner):
+        print(f"hf_reference: job {owner} is already generating this reference; exiting", flush=True)
+        return False
+    print(f"hf_reference: claim holder {owner} is not running; taking over from its saved batches", flush=True)
+    f.write_text(me)
+    return True
 
 
 def main() -> int:
@@ -62,6 +100,8 @@ def main() -> int:
     cell = a.out / "cells" / "hf_ref"
     att = cell / "attempt1"
     att.mkdir(parents=True, exist_ok=True)
+    if not claim(cell, os.environ.get("SLURM_JOB_ID", f"pid{os.getpid()}")):
+        return 0
 
     tok = AutoTokenizer.from_pretrained(a.model)
     tok.padding_side = "left"
@@ -94,7 +134,9 @@ def main() -> int:
             gtext = tok.decode(gen, skip_special_tokens=True)
             rows.append({"id": b0 + i, "len_input": int(lens[i]), "len_output": len(gen), "output_token_ids": gen,
                          "tokens": text + gtext, "generated_tokens": gtext})
-        bf.write_text(json.dumps(rows))
+        tmp = bf.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rows))
+        tmp.replace(bf)
         done = b0 + len(texts)
         print(f"  {done}/{len(prompts)} requests, {time.time() - t0:.0f}s", flush=True)
 
