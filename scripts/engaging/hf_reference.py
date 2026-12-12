@@ -36,14 +36,31 @@ sys.path.insert(0, str(HERE))
 
 def generation_kwargs(tokenizer, model, max_new_tokens: int) -> dict:
     """Pure temperature-1 sampling: Qwen3's generation_config sets temperature 0.6, top_k 20, top_p 0.95, which
-    must all be overridden or the reference samples a different distribution than the cells."""
+    must all be overridden or the reference samples a different distribution than the cells.
+
+    transformers >= 4.50 replaces every field of a passed generation_config that equals the global default
+    (temperature 1.0, top_p 1.0) with the model's value, unless use_model_defaults=False. Without it this ran at
+    temperature 0.6 and top_p 0.95."""
     from transformers import GenerationConfig
 
     eos = model.generation_config.eos_token_id
     cfg = GenerationConfig(do_sample=True, temperature=1.0, top_k=0, top_p=1.0, min_p=None, repetition_penalty=1.0,
                            max_new_tokens=max_new_tokens, eos_token_id=eos,
                            pad_token_id=tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos[0])
-    return {"generation_config": cfg}
+    return {"generation_config": cfg, "use_model_defaults": False}
+
+
+def check_effective(model, kw: dict) -> dict:
+    """The config generate() will actually sample with, which must be pure temperature-1 sampling."""
+    eff, _ = model._prepare_generation_config(kw["generation_config"], use_model_defaults=kw["use_model_defaults"])
+    got = {k: getattr(eff, k, None) for k in ("do_sample", "temperature", "top_k", "top_p", "min_p",
+                                              "repetition_penalty", "typical_p", "epsilon_cutoff", "eta_cutoff")}
+    ok = (got["do_sample"] is True and got["temperature"] == 1.0 and got["top_k"] in (0, None)
+          and got["top_p"] in (1.0, None) and got["min_p"] is None and got["repetition_penalty"] in (1.0, None)
+          and got["typical_p"] in (1.0, None) and not got["epsilon_cutoff"] and not got["eta_cutoff"])
+    if not ok:
+        raise SystemExit(f"hf_reference: generate() would not sample at pure temperature 1: {got}")
+    return got
 
 
 def job_running(job: str) -> bool:
@@ -110,6 +127,8 @@ def main() -> int:
     print(f"hf_reference: {len(prompts)} prompts ({len(set(ids))} problems), seed {a.seed}, batch {a.batch}, "
           f"torch {torch.__version__}", flush=True)
 
+    print("effective sampling settings:", check_effective(model, generation_kwargs(tok, model, a.clip)), flush=True)
+
     t0 = time.time()
     for b0 in range(0, len(prompts), a.batch):
         bf = att / f"batch_{b0 // a.batch:03d}.json"
@@ -120,8 +139,6 @@ def main() -> int:
         width = enc["input_ids"].shape[1]
         lens = enc["attention_mask"].sum(1).tolist()
         kw = generation_kwargs(tok, model, a.clip - max(lens))
-        if b0 == 0:
-            print("generation config:", kw["generation_config"].to_json_string(use_diff=True), flush=True)
         torch.manual_seed(1000 + b0)
         with torch.inference_mode():
             out = model.generate(**enc, **kw)
