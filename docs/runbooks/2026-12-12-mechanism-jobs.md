@@ -16,9 +16,10 @@ Probe cells (`overlap_*`, `kern_*`, `smoke_*`) run slower than plain runs. Never
 
 ## 0. State at writing (2026-12-12 ~00:30)
 
-- **opt_final.** Results go to `results/opt_final/20261211-1215`. 2 of 24 cells are done: rep1_dense and
-  rep2_base. Jobs 32647295 and 32647297 were preempted at 23:37 on mit_preemptable. All four jobs (…95–…98) are
-  pending and resume unfinished cells when they start again. Leave them queued.
+- **opt_final.** Done: all 24 cells finished on 2026-12-12 at 07:39. Results are in
+  `docs/reports/2026-12-12-opt-final-results.md`. Dense decoding answers 13.5 points worse than every speculative
+  arm; plan `dense_check` and the HF reference (§2b) find out which path is wrong. Nothing is running now, so
+  pushing is safe.
 - **Qwen3-8B.** Downloaded on the cluster: `$HF_HOME/hub/models--Qwen--Qwen3-8B` (16 GB).
 - **New code.** The new code (commits 5758c3c … 0f39de0) is backward compatible with opt_final. The plan and its
   code path are unchanged, and the probes are off unless a cell sets `probe`. Pushing it while opt_final is queued
@@ -28,7 +29,7 @@ Probe cells (`overlap_*`, `kern_*`, `smoke_*`) run slower than plain runs. Never
 
 ```bash
 cd ~/Documents/git/sparsespec-rl
-python3 -m pytest -q tests          # 175 passed, 3 skipped expected
+python3 -m pytest -q tests          # 176 passed, 3 skipped expected
 bash scripts/engaging/push.sh
 ```
 
@@ -49,6 +50,18 @@ bash scripts/engaging/submit.sh opt_8b     --after S8 --parallel 4 --partition $
 
 Each `submit.sh` first runs the dry run (`runner.py check`, about 2 min). If the dry run fails, nothing is queued.
 A failed smoke job cancels the jobs that wait on it (`afterok`).
+
+### 2b. Dense accuracy gap (submit with the rest; ~2 h of runner cells + ~1-1.5 h HF)
+
+```bash
+bash scripts/engaging/submit.sh dense_check --after S1 --parallel 1 --partition $P
+sbatch --partition=$P --requeue scripts/engaging/hf_reference.sbatch    # writes results/hf_reference/<job id>
+```
+
+`dense_check` reruns opt_final's 64 problems (seed 0) at temperature 1: dense and stock speculative at batch 16
+(no offloading), and opt_final's dense cell with CUDA graphs off. `hf_reference` samples the same prompts with plain
+HuggingFace `generate` (temperature 1, top-k/top-p off), independent of SparseSpec. It has not run on a GPU yet:
+check the first lines of its log for the generation config and a `32/256 requests` progress line.
 
 **Check progress.** Use the `<id>` that submit.sh printed (the date-time):
 
@@ -97,6 +110,18 @@ python3 scripts/analyze_kernels.py $R/mech_probe/<id>/cells/kern_{base,s2,s4,s7,
 # overlap (§3), with a figure
 python3 scripts/analyze_overlap.py $R/mech_probe/<id>/cells/overlap_seed0 --heldout $R/mech_probe/<id>/cells/overlap_seed1 \
     --fig docs/reports/figures/mech --json docs/reports/figures/mech/overlap.json
+
+# dense accuracy gap: score everything against opt_final's base (same 64 problems, paired by problem)
+scripts/engaging/pull_results.sh dense_check/<id>
+scripts/engaging/pull_results.sh hf_reference/<job id>
+python3 scripts/analyze_quality.py $R/opt_final/20261211-1215 $R/dense_check/<id> $R/hf_reference/<job id> \
+    --gt results/remote/engaging/data/dapo_gt_seed0_1.json
+#   hf_ref ~ base (61%), dense ~ 47%  -> SparseSpec's dense path is wrong; then:
+#       dense_b16 ~ 61% -> offload/restore of the full KV cache; dense_eager ~ 61% -> CUDA graph replay
+#       neither recovers -> something else in the dense path (chunked prefill, admission); keep looking
+#   hf_ref ~ dense (47%)              -> the speculative path is not exact: every speculative result (incl. S3R's)
+#                                        samples a sharper distribution. The paper must say so.
+#   hf_ref in between                 -> both are off; report as such
 
 # 8B (§5): follow the protocol in the predictions file. First base cells + kernel probes, write the prediction,
 # commit it, then the sharing arms.

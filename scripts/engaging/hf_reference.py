@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Independent sampling reference for the dense-vs-speculative accuracy gap (plan dense_check).
+
+    python scripts/engaging/hf_reference.py --out results/hf_reference/<id> [--n 256 --group 4 --seed 0]
+
+SparseSpec's dense path answers opt_final's 64 DAPO problems 13.5 points worse than its speculative path. With
+exact speculative sampling both should draw from the model's distribution, so one of them does not. This draws
+the same prompts (ssrl_run.dapo_prompts, same seed, chat template, tokenizer) from Qwen3-1.7B with plain
+HuggingFace sampling: temperature 1, no top-k, no top-p, no repetition penalty, 16K tokens in total like the
+cells. Whichever SparseSpec path matches its accuracy samples the model's distribution.
+
+Output looks like a runner cell, so scripts/analyze_quality.py scores it next to the SparseSpec runs:
+  <out>/cells/hf_ref/result.json            {"status": "ok", "cell": {...}}
+  <out>/cells/hf_ref/attempt1/requests.json [{"id", "len_input", "len_output", "output_token_ids", "tokens",
+                                              "generated_tokens"}]
+Batches are saved as they finish (<out>/cells/hf_ref/attempt1/batch_<i>.json), so a requeued job resumes.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+
+def generation_kwargs(tokenizer, model, max_new_tokens: int) -> dict:
+    """Pure temperature-1 sampling: Qwen3's generation_config sets temperature 0.6, top_k 20, top_p 0.95, which
+    must all be overridden or the reference samples a different distribution than the cells."""
+    from transformers import GenerationConfig
+
+    eos = model.generation_config.eos_token_id
+    cfg = GenerationConfig(do_sample=True, temperature=1.0, top_k=0, top_p=1.0, min_p=None, repetition_penalty=1.0,
+                           max_new_tokens=max_new_tokens, eos_token_id=eos,
+                           pad_token_id=tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos[0])
+    return {"generation_config": cfg}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--model", default=os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B"))
+    ap.add_argument("--n", type=int, default=256)
+    ap.add_argument("--group", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=0, help="DAPO prompt sample (opt_final: 0)")
+    ap.add_argument("--clip", type=int, default=16384, help="prompt + output tokens, as the cells' --clip_length")
+    ap.add_argument("--batch", type=int, default=32)
+    a = ap.parse_args()
+
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    from ssrl_run import dapo_prompts
+
+    path = os.environ.get("SSRL_DAPO_FILE") or os.path.join(os.environ["SSRL_SCRATCH"], "data",
+                                                             "dapo_math17k_unique.jsonl")
+    prompts, ids = dapo_prompts(a.model, a.n, a.group, a.seed, path)
+    cell = a.out / "cells" / "hf_ref"
+    att = cell / "attempt1"
+    att.mkdir(parents=True, exist_ok=True)
+
+    tok = AutoTokenizer.from_pretrained(a.model)
+    tok.padding_side = "left"
+    model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16, attn_implementation="sdpa")
+    model = model.cuda().eval()
+    print(f"hf_reference: {len(prompts)} prompts ({len(set(ids))} problems), seed {a.seed}, batch {a.batch}, "
+          f"torch {torch.__version__}", flush=True)
+
+    t0 = time.time()
+    for b0 in range(0, len(prompts), a.batch):
+        bf = att / f"batch_{b0 // a.batch:03d}.json"
+        if bf.exists():
+            continue
+        texts = prompts[b0:b0 + a.batch]
+        enc = tok(texts, return_tensors="pt", padding=True, add_special_tokens=False).to("cuda")
+        width = enc["input_ids"].shape[1]
+        lens = enc["attention_mask"].sum(1).tolist()
+        kw = generation_kwargs(tok, model, a.clip - max(lens))
+        if b0 == 0:
+            print("generation config:", kw["generation_config"].to_json_string(use_diff=True), flush=True)
+        torch.manual_seed(1000 + b0)
+        with torch.inference_mode():
+            out = model.generate(**enc, **kw)
+        rows = []
+        eos = set(kw["generation_config"].eos_token_id)
+        for i, text in enumerate(texts):
+            gen = out[i, width:].tolist()
+            end = next((j + 1 for j, t in enumerate(gen) if t in eos), len(gen))  # keep the stop token, drop pads
+            gen = gen[:end]
+            gtext = tok.decode(gen, skip_special_tokens=True)
+            rows.append({"id": b0 + i, "len_input": int(lens[i]), "len_output": len(gen), "output_token_ids": gen,
+                         "tokens": text + gtext, "generated_tokens": gtext})
+        bf.write_text(json.dumps(rows))
+        done = b0 + len(texts)
+        print(f"  {done}/{len(prompts)} requests, {time.time() - t0:.0f}s", flush=True)
+
+    rows = []
+    for bf in sorted(att.glob("batch_*.json")):
+        rows += json.loads(bf.read_text())
+    if len(rows) != len(prompts):
+        print(f"incomplete: {len(rows)}/{len(prompts)}", flush=True)
+        return 1
+    (att / "requests.json").write_text(json.dumps(rows))
+    res = {"status": "ok", "cell": {"tag": "hf_ref", "prompt_seed": a.seed, "clip_length": a.clip, "group": a.group,
+                                    "num_requests": a.n, "model": a.model, "sampler": "transformers generate, T=1"},
+           "duration_s": time.time() - t0}
+    (cell / "result.json").write_text(json.dumps(res, indent=2))
+    print(f"done: {cell}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
