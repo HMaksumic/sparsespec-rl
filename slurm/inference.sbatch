@@ -16,7 +16,7 @@ set -euo pipefail
 stage=launcher
 trap 'exit_status=$?; echo "Job ${SLURM_JOB_ID:-unknown}: stage=$stage exit=$exit_status" >&2' EXIT
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke|rollouts) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke|grpo_probe|rollouts) ;;
   *) echo "Unknown inference mode" >&2; exit 2 ;;
 esac
 cd "${SLURM_SUBMIT_DIR:?}"
@@ -107,6 +107,10 @@ if [[ "$1" == rollouts ]]; then
   stage=rollouts
   srun python -u scripts/rollout_experiment.py --model "$SSRL_BASE/models/Qwen3-1.7B" \
     --out results/scratch/rollouts-paper "${@:2}"
+elif [[ "$1" == grpo_probe ]]; then
+  stage=grpo_probe
+  srun python -u scripts/grpo_memory_probe.py --model "$SSRL_BASE/models/Qwen3-1.7B" \
+    --out "results/scratch/grpo-memory-probe-${SLURM_JOB_ID}" "${@:2}"
 elif [[ "$1" == grpo_smoke ]]; then
   stage=grpo_smoke
   srun python -u scripts/grpo_smoke.py --model "$SSRL_BASE/models/Qwen3-1.7B" \

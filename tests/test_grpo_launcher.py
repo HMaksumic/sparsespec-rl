@@ -35,7 +35,8 @@ def test_s3r_launcher_defaults_and_user_overrides(gpu):
     assert '--gradient-checkpointing' in args
 
 
-@pytest.mark.parametrize('mode,time', [('grpo', '06:00:00'), ('grpo_smoke', '00:20:00'), ('rollouts','06:00:00'), ('validate', None)])
+@pytest.mark.parametrize('mode,time', [('grpo', '06:00:00'), ('grpo_smoke', '00:20:00'),
+                                      ('grpo_probe', '00:30:00'), ('rollouts','06:00:00'), ('validate', None)])
 def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     scripts, binaries = tmp_path / 'scripts', tmp_path / 'bin'
     scripts.mkdir()
@@ -60,6 +61,8 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     environment.pop('SSRL_SMOKE_HOST_MEM', None)
     environment.pop('SSRL_ROLLOUT_TIME', None)
     environment.pop('SSRL_ROLLOUT_HOST_MEM', None)
+    environment.pop('SSRL_PROBE_TIME', None)
+    environment.pop('SSRL_PROBE_HOST_MEM', None)
     result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode, '--steps', '2'],
                             env=environment, capture_output=True, text=True, check=True)
     args = result.stdout.splitlines()
@@ -67,8 +70,9 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
     assert args[-3:] == [mode, '--steps', '2']
     if time:
         assert '--time=' + time in args
-        assert ('--mem=128G' if mode in ('grpo','rollouts') else '--mem=32G') in args
-        environment[{'grpo':'SSRL_GRPO_TIME','grpo_smoke':'SSRL_SMOKE_TIME','rollouts':'SSRL_ROLLOUT_TIME'}[mode]] = '02:00:00'
+        assert ('--mem=128G' if mode in ('grpo','rollouts','grpo_probe') else '--mem=32G') in args
+        environment[{'grpo':'SSRL_GRPO_TIME','grpo_smoke':'SSRL_SMOKE_TIME',
+                     'grpo_probe':'SSRL_PROBE_TIME','rollouts':'SSRL_ROLLOUT_TIME'}[mode]] = '02:00:00'
         environment['SSRL_GPU_TYPE'] = 'l40s'
         result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
                                 env=environment, capture_output=True, text=True, check=True)
@@ -83,8 +87,11 @@ def test_launcher_resource_requests_without_submitting(tmp_path, mode, time):
         environment['TEST_PREFLIGHT_EXIT'] = '2'
         result = subprocess.run(['bash', str(scripts / 'run_inference.sh'), mode],
                                 env=environment, capture_output=True, text=True)
-        assert result.returncode == 2
-        assert result.stdout == ''  # No sbatch call after failed login-node checks.
+        if mode == 'grpo_probe':
+            assert result.returncode == 0  # Probe has no heavy login-node preflight.
+        else:
+            assert result.returncode == 2
+            assert result.stdout == ''  # No sbatch call after failed login-node checks.
     else:
         assert not any(arg.startswith('--time=') for arg in args)
         environment['SSRL_EXCLUDE_NODES'] = 'node9999'

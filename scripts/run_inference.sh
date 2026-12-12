@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke|rollouts) ;;
+  sparsespec_fixed|sparsespec_dense|sparsespec_adaptive|vllm|diagnose_vllm|profile|benchmark|validate|example|grpo|grpo_smoke|grpo_probe|rollouts) ;;
   *) echo "Usage: bash scripts/run_inference.sh MODE [tool arguments]" >&2; exit 2 ;;
 esac
 export SSRL_BASE="${SSRL_BASE:-$PWD}"
@@ -31,6 +31,10 @@ if [[ "$1" == rollouts ]]; then
     --out results/scratch/rollouts-paper "${@:2}" >&2
   sbatch "${submission_options[@]}" --time="${SSRL_ROLLOUT_TIME:-06:00:00}" \
     --mem="${SSRL_ROLLOUT_HOST_MEM:-128G}" slurm/inference.sbatch "$@"
+elif [[ "$1" == grpo_probe ]]; then
+  # Full checkpoint/optimizer reads belong to the allocation, never the login node.
+  sbatch "${submission_options[@]}" --time="${SSRL_PROBE_TIME:-00:30:00}" \
+    --mem="${SSRL_PROBE_HOST_MEM:-128G}" slurm/inference.sbatch "$@"
 elif [[ "$1" == grpo_smoke ]]; then
   "$SSRL_BASE/.conda-sparsespec/bin/python" -u scripts/grpo_smoke.py \
     --preflight-only --model "$SSRL_BASE/models/Qwen3-1.7B" \
