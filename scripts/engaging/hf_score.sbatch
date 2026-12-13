@@ -22,6 +22,14 @@ source "${SLURM_SUBMIT_DIR}/scripts/engaging/lib.sh"
 ssrl_job_start
 F=results/opt_final/20261211-1215/cells
 D=results/dense_check/20261212-1124/cells
+if [ "${SSRL_HF_SCORE_ALL:-0}" = 1 ]; then  # every opt_final cell, the dense_check cells and both HF runs
+  args=()
+  for c in $F/rep*; do args+=(--cell "$(basename "$c")=$c"); done
+  for c in $D/*; do args+=(--cell "$(basename "$c")=$c"); done
+  for r in results/hf_reference/*/cells/hf_ref; do [ -f "$r/result.json" ] && args+=(--cell "hf_$(basename "$(dirname "$(dirname "$r")")")=$r"); done
+  python scripts/engaging/hf_score.py --out "results/hf_score/${SLURM_JOB_ID}.json" --per_cell "${SSRL_HF_SCORE_N:-64}" "${args[@]}"
+  exit $?
+fi
 python scripts/engaging/hf_score.py --out "results/hf_score/${SLURM_JOB_ID}.json" \
   --cell hf_ref=results/hf_reference/32793709/cells/hf_ref \
   --cell base=$F/rep1_base --cell gp_s4=$F/rep1_gp_s4 --cell base_b16=$D/base_b16 \
