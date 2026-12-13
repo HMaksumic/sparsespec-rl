@@ -99,7 +99,7 @@ cheaper" (gp 43 → gp_s4 34) holds against gp but not against base.
   kern_base and kern_s4. If it differs by more than 10%, drafting is genuinely cheaper under sharing, and the
   traces show which kernels account for it.
 
-## 7. Confirmatory replication (opt_confirm; written 2026-12-13 ~00:50, before it was submitted)
+## 7. Confirmatory replication (opt_confirm; written 2026-12-13 ~00:28, before it was submitted)
 
 opt_final paired S3R (base) with the proposed system (gp_s4) on the same node in only 2 of 4 blocks.
 `opt_confirm` reruns base, gp_s4 and gp_s7 at opt_final's settings, with 5 blocks of 3 arms on **64 new problems**
