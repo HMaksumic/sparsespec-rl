@@ -71,25 +71,40 @@ def host_pin_cap_tokens(kv_bytes: int, max_gib: int = HOST_PINNED_MAX_GIB) -> in
     return int((max_gib - 1) * 2**30 // kv_bytes / HOST_PIN_FACTOR)
 
 
+# The "big pool" optimization (sparsespec_rl.optim mirror_gib): the host mirror is capped at 127 GiB (one
+# 128 GiB pinned block, as in stock runs) instead of 1.5x the pool, so GPU memory bounds the pool. 108 GB of
+# the H200's 140.4 GiB leaves ~20 GiB for CUDA graphs, draft probabilities and workspaces (smoke checks it).
+BIG_POOL_MAX_MEM_GB = 108
+BIG_POOL_MIRROR_GIB = 127
+
+
 def compute(model: str, s_max: float = S_MAX, max_batch_size: int = MAX_BATCH_SIZE, k: int = K,
             num_min_budget: int = NUM_MIN_BUDGET, host_pinned_max_gib: int = HOST_PINNED_MAX_GIB,
-            max_draft_kv: int = MAX_TOTAL_DRAFT_KV_LEN) -> dict:
-    """max_draft_kv: SparseSpec's draft-KV buffer, raised in memory by ssrl_run.py (SSRL_MAX_DRAFT_KV)."""
+            max_draft_kv: int = MAX_TOTAL_DRAFT_KV_LEN, mirror_gib: float | None = None,
+            gpu_max_mem_gb: int | None = None) -> dict:
+    """max_draft_kv: SparseSpec's draft-KV buffer, raised in memory by ssrl_run.py (SSRL_MAX_DRAFT_KV).
+    mirror_gib: the host mirror is capped at this size (sparsespec_rl.optim mirror_gib), so it no longer
+    bounds the pool; gpu_max_mem_gb then does (--max_mem_per_rank)."""
     cfg = model_config(model)
     head_dim = cfg.get("head_dim") or cfg["hidden_size"] // cfg["num_attention_heads"]
     kv_bytes = head_dim * cfg["num_key_value_heads"] * cfg["num_hidden_layers"] * 2 * 2  # bf16, K and V
     draft_cap = kv_pool_cap_tokens(s_max, max_batch_size, k, num_min_budget, limit=max_draft_kv)
-    pin_cap = host_pin_cap_tokens(kv_bytes, host_pinned_max_gib)
-    cap = min(draft_cap, pin_cap)
+    pin_cap = host_pin_cap_tokens(kv_bytes, host_pinned_max_gib) if not mirror_gib else 10**12
     model_bytes = run_py_model_bytes(model)
+    gpu_cap = run_py_pool_tokens(gpu_max_mem_gb, kv_bytes, model_bytes) if gpu_max_mem_gb else None
+    cap = min(draft_cap, pin_cap, *([gpu_cap] if gpu_cap else []))
     gb = max_mem_per_rank_gb(cap, kv_bytes, model_bytes)
     pool = run_py_pool_tokens(gb, kv_bytes, model_bytes)
     assert pool <= cap
     pinned = math.ceil(pool * HOST_PIN_FACTOR) * kv_bytes
+    if mirror_gib:
+        pinned = min(pinned, int(mirror_gib * 2**30) // kv_bytes * kv_bytes)
     alloc = pow2_ceil(pinned)
     assert alloc <= host_pinned_max_gib * 2**30
     return {"cap_tokens": cap, "draft_kv_cap_tokens": draft_cap, "host_pin_cap_tokens": pin_cap,
-            "binding": "draft-kv" if draft_cap <= pin_cap else "host-pin",
+            "binding": ("gpu" if gpu_cap and gpu_cap <= min(draft_cap, pin_cap)
+                        else "draft-kv" if draft_cap <= pin_cap else "host-pin"),
+            "mirror_gib": mirror_gib, "mirror_tokens": pinned // kv_bytes, "gpu_cap_tokens": gpu_cap,
             "max_mem_per_rank_gb": gb, "pool_tokens": pool, "kv_bytes_per_token": kv_bytes,
             "kv_pool_gb": round(pool * kv_bytes / 2**30, 2), "host_pinned_gib": round(pinned / 2**30, 1),
             "host_pinned_alloc_gib": alloc // 2**30, "host_mem_need_gib": math.ceil(alloc / 2**30 + HOST_OVERHEAD_GIB),

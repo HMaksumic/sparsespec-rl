@@ -20,9 +20,15 @@ log-probability scoring. It does not reproduce the report's H200 batch-256
 resource profile, enlarged KV pool, or finer CUDA graphs. Its timing must not be
 represented as a replication of the report's 19–23% rollout improvement. These
 GRPO runs supply reward/optimization sanity checks; frozen rollout experiments
-remain the source of efficiency metrics. The report also flags an unresolved
-dense-versus-speculative accuracy gap, so equal sampling distributions are not
-established by these experiments.
+remain the source of efficiency metrics. The report's dense-versus-speculative
+accuracy gap is now resolved (docs/reports/2026-12-12-opt-final-results.md): an
+independent Hugging Face sampler at T=1 scores 61.7%, matching the speculative
+arms (S3R +0.8 points, groups of 4 +0.3), and token-level surprisal checks show
+the speculative outputs distributed as the model's own. The fault is SparseSpec's
+ordinary decoding path (kv_cache=full), which these GRPO dense runs do not use:
+with async_cpu=false they decode densely in the pillar cache, a path that has not
+been checked against an independent sampler. Training rewards from one seed per
+arm still do not establish equal sampling distributions.
 
 Start the new arm from original Qwen, with a fresh checkpoint directory and no
 `--resume`. Reusing an adaptive checkpoint would mix methods in its training

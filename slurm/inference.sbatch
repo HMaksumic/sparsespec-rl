@@ -5,6 +5,9 @@
 #SBATCH --job-name=inference
 #SBATCH --partition=mit_normal_gpu
 #SBATCH --gpus=h200:1
+# -c1 nodes lack the /orcd/scratch mount that results/ links to (job 31279380); node3101 (driver 620)
+# fails CUDA init with error 919 (job 31277661). scripts/engaging/lib.sh keeps the full list.
+#SBATCH --exclude=node3401-c1,node4100-c1,node3101
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4

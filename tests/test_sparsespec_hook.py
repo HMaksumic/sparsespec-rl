@@ -159,3 +159,38 @@ def test_dense_logger_counts_committed_tokens_per_iteration(tmp_path):
     out = hooks[0].finish({"run": "d"})
     assert out["committed_tokens"] == 8 and set(out["by_budget"]) == {"dense"}
     assert json.loads((tmp_path / "d.jsonl").read_text().splitlines()[-1])["controller"] == "dense"
+
+
+# ---- draft length: acceptance histogram and the shadow k controller -------------------------
+def test_acceptance_histogram_and_shadow_k_decisions_are_logged(tmp_path):
+    from sparsespec_rl.controller.draft_length import DraftLengthController
+
+    cls = type("Sched", (FakeSpecScheduler,), {"spec_stride": 6})
+    hooks = []
+    install(cls, lambda: FixedController(0.05), window=8, log_path=tmp_path / "it.jsonl", registry=hooks,
+            k_controller_factory=lambda: DraftLengthController(k_engine=99))
+    s = cls(n_requests=8)
+    for _ in range(40):
+        s.update_requests()
+    out = hooks[0].finish()
+    assert s.spec_cache_args["budget_ratio"] == 0.05  # the k controller never touches the engine
+    assert out["k_engine"] == 6 and hooks[0].k_controller.k_engine == 6  # read from the scheduler
+    assert out["accept_hist"] == {"6:4": out["verify_calls"]} and out["verify_calls"] > 0
+    assert out["verify_calls_per_request"] == pytest.approx(1.0)
+    assert out["k_controller_stats"]["mode"] == "shadow" and out["k_controller_stats"]["decisions"] == 5
+    rows = [json.loads(l) for l in (tmp_path / "it.jsonl").read_text().splitlines()]
+    kd = [r for r in rows if r["kind"] == "k_decision"]
+    assert [r["window"] for r in kd] == [0, 1, 2, 3, 4] and all(r["k_engine"] == 6 and "k=8" in r["predicted"]
+                                                                 for r in kd if r["reason"] != "hold")
+    assert rows[-1]["kind"] == "summary"
+
+
+def test_without_a_k_controller_the_log_is_unchanged(tmp_path):
+    cls, hooks = _patched(lambda: FixedController(0.05), tmp_path=tmp_path)
+    s = cls()
+    for _ in range(16):
+        s.update_requests()
+    out = hooks[0].finish()
+    assert "k_controller_stats" not in out and out["k_engine"] is None
+    kinds = {json.loads(l)["kind"] for l in (tmp_path / "it.jsonl").read_text().splitlines()}
+    assert kinds == {"iteration", "decision", "summary"}
