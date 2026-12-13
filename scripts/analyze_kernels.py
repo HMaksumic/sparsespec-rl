@@ -215,7 +215,7 @@ def main() -> int:
               f"{r['score_ns_per_verify_kv']['r2']:8.2f}")
     print("iteration-level model (opt_ablation/opt_system): a = 27.5 ns, b = 0.81 ns per scoring layer")
     for r in out:
-        if r["scoring_layers_plan"] and r["scoring_layers_trace"] and r["scoring_layers_plan"] != r["scoring_layers_trace"]:
+        if r.get("scoring_layers_plan") and r.get("scoring_layers_trace") and r["scoring_layers_plan"] != r["scoring_layers_trace"]:
             print(f"WARNING {r['cell']}: plan has {r['scoring_layers_plan']} scoring layers, trace shows "
                   f"{r['scoring_layers_trace']} score kernels per iteration")
     if a.json:
