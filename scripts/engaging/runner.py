@@ -643,6 +643,9 @@ PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN, "opt_overlap2": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
 PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B, "opt_8b_confirm": MODEL_8B}
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", "dense_check", *OPT_PLANS)
+# Plans whose blocks must stay on one node: a job never takes a cell of a block another live job is running (in
+# opt_overlap a job that had finished its own block ran rep3_gp_s4 on another node than rep3_gp_ovl9).
+PLAN_KEEP_BLOCKS = {"opt_overlap2"}
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
 PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke", "probe_smoke"}
 # Largest budget a plan may use; it sets the KV pool cap (kv_cap.compute). Default kv_cap.S_MAX = 0.10.
@@ -790,6 +793,7 @@ def slurm_owner_alive(owner: dict) -> bool:
 class Store:
     def __init__(self, out: Path, cells: list[Cell], owner_alive: Callable[[dict], bool] = slurm_owner_alive):
         self.out, self.cells, self.owner_alive = Path(out), cells, owner_alive
+        self.keep_blocks = False  # never take a cell of a block another live job is running (PLAN_KEEP_BLOCKS)
         (self.out / "cells").mkdir(parents=True, exist_ok=True)
 
     def dir(self, tag: str) -> Path:
@@ -884,7 +888,9 @@ class Store:
         if not fits:
             return "out_of_time"
         untouched = {c.block for c in self.cells} - {c.block for c in self.cells if states[c.tag] != "pending"}
-        for pick in ([c for c in fits if c.block == current_block], [c for c in fits if c.block in untouched], fits):
+        busy = {c.block for c in self.cells if states[c.tag] == "running"} - {current_block}
+        rest = [c for c in fits if c.block not in busy] if self.keep_blocks else fits
+        for pick in ([c for c in fits if c.block == current_block], [c for c in fits if c.block in untouched], rest):
             if pick:
                 return pick[0]
         return None
@@ -1637,6 +1643,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         signal.signal(s, _on_signal)
     model = plan_model(a.plan)
     store = Store(Path(a.out), PLANS[a.plan]())
+    store.keep_blocks = a.plan in PLAN_KEEP_BLOCKS
     cap = plan_cap(a.plan, model)
     _atomic_write(Path(a.out) / "kv_cap.json", json.dumps(cap, indent=2))
     runner = Runner(store, model, Path(os.environ["SSRL_SPARSESPEC_DIR"]) / "serve", cap)

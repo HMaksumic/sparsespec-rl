@@ -147,6 +147,21 @@ def test_next_cell_prefers_current_block_then_untouched_blocks_and_respects_time
     assert st.next_cell(None, 60) == "out_of_time"
 
 
+def test_keep_blocks_never_takes_a_cell_of_a_block_another_job_is_running(tmp_path):
+    cells = runner.plan_opt_confirm()
+    st = _store(tmp_path, cells=cells, alive=lambda owner: True)
+    for c in cells:  # every block started: rep1 is running elsewhere, all other blocks are finished
+        if c.block != "rep1":
+            st.finish(c.tag, {"status": "ok", "duration_s": 1.0})
+    running = next(c for c in cells if c.block == "rep1")
+    assert st.try_claim(running.tag)
+    assert st.next_cell("rep2", math.inf).block == "rep1"  # default: steals the half-run block
+    st.keep_blocks = True
+    assert st.next_cell("rep2", math.inf) is None          # keep_blocks: leaves it to its job
+    assert st.next_cell("rep1", math.inf).block == "rep1"  # ... which continues it
+    assert "opt_overlap2" in runner.PLAN_KEEP_BLOCKS
+
+
 def test_estimate_uses_finished_cells_of_the_same_shape(tmp_path):
     cells = runner.plan_sweep_fixed()
     st = _store(tmp_path, cells=cells)
