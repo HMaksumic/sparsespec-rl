@@ -116,6 +116,22 @@ def paired_summary(blocks: dict) -> dict:
     return out
 
 
+def pairwise_summary(blocks: dict) -> dict:
+    """As paired_summary, but a block counts for a comparison whenever its two cells ran on the same node."""
+    names = sorted({n for arms in blocks.values() for n in arms})
+    comps = [(n, "base") for n in names if n != "base"]
+    shares = [n for n in ("gp", "gp_s2", "gp_s4", "gp_s7") if n in names]
+    comps += list(zip(shares[1:], shares[:-1]))
+    out = {}
+    for x, y in comps:
+        pairs = [(a[x]["tok_s"], a[y]["tok_s"]) for a in blocks.values()
+                 if x in a and y in a and a[x]["node"] == a[y]["node"]]
+        r = paired_ratio(pairs)
+        if r:
+            out[f"{x} vs {y}"] = r
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path)
@@ -164,6 +180,12 @@ def main() -> int:
     if report["paired"]:
         print("\n== paired by block, single-node blocks only: geometric mean ratio, 95% t interval on log ratios")
         for key, r in report["paired"].items():
+            print(f"   {key:<18} {r['gain']:+6.1%}  [{r['lo']:+.1%}, {r['hi']:+.1%}]  n={r['n']}  "
+                  f"faster in {r['wins']}/{r['n']} blocks")
+    report["pairwise"] = pairwise_summary(blocks)
+    if report["pairwise"]:
+        print("\n== paired by block, any block whose two cells shared a node")
+        for key, r in report["pairwise"].items():
             print(f"   {key:<18} {r['gain']:+6.1%}  [{r['lo']:+.1%}, {r['hi']:+.1%}]  n={r['n']}  "
                   f"faster in {r['wins']}/{r['n']} blocks")
     print("\n== tok/s by phase (share of wall): full B>=192 | middle 64-191 | tail <64")

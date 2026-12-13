@@ -737,3 +737,18 @@ def test_opt_confirm_replicates_opt_final_on_new_problems():
     for c in cells:
         blocks.setdefault(c.block, []).append(c)
     assert all(len(b) == 3 and sum(c.est_s for c in b) <= 3600 for b in blocks.values())  # one 90-min job per block
+
+
+def test_opt_8b_confirm_pairs_base_and_s4_on_new_problems():
+    final = {c.tag: c for c in runner.PLANS["opt_8b"]()}
+    cells = runner.PLANS["opt_8b_confirm"]()
+    assert runner.plan_model("opt_8b_confirm") == runner.MODEL_8B
+    assert {c.tag.split("_", 1)[1] for c in cells} == {"base", "s4"} and len(cells) == 8
+    same = ("config", "max_batch_size", "num_requests", "group", "clip_length", "temperature", "min_budget", "opts")
+    for c in cells:
+        f = final[f"rep1_{c.tag.split('_', 1)[1]}"]
+        assert {k: getattr(c, k) for k in same} == {k: getattr(f, k) for k in same} and c.prompt_seed == 1
+    blocks = {}
+    for c in cells:
+        blocks.setdefault(c.block, []).append(c)
+    assert all(sum(c.est_s for c in b) <= 3600 for b in blocks.values())

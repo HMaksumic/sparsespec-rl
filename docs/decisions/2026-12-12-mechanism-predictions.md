@@ -149,3 +149,13 @@ points (+5.5% to +13.5%).** The ±4 points is the error of the same accounting o
 Also read while computing the inputs, and recorded here for P5.1: the 8B per-layer score cost (0.83 ns score,
 0.06 ns top-k per KV token) and attention 36.95 ns. The 1.7B kernel values for P5.1 come from mech_probe, which is
 running.
+
+## 10. 8B replication (opt_8b_confirm; written 2026-12-13 ~04:00, before it was submitted)
+
+opt_8b measured s4 vs base at +9.2%, +11.5% and +11.3% per block (mean +10.7%, P5.3 holds), but only block 2 had
+base and s4 on one node. `opt_8b_confirm` runs 4 blocks of base + s4 on 64 new problems (prompt seed 1), each
+block sized for one job.
+
+- **P10.1.** Paired by block over the blocks whose two cells share a node, s4 vs base lies in P5.3's band,
+  +5.5% to +13.5%, and s4 is faster in every such block.
+- **P10.2.** Accuracy, paired by problem: the 95% interval for s4 − base includes 0.

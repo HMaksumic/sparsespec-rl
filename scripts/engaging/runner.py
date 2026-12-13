@@ -552,6 +552,13 @@ def plan_opt_8b(reps: int = 3) -> list[Cell]:
             dataclasses.replace(_mech_cell("kern_8b_s4", OPT_SHARE4, PROBE_KERNELS, est_s=1800), block="mech8b")]
 
 
+def plan_opt_8b_confirm(reps: int = 4) -> list[Cell]:
+    # opt_8b put base and s4 on one node in only 1 of 3 blocks. Node-paired replication on 64 new problems (prompt
+    # seed 1): blocks of base + s4 (~40 min) fit one 90-minute job. Prediction: §9 (P5.3), unchanged.
+    arms = {k: OPT_8B_ARMS[k] for k in ("base", "s4")}
+    return [dataclasses.replace(c, timeout_s=5000) for c in _opt_cells(arms, reps, est_s=1500, prompt_seed=1)]
+
+
 def plan_opt_8b_smoke() -> list[Cell]:
     # Every 8B code path once, short, before plan_opt_8b (submit it with --after this job): offloading, sharing at
     # 36 layers, acceptance and GPU memory headroom checked.
@@ -614,14 +621,15 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "mech_probe": plan_mech_probe, "exact_b1": plan_exact_b1,
                                               "probe_smoke": plan_probe_smoke,
                                               "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
+                                              "opt_8b_confirm": plan_opt_8b_confirm,
                                               "opt_overlap": plan_opt_overlap, "dense_check": plan_dense_check,
                                               "opt_confirm": plan_opt_confirm}
 OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "probe_smoke", "opt_8b_smoke",
-             "opt_8b", "opt_overlap", "opt_confirm")
+             "opt_8b", "opt_overlap", "opt_confirm", "opt_8b_confirm")
 # Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
 PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
-PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B}
+PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B, "opt_8b_confirm": MODEL_8B}
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", "dense_check", *OPT_PLANS)
 # Plans in which any failed cell halts the plan (the job then exits non-zero, cancelling --after dependents).
 PLAN_HALT_ON_FAILURE = {"opt_smoke", "opt_8b_smoke", "probe_smoke"}

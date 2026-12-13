@@ -20,3 +20,12 @@ def test_paired_summary_skips_blocks_split_across_nodes():
     out = ao.paired_summary(blocks)
     assert out["gp_s4 vs base"]["n"] == 1 and math.isclose(out["gp_s4 vs base"]["gain"], 0.2)
     assert math.isclose(out["gp_s7 vs gp_s4"]["gain"], 125 / 120 - 1)
+
+
+def test_pairwise_summary_uses_pairs_that_shared_a_node():
+    c = lambda tok, node: {"tok_s": tok, "node": node}
+    blocks = {"rep1": {"base": c(100, "a"), "s4": c(110, "a"), "dense": c(80, "b")},
+              "rep2": {"base": c(100, "a"), "s4": c(150, "b")}}
+    out = ao.pairwise_summary(blocks)
+    assert out["s4 vs base"]["n"] == 1 and math.isclose(out["s4 vs base"]["gain"], 0.1)
+    assert "dense vs base" not in out
