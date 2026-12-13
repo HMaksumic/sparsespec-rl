@@ -15,6 +15,8 @@ Output looks like a runner cell, so scripts/analyze_quality.py scores it next to
                                               "generated_tokens"}]
 Batches are saved as they finish (<out>/cells/hf_ref/attempt1/batch_<i>.json), so a requeued job resumes.
 
+A second, independent run of the same problems needs its own --out and --sample_seed.
+
 Several jobs may share one --out, one per GPU type, so the reference runs on whichever GPU frees up first. The
 first to start claims it (<out>/cells/hf_ref/claim). The others exit 0 while that job runs, take over (resuming
 its batches) if it died, and exit at once once result.json exists. The GPU type changes speed, not the output's
@@ -124,6 +126,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0, help="DAPO prompt sample (opt_final: 0)")
     ap.add_argument("--clip", type=int, default=16384, help="prompt + output tokens, as the cells' --clip_length")
     ap.add_argument("--batch", type=int, default=0, help="0: 32 on GPUs with >= 100 GiB, else 16")
+    ap.add_argument("--sample_seed", type=int, default=1000,
+                    help="batch starting at request i uses torch seed sample_seed + i; a second run needs another")
+    ap.add_argument("--deadline", type=float, default=0.0,
+                    help="unix time the job ends; stop (exit 3) rather than start a batch that would not finish")
     a = ap.parse_args()
 
     # HF's dynamic KV cache grows by concatenation; without this an 80 GB H100 lost 29 GiB to fragmentation and ran
@@ -161,7 +167,13 @@ def main() -> int:
     chunks = plan_batches(len(prompts), saved_ids(att), a.batch)
     todo = sum(len(c) for c in chunks)
     print(f"{len(prompts) - todo} requests already saved, {todo} to generate", flush=True)
+    batch_s = 1800.0  # until one is measured: 21 min per batch of 16 on an H100
     for chunk in chunks:
+        if a.deadline and time.time() + 1.15 * batch_s > a.deadline:
+            print(f"stopping: a batch takes ~{batch_s:.0f}s and the job ends in {a.deadline - time.time():.0f}s; "
+                  f"{len(saved_ids(att))}/{len(prompts)} saved", flush=True)
+            return 3
+        tb = time.time()
         b0 = chunk[0]
         bf = att / f"batch_{b0:03d}_{len(chunk):02d}.json"
         texts = [prompts[i] for i in chunk]
@@ -169,7 +181,7 @@ def main() -> int:
         width = enc["input_ids"].shape[1]
         lens = enc["attention_mask"].sum(1).tolist()
         kw = generation_kwargs(tok, model, a.clip - max(lens))
-        torch.manual_seed(1000 + b0)
+        torch.manual_seed(a.sample_seed + b0)
         with torch.inference_mode():
             out = model.generate(**enc, **kw)
         rows = []
@@ -184,6 +196,7 @@ def main() -> int:
         tmp = bf.with_suffix(".tmp")
         tmp.write_text(json.dumps(rows))
         tmp.replace(bf)
+        batch_s = time.time() - tb
         print(f"  {len(saved_ids(att))}/{len(prompts)} requests, {time.time() - t0:.0f}s", flush=True)
 
     rows = assemble(att, len(prompts))
@@ -192,7 +205,8 @@ def main() -> int:
         return 1
     (att / "requests.json").write_text(json.dumps(rows))
     res = {"status": "ok", "cell": {"tag": "hf_ref", "prompt_seed": a.seed, "clip_length": a.clip, "group": a.group,
-                                    "num_requests": a.n, "model": a.model, "sampler": "transformers generate, T=1"},
+                                    "num_requests": a.n, "model": a.model, "sampler": "transformers generate, T=1",
+                                    "sample_seed": a.sample_seed},
            "duration_s": time.time() - t0}
     (cell / "result.json").write_text(json.dumps(res, indent=2))
     print(f"done: {cell}", flush=True)
