@@ -32,6 +32,24 @@ the kernel values 2–4 ns higher.
   Drafting is not cheaper under sharing. The iteration fit's draft coefficient (26 → 34 → 43 ns across cells) was a
   fitting artifact, and the paper must not claim a drafting saving.
 
+### Fixed per-step costs and the unattributed gain (added after review)
+
+Verification-KV savings predict about +9% for sharing alone (groups of 4), against +13.3% measured. Two candidates
+for the other ~4 points were checked:
+
+- **Fixed per-step kernel cost.** The intercepts of the kernel fits (`analyze_kernels.py` now writes
+  `intercept_us`) give the score and top-k time per step that does not grow with context. That is 143 + 39 = 182 µs
+  at L = 28 (kern_base) and 31 + 7 = 38 µs at L = 9 (kern_s4); kern_s2 and kern_s7 give 157 µs and 31 µs. The
+  ~0.14 ms saved is ~1.5% of a 9.7 ms step, about 1.5 of the 4 points. The intercepts are noisy: the attention
+  fit's intercept rises from 479 to 744 µs with sharing, with two collinear-ish regressors (per-step
+  corr(verify KV, draft KV) ≈ 0.51). So this is an estimate, not an attribution.
+- **Scheduling.** Not the cause. opt_final swap counts are unchanged by sharing alone: gp 2,145 / 1,986 / 1,829 /
+  2,205 vs gp_s4 2,212 / 1,990 / 2,132 / 1,968 per batch. The share of wall time in each phase is unchanged too (full
+  27–29%, middle 58–62%, tail 10–13%). Sharing raises throughput within every phase.
+
+The kernel traces are the breakdown of the cost. The iteration fit is the predictive model; its split of step time
+between verify-KV and draft-KV tokens is not identified well enough to read the drafting coefficient.
+
 ## Selection overlap (`scripts/analyze_overlap.py`)
 
 51,614 request samples. Mean selected k is 338 tokens.

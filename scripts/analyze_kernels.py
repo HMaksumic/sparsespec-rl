@@ -186,9 +186,11 @@ def analyze_cell(cell: Path, max_offset: int = 4) -> dict:
     ca, r2a = fit(us("attn"), vkv, dkv)
     out.update({
         "scoring_layers": layers, "scoring_layers_plan": plan_layers, "scoring_layers_trace": trace_layers,
-        "score_ns_per_verify_kv": {"coef": float(cs[0]), "r2": r2s},
-        "topk_ns_per_verify_kv": {"coef": float(ct[0]), "r2": r2t},
-        "attn_ns_per_verify_kv": {"coef": float(ca[0]), "draft_coef": float(ca[1]), "r2": r2a},
+        # intercept_us: the per-step time that does not grow with KV tokens (launches, tails, small batches)
+        "score_ns_per_verify_kv": {"coef": float(cs[0]), "intercept_us": float(cs[-1]) / 1e3, "r2": r2s},
+        "topk_ns_per_verify_kv": {"coef": float(ct[0]), "intercept_us": float(ct[-1]) / 1e3, "r2": r2t},
+        "attn_ns_per_verify_kv": {"coef": float(ca[0]), "draft_coef": float(ca[1]), "intercept_us": float(ca[-1]) / 1e3,
+                                  "r2": r2a},
     })
     if layers:
         out["score_ns_per_kv_per_layer"] = float(cs[0]) / layers
