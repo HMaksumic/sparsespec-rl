@@ -111,3 +111,45 @@ So the gap is not offload/restore, not batch size and not CUDA graphs. dense_eag
 `enable_cuda_graph: False` on all 512 requests (1045 s). Every dense cell goes through `BaseScheduler`, and every
 speculative cell goes through the speculative scheduler. The HF reference (`hf_reference.py`, plain transformers
 sampling at T=1) decides which of the two samples the model's distribution.
+
+### Resolved: the HF reference (`results/hf_reference/32793709`, `results/hf_reference/run2`)
+
+Plain HuggingFace sampling of the same 64 problems: Qwen3-1.7B in bf16, `generate` at temperature 1 with
+`use_model_defaults=False`, and no top-k, top-p or repetition penalty, checked at run time. Two independent runs
+(sample seeds 1000 and 100000), 256 answers each, 512 in total.
+
+| Paired by problem | Accuracy (95% CI) |
+|---|---|
+| HF reference, pooled | 61.7% (n=512); mean length 9,055 tokens (base 9,061) |
+| HF − base (stock speculative) | +0.8 [−2.2, +3.8] |
+| gp_s4 − HF | +0.3 [−2.4, +3.2] |
+| HF − dense | **+14.3 [+9.2, +19.5]** |
+| run2 − run1 | +2.3 [−4.7, +9.4] |
+
+**SparseSpec's speculative path samples the model's distribution; its dense path does not.** Every comparison
+among speculative arms stands. The dense baseline is buggy, so any statement about it (the 1.56× speedup over
+dense) needs that caveat.
+
+First HF attempt, discarded: transformers ≥ 4.50 silently replaced temperature 1.0 and top-p 1.0 with Qwen3's
+defaults (0.6, 0.95) because they equal its global defaults. The job was cancelled before any batch was saved. The
+script now passes `use_model_defaults=False` and refuses to run unless `generate()` reports pure temperature 1.
+
+### Where the dense path goes wrong (`results/hf_score/32883266.json`)
+
+`scripts/engaging/hf_score.py` scores saved outputs under the model (HF, full forward pass). For each token it
+takes surprisal minus the entropy of the model's next-token distribution, whose expectation is 0 for any correct
+sampler. 64 requests per cell:
+
+| Cell | Excess, nats/token [95% CI] | Tokens with p < 1e-4: observed / expected |
+|---|---|---|
+| hf_ref (control) | +0.0003 [−0.0010, +0.0016] | 0.00012 / 0.00011 |
+| base | +0.0003 [−0.0011, +0.0018] | 0.00012 / 0.00012 |
+| base_b16 | +0.0003 [−0.0011, +0.0016] | 0.00012 / 0.00012 |
+| gp_s4 | +0.0019 [+0.0003, +0.0036] | 0.00013 / 0.00011 |
+| dense (rep1) | +0.0056 [+0.0000, +0.0146] | 0.00031 / 0.00012 |
+| dense (rep3) | +0.0033 [+0.0006, +0.0067] | 0.00025 / 0.00012 |
+| dense_b16 | +0.0026 [+0.0011, +0.0041] | 0.00013 / 0.00012 |
+
+At batch 256, dense draws tokens the model gives < 1e-4 probability 2–2.5× as often as it should, and the excess
+sits in the first 4K output tokens (+0.011–0.016 nats against ≈0 later). The gp_s4 cell's small excess is being
+checked across all 4 blocks and every arm (`SSRL_HF_SCORE_ALL=1`, 128 requests per cell).
