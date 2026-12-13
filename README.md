@@ -2,6 +2,11 @@
 
 ## Published experiment evidence
 
+The completed [50-step dense/fixed GRPO comparison](results/experiments/2026-12-12-grpo-50-dense-fixed/analysis.md)
+contains matched-history reward/truncation summaries, compact step records and
+job logs. It is a training sanity check; efficiency results remain in the separate
+rollout analysis below. The score-sharing arm is not included in this comparison.
+
 The [L40S experiment analysis](docs/reports/2026-12-11-separated-grpo-rollout-analysis.md)
 and [complete downloaded evidence bundle](results/experiments/2026-12-11-l40s/README.md)
 separate GRPO reward sanity checks from frozen-checkpoint rollout efficiency.
