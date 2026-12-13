@@ -375,7 +375,7 @@ SYSTEM_ARMS = {
 }
 
 
-def _opt_cells(arms: dict, reps: int, est_s: int) -> list[Cell]:
+def _opt_cells(arms: dict, reps: int, est_s: int, prompt_seed: int = 0) -> list[Cell]:
     # One block per repetition: all of its arms run back to back on one GPU (nodes differ by ~9%, so arms are
     # compared within a block). Arm order rotates per repetition against drift.
     cells, names = [], list(arms)
@@ -385,7 +385,7 @@ def _opt_cells(arms: dict, reps: int, est_s: int) -> list[Cell]:
             batch, opts, config = (*arms[name], "0.05")[:3]
             cells.append(Cell(f"rep{rep}_{name}", block=f"rep{rep}", config=config, max_batch_size=batch,
                               num_requests=512, clip_length=16384, rep=rep, est_s=est_s, timeout_s=3600, asserts=False,
-                              launcher="ssrl", dataset="dapo", group=8, prompt_seed=0,
+                              launcher="ssrl", dataset="dapo", group=8, prompt_seed=prompt_seed,
                               opts=json.dumps(opts, sort_keys=True) if opts else "", **PAPER))
     return cells
 
@@ -417,6 +417,17 @@ FINAL_ARMS = {
 def plan_opt_final(reps: int = 4) -> list[Cell]:
     # Headline (dense / base / gp_s4) with an error bar, and the sharing-stride trade-off, in one set of blocks.
     return _opt_cells(FINAL_ARMS, reps, est_s=600)
+
+
+# Confirmatory replication (docs/decisions/2026-12-12-mechanism-predictions.md §7): S3R against the proposed
+# system (groups of 4) and the fastest grouping (7) on 64 problems opt_final never saw (prompt seed 1). Blocks of 3
+# arms (~55 min) fit one 90-minute job, so every block runs on one node and the comparison is paired by node,
+# which opt_final managed for only 2 of 4 blocks.
+CONFIRM_ARMS = {k: FINAL_ARMS[k] for k in ("base", "gp_s4", "gp_s7")}
+
+
+def plan_opt_confirm(reps: int = 5) -> list[Cell]:
+    return _opt_cells(CONFIRM_ARMS, reps, est_s=1200, prompt_seed=1)
 
 
 def plan_exact_opt() -> list[Cell]:
@@ -604,9 +615,10 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "mech_probe": plan_mech_probe, "exact_b1": plan_exact_b1,
                                               "probe_smoke": plan_probe_smoke,
                                               "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
-                                              "opt_overlap": plan_opt_overlap, "dense_check": plan_dense_check}
+                                              "opt_overlap": plan_opt_overlap, "dense_check": plan_dense_check,
+                                              "opt_confirm": plan_opt_confirm}
 OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "probe_smoke", "opt_8b_smoke",
-             "opt_8b", "opt_overlap")
+             "opt_8b", "opt_overlap", "opt_confirm")
 # Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
 PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.

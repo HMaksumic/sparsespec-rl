@@ -98,3 +98,19 @@ cheaper" (gp 43 → gp_s4 34) holds against gp but not against base.
   draft attention per draft-KV token (`analyze_kernels.py`, attn `draft_coef`) differs by less than 10% between
   kern_base and kern_s4. If it differs by more than 10%, drafting is genuinely cheaper under sharing, and the
   traces show which kernels account for it.
+
+## 7. Confirmatory replication (opt_confirm; written 2026-12-13 ~00:50, before it was submitted)
+
+opt_final paired S3R (base) with the proposed system (gp_s4) on the same node in only 2 of 4 blocks.
+`opt_confirm` reruns base, gp_s4 and gp_s7 at opt_final's settings, with 5 blocks of 3 arms on **64 new problems**
+(prompt seed 1). Each block fits one 90-minute job, so it runs on one node. The primary analysis is paired by block:
+the ratio of throughput to the same block's base, reported as a geometric mean with a t interval on the log ratios
+(analyze_opt.py). Blocks a preemption split across nodes are excluded from the primary analysis and reported apart.
+
+- **P7.1.** gp_s4 vs base: the mean paired gain lies in [+12%, +26%] (opt_final: +18.6% unpaired; +20.8% and
+  +16.1% paired), and gp_s4 is faster than base in every intact block.
+- **P7.2.** gp_s7 vs gp_s4: gp_s7 is faster, and the mean paired gain lies in [+1%, +7%] (opt_final: +3.9%).
+- **P7.3.** Accuracy: paired by problem, the 95% intervals for gp_s4 − base and gp_s7 − base both include 0.
+- **P7.4.** Acceptance: gp_s4 and gp_s7 are 1.5–4 points below base (opt_final: base 79.6, s4 76.8, s7 77.2).
+
+If P7.1 fails, the headline speedup is reported with opt_confirm's number, not opt_final's.

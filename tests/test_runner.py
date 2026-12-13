@@ -722,3 +722,19 @@ def test_dense_check_isolates_offloading_and_graphs():
     assert "--cuda_graph" not in runner.run_py_args(e, "m", 87, "/r")
     # same 64 problems as opt_final
     assert {c.num_requests // c.group for c in cells.values()} == {final_dense.num_requests // final_dense.group}
+
+
+def test_opt_confirm_replicates_opt_final_on_new_problems():
+    final = {c.tag: c for c in runner.PLANS["opt_final"]()}
+    cells = runner.PLANS["opt_confirm"]()
+    assert len(cells) == 15 and {c.tag.split("_", 1)[1] for c in cells} == {"base", "gp_s4", "gp_s7"}
+    for c in cells:
+        f = final[f"rep1_{c.tag.split('_', 1)[1]}"]
+        same = ("config", "max_batch_size", "num_requests", "group", "clip_length", "temperature", "min_budget",
+                "dataset", "launcher", "opts", "cuda_graph")
+        assert {k: getattr(c, k) for k in same} == {k: getattr(f, k) for k in same}
+        assert c.prompt_seed == 1 and f.prompt_seed == 0       # problems opt_final never saw
+    blocks = {}
+    for c in cells:
+        blocks.setdefault(c.block, []).append(c)
+    assert all(len(b) == 3 and sum(c.est_s for c in b) <= 3600 for b in blocks.values())  # one 90-min job per block
