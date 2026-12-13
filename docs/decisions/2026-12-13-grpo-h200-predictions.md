@@ -2,6 +2,10 @@
 
 Committed after submitting Slurm job 32934269 and before it started; nothing from it has been read.
 
+Update, 10:59: job 32934269 was allocated one GPU instead of two (`--gpus=h200:2` with `--ntasks=2`), so the
+share7 arm could not start; it was cancelled while the fixed arm was still building its engine, before any
+iteration ran, and resubmitted as job 32936834 with `--gres=gpu:h200:2`. Predictions and plan are unchanged.
+
 ## Why
 
 The L40S GRPO runs (teammates, 50 iterations) could not test whether score sharing speeds up training: with four
