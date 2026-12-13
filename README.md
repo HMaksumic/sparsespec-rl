@@ -2,10 +2,11 @@
 
 ## Published experiment evidence
 
-The completed [50-step dense/fixed GRPO comparison](results/experiments/2026-12-12-grpo-50-dense-fixed/analysis.md)
+The completed [50-step dense/fixed/score-sharing GRPO comparison](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
 contains matched-history reward/truncation summaries, compact step records and
 job logs. It is a training sanity check; efficiency results remain in the separate
-rollout analysis below. The score-sharing arm is not included in this comparison.
+rollout analysis below. The earlier [two-arm comparison](results/experiments/2026-12-12-grpo-50-dense-fixed/analysis.md)
+is retained as historical evidence.
 
 The [L40S experiment analysis](docs/reports/2026-12-11-separated-grpo-rollout-analysis.md)
 and [complete downloaded evidence bundle](results/experiments/2026-12-11-l40s/README.md)

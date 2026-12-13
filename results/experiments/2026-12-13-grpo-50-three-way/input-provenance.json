@@ -1,0 +1,77 @@
+{
+  "dense/grpo-32817382.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.jsonl",
+    "bytes": 654049,
+    "sha256": "705b81898fce8433c2ac55c8f209e6bd162fe6157be2b8aa5c3945d9fae7f2a2"
+  },
+  "dense/grpo-32817382.run.json": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.run.json",
+    "bytes": 25803,
+    "sha256": "e1f8292cd29ce62685731e566299c069a2c926420bc8c504ae196fc6ea6d2b52"
+  },
+  "dense/grpo-32817382.steps.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.steps.jsonl",
+    "bytes": 288973,
+    "sha256": "e1a5051d2ad2aaf892f0f82e00cc1e46c07ab95e6facc69a00cd0f78ae3105b0"
+  },
+  "dense/inference-32817382.err": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/logs/inference-32817382.err",
+    "bytes": 3304679,
+    "sha256": "6e13e2acd45d1868f83df1a7f210cfc530828687e15b0234196a1afa802607ea"
+  },
+  "dense/inference-32817382.out": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/logs/inference-32817382.out",
+    "bytes": 14870,
+    "sha256": "ce0512f284173d4e2498af2c6f66027bb2a4cc36ef7de69e2839ce37c1b6001f"
+  },
+  "fixed/grpo-32817383.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.jsonl",
+    "bytes": 103853947,
+    "sha256": "decbe2b8ddd2067296e339408be05d47387096bd70d775484534897d73b41c36"
+  },
+  "fixed/grpo-32817383.run.json": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.run.json",
+    "bytes": 48818,
+    "sha256": "beaa2ee0405827012bb98356573c00c6a7010adede3894058bfee0df2223b00b"
+  },
+  "fixed/grpo-32817383.steps.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.steps.jsonl",
+    "bytes": 285797,
+    "sha256": "7bfb40169cc5de53df32a59218aaaaf68815590f67c04c7afbb5808b56051fe1"
+  },
+  "fixed/inference-32817383.err": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/logs/inference-32817383.err",
+    "bytes": 5315041,
+    "sha256": "b5043eccf41b437134d63f7cd7e8a5df3b19916c7f5d1593e3772f5c17f2b315"
+  },
+  "fixed/inference-32817383.out": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/logs/inference-32817383.out",
+    "bytes": 11780,
+    "sha256": "5712c7794a3b3c5b3f6a0193ecbe0712a1253d796e1028cb829cc6dc4292f351"
+  },
+  "score-sharing/grpo-32869728.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-score-share7-32869728/training/grpo-32869728.jsonl",
+    "bytes": 100562223,
+    "sha256": "72f488d22e6b984e79fad2c0eeaf93afd4cca29aaadab7c70096c2d682aac7d5"
+  },
+  "score-sharing/grpo-32869728.run.json": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-score-share7-32869728/training/grpo-32869728.run.json",
+    "bytes": 75907,
+    "sha256": "502cd5df1e120da32210a7e91f1d99b7939bf82390f0598cc3fc326ee222458f"
+  },
+  "score-sharing/grpo-32869728.steps.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-score-share7-32869728/training/grpo-32869728.steps.jsonl",
+    "bytes": 246316,
+    "sha256": "ef80b72bab035f9d0b19788ffac90875e36418d71ca0f3c3ebc0f99fc4a5643a"
+  },
+  "score-sharing/inference-32869728.err": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-score-share7-32869728/logs/inference-32869728.err",
+    "bytes": 5145780,
+    "sha256": "49116535554cb7ac2f67f0ee549deb6a3c0b339353027b5029bcd1a1e8e953e0"
+  },
+  "score-sharing/inference-32869728.out": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-score-share7-32869728/logs/inference-32869728.out",
+    "bytes": 11963,
+    "sha256": "3697cd97b409167880a2542738b0f05dd149f188c9175a2542e31ef8fa12f482"
+  }
+}
