@@ -33,3 +33,19 @@ opt_final report) is larger on 8B.
 
 Node pairing is weak (1 regular block + the probe pair), so `opt_8b_confirm` (§10) repeats base vs s4 in 4
 single-node blocks on new problems.
+
+## Replication: opt_8b_confirm (`results/opt_8b_confirm/20261213-0350`, predictions §10)
+
+4 blocks of base + s4 on 64 new problems (prompt seed 1). Blocks 2–4 ran on one node. Block 1 was split by a
+preemption (base on node4300, s4 on node4802) and is excluded from the paired analysis.
+
+| | base | s4 |
+|---|---|---|
+| Tokens/s (mean of 4) | 4,055 | 4,530 |
+| Acceptance | 81.8% | 80.4% |
+
+- **P10.1 holds.** s4 vs base, paired, single-node blocks: **+11.4%** [+6.9, +16.2], faster in 3/3 (block 1:
+  +12.6%). Inside P5.3's band (+5.5 to +13.5%).
+- **P10.2 holds.** Accuracy s4 − base: +1.0 [−1.3, +3.2] (base 54.7% on these problems).
+
+Over both 8B runs, sharing alone with groups of 4 gains +9.2% to +13.6% in all 7 blocks; the prediction was +9.5%.
