@@ -125,3 +125,27 @@ with graphs on, recorded the score and top-k kernels, so the eager fallback is n
 Disclosure: checking that the graph traces are usable printed the smoke cell's numbers (4K-token answers, two
 10-iteration windows, not a measurement cell): b_kernel 1.05 ns, score 0.90 and top-k 0.15 ns per layer per KV
 token, attention 36.5 ns. P1.1–P1.4 stand as written and are tested on mech_probe's kern_* cells.
+
+## 9. P5.3 for Qwen3-8B, computed by the §5 protocol (2026-12-13 ~03:20, before any 8B sharing throughput was read)
+
+Inputs. Only these were read: base cells (rep1_base, rep2_base), the two kernel probes, and the s4 cells'
+acceptance. No s2 or s4 throughput, wall time or iteration fit was looked at. The s4 arm is score sharing alone on
+stock SparseSpec (OPT_8B_ARMS), with 11 scoring layers of 36.
+
+1. f_v, the share of wall time the iteration fit gives to verify-KV work in base cells (analyze_cost.py on a
+   base-only view): 33.0% and 35.1%, mean **34.1%**. Verify-KV cost: 73.8 and 78.7 ns per token.
+2. c(L) from the kernel traces (analyze_kernels.py): kern_8b_base: attention 36.95 ns, b_kernel 0.883 ns per scoring
+   layer, so **c(36) = 68.7 ns**. kern_8b_s4: attention 39.14 ns, b_kernel 0.835 ns, so **c(11) = 48.3 ns**.
+   1 − c(11)/c(36) = 0.297.
+3. Acceptance: base 82.78% and 82.93% (mean 82.86%); s4 81.27%, 81.26% and 81.28% (mean 81.27%). Committed tokens
+   per verify round, 1 + k·acceptance with k = 6: 5.972 vs 5.876, so s4 needs **1.6% more rounds**.
+4. Time ratio s4 / base = (1 − 0.341 × 0.297) × 1.0162 = 0.913. **Predicted throughput gain: +9.5%**
+   (+9.1% to +9.9% over the two base cells' f_v).
+
+**P5.3 (registered): s4 vs base, paired by block, +9.5%; counted as holding if the measured mean is within ±4
+points (+5.5% to +13.5%).** The ±4 points is the error of the same accounting on Qwen3-1.7B, where it predicted about
++9% for sharing alone on gp against +13.3% measured. P5.2 (s4 > base and s2 > base) stands as written.
+
+Also read while computing the inputs, and recorded here for P5.1: the 8B per-layer score cost (0.83 ns score,
+0.06 ns top-k per KV token) and attention 36.95 ns. The 1.7B kernel values for P5.1 come from mech_probe, which is
+running.
