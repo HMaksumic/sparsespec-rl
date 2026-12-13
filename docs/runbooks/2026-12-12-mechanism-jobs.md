@@ -116,6 +116,8 @@ scripts/engaging/pull_results.sh dense_check/<id>
 scripts/engaging/pull_results.sh hf_reference/<job id>
 python3 scripts/analyze_quality.py $R/opt_final/20261211-1215 $R/dense_check/<id> $R/hf_reference/<job id> \
     --gt results/remote/engaging/data/dapo_gt_seed0_1.json
+# 2026-12-12: the HF reference runs twice for a ±5-point interval: results/hf_reference/32793709 (sample seed 1000)
+# and results/hf_reference/run2 (seed 100000). Both cells are tagged hf_ref, so passing both runs pools them.
 #   hf_ref ~ base (61%), dense ~ 47%  -> SparseSpec's dense path is wrong; then:
 #       dense_b16 ~ 61% -> offload/restore of the full KV cache; dense_eager ~ 61% -> CUDA graph replay
 #       neither recovers -> something else in the dense path (chunked prefill, admission); keep looking
