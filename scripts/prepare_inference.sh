@@ -92,6 +92,33 @@ else
   exit 1
 fi
 
+# Pin the small native planner fix independently of the main SparseSpec patch.
+# Setup/build never replace teammates' edits in these headers.
+fi_dir="$ss_dir/3rdparty/flashinfer"
+fi_patch="$repo/patches/flashinfer-cooperative-grid.patch"
+expected_fi_revision=fd1c44a4f76431e019f796ba561c786edf5e8e7f
+[[ "$(git -C "$fi_dir" rev-parse HEAD)" == "$expected_fi_revision" ]] || {
+  echo "Unexpected FlashInfer revision; refusing to patch another version." >&2; exit 1;
+}
+fi_patch_hash=$(python - "$fi_patch" <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sys
+print(sha256(Path(sys.argv[1]).read_bytes()).hexdigest())
+PY
+)
+fi_patch_marker="$fi_dir/.ssrl-cooperative-grid-installed"
+if git -C "$fi_dir" apply --reverse --check "$fi_patch" 2>/dev/null; then
+  echo "FlashInfer cooperative-grid patch already applied."
+elif git -C "$fi_dir" diff --quiet HEAD -- include/flashinfer/attention/scheduler.cuh include/flashinfer/attention/persistent.cuh &&
+     git -C "$fi_dir" apply --check "$fi_patch"; then
+  git -C "$fi_dir" apply "$fi_patch"
+  echo "Applied FlashInfer cooperative-grid patch (pre-Hopper residency)."
+else
+  echo "FlashInfer planner headers have custom/older edits; nothing overwritten." >&2
+  exit 1
+fi
+
 if [[ "$mode" == setup ]]; then
   # Metadata/path checks do not import CUDA extensions on the login node.
   if ! python - "$ss_dir" "$repo/requirements-inference.txt" <<'PY'
@@ -135,7 +162,28 @@ PY
   fi
   if [[ "${dependencies_changed:-0}" == 1 ]]; then
     python -m pip install --no-build-isolation -e "$ss_dir/3rdparty/flashinfer"
+  elif [[ ! -f "$fi_patch_marker" || "$(cat "$fi_patch_marker")" != "$fi_patch_hash" ]]; then
+    python -m pip install --no-deps --no-build-isolation -e "$fi_dir"
   fi
+  # Confirm the headers the pinned JIT actually reads, not only the git sources.
+  # Do not import FlashInfer/CUDA on the login node.
+  python - "$fi_dir" <<'PY'
+import importlib.util
+from pathlib import Path
+import sys
+spec = importlib.util.find_spec('flashinfer')
+if spec is None or spec.origin is None:
+    raise SystemExit('FlashInfer package is missing after setup')
+package = Path(spec.origin).resolve().parent
+source = Path(sys.argv[1]) / 'include/flashinfer/attention'
+installed = package / 'data/include/flashinfer/attention'
+for name in ('scheduler.cuh', 'persistent.cuh'):
+    target = installed / name
+    if not target.is_file() or target.read_bytes() != (source / name).read_bytes():
+        raise SystemExit(f'FlashInfer JIT header does not match patched source: {target}')
+print(f'FlashInfer patched JIT headers verified: {installed.resolve()}')
+PY
+  printf '%s\n' "$fi_patch_hash" > "$fi_patch_marker"
   python -m pip check
   # Editable package discovery must resolve this checkout, not another clone that
   # happens to export the same sparsespec_rl import name in the environment.

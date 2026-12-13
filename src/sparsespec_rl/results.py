@@ -5,12 +5,37 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+from numbers import Integral, Real
 import os
 import platform
 import socket
 import subprocess
 from pathlib import Path
 from typing import Any, Mapping
+
+
+def json_compatible(value: Any) -> Any:
+    """Normalize native numeric metrics without turning numbers into strings.
+
+    NumPy is optional: its scalars/arrays are converted through their public
+    item/tolist methods. Unknown objects still fail, and nonfinite floats remain
+    subject to the writer's allow_nan=False check.
+    """
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        return float(value)
+    if isinstance(value, Mapping):
+        return {json_compatible(key): json_compatible(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_compatible(item) for item in value]
+    if isinstance(value, Path):
+        return str(value)
+    if type(value).__module__.split('.')[0] == 'numpy':
+        return json_compatible(value.tolist())
+    raise TypeError(f'Unsupported JSON metric type: {type(value).__name__}')
 
 
 def _run(cmd: list[str]) -> str | None:

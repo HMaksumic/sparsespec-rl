@@ -1,6 +1,6 @@
 """Tokenized rollout data and the Hugging Face control backend."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from threading import RLock
 from time import perf_counter
@@ -24,7 +24,7 @@ class Generation:
     def __post_init__(self):
         if (self.max_new_tokens < 1 or self.draft_length < 1
                 or not isfinite(self.temperature) or self.temperature < 0
-                or not 0 <= self.seed < 2**63):
+                or not 0 <= self.seed < 2**32):
             raise ValueError("invalid generation settings")
 
 
@@ -47,6 +47,7 @@ class Rollouts:
     total_seconds: float
     method: Budget
     decisions: tuple[dict, ...] = ()
+    metrics: dict = field(default_factory=dict)
 
     @property
     def token_count(self):
@@ -83,6 +84,32 @@ def completion(prompt, tokens, eos, generation, version):
     return Completion(prompt.prompt_id, prompt.rollout_id, tokens, "length", version)
 
 
+def _chunked_logprobs(logits, actions, temperature, chunk_size=128):
+    """Selected-token log probabilities without saved full-response FP32 logits.
+
+    Rowwise cross entropy is unchanged. Non-reentrant checkpointing recomputes
+    only this deterministic scoring operation during backward, retaining views
+    of the original (normally BF16) logits rather than FP32 softmax matrices.
+    """
+    import torch
+    from torch.utils.checkpoint import checkpoint
+
+    def score(chunk, targets):
+        scaled = chunk.float()
+        if temperature != 1.0:
+            scaled = scaled / temperature
+        return -torch.nn.functional.cross_entropy(scaled, targets, reduction='none')
+
+    scores = []
+    needs_grad = torch.is_grad_enabled() and logits.requires_grad
+    for chunk, targets in zip(logits.split(chunk_size), actions.split(chunk_size), strict=True):
+        if needs_grad:
+            scores.append(checkpoint(score, chunk, targets, use_reentrant=False, preserve_rng_state=False))
+        else:
+            scores.append(score(chunk, targets))
+    return torch.cat(scores)
+
+
 def response_logprobs(model, prompt, response, temperature, amp=False):
     """Teacher-force committed response tokens under a full-attention HF policy."""
     import torch
@@ -92,9 +119,8 @@ def response_logprobs(model, prompt, response, temperature, amp=False):
     ids = torch.tensor([(*prompt, *response)], device=model.device, dtype=torch.long)
     with torch.autocast(device_type=model.device.type, dtype=torch.bfloat16, enabled=amp):
         logits = model(ids, use_cache=False, logits_to_keep=len(response) + 1).logits[0, :-1]
-    logits = logits.float() / temperature
     actions = ids[0, len(prompt):]
-    return logits.gather(-1, actions[:, None]).squeeze(-1) - logits.logsumexp(dim=-1)
+    return _chunked_logprobs(logits, actions, temperature)
 
 
 class HFDenseBackend:

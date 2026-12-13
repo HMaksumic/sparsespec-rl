@@ -1,0 +1,84 @@
+--- a/include/flashinfer/attention/scheduler.cuh
++++ b/include/flashinfer/attention/scheduler.cuh
+@@ -1100,13 +1100,14 @@
+   FLASHINFER_CUDA_CALL(cudaGetDevice(&dev_id));
+   FLASHINFER_CUDA_CALL(cudaDeviceGetAttribute(&num_sm, cudaDevAttrMultiProcessorCount, dev_id));
+ 
+-  if (head_dim >= 256) {
+-    // NOTE (Yilong): optimize this code path
+-    // constraint gridDim due to cooperative group
+-    num_sm *= 1;
+-  } else {
+-    // NOTE(Zihao): two cta per sm
+-    num_sm *= 2;
++  // SSRL: Ada/L40S cannot assume the Hopper two-CTA cooperative residency.
++  // Select the worker count BEFORE distributing tasks; clamping only the launch
++  // grid afterwards would silently skip work assigned to removed CTAs.
++  int compute_major = 0;
++  FLASHINFER_CUDA_CALL(
++      cudaDeviceGetAttribute(&compute_major, cudaDevAttrComputeCapabilityMajor, dev_id));
++  if (head_dim < 256 && compute_major >= 9) {
++    num_sm *= 2;  // preserve the existing Hopper plan
+   }
+ 
+   // step 0. determine the number of blocks in x and y dimensions
+--- a/include/flashinfer/attention/persistent.cuh
++++ b/include/flashinfer/attention/persistent.cuh
+@@ -16,6 +16,8 @@
+ #ifndef FLASHINFER_PERSISTENT_CUH_
+ #define FLASHINFER_PERSISTENT_CUH_
+ 
++#include <cstdio>
++
+ #include "../cp_async.cuh"
+ #include "../math.cuh"
+ #include "../utils.cuh"
+@@ -25,6 +27,30 @@
+ #include "state.cuh"
+ 
+ namespace flashinfer {
++
++// SSRL: validate residency using the actual compiled kernel, threads and smem.
++// This is a check only: never shrink a launch after task planning.
++template <typename Kernel>
++inline cudaError_t CheckPersistentCooperativeGrid(Kernel kernel, uint32_t blocks_x,
++                                                 uint32_t blocks_y, uint32_t threads,
++                                                 size_t smem_size) {
++  int device = 0, sm_count = 0, blocks_per_sm = 0;
++  FLASHINFER_CUDA_CALL(cudaGetDevice(&device));
++  FLASHINFER_CUDA_CALL(cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, device));
++  FLASHINFER_CUDA_CALL(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
++      &blocks_per_sm, kernel, threads, smem_size));
++  const uint64_t requested = uint64_t(blocks_x) * blocks_y;
++  const uint64_t capacity = uint64_t(sm_count) * blocks_per_sm;
++  if (requested > capacity) {
++    std::fprintf(stderr,
++        "SSRL cooperative grid exceeds residency: requested=%llu capacity=%llu "
++        "SMs=%d active_blocks_per_SM=%d threads=%u dynamic_smem=%zu\n",
++        static_cast<unsigned long long>(requested), static_cast<unsigned long long>(capacity),
++        sm_count, blocks_per_sm, threads, smem_size);
++    return cudaErrorCooperativeLaunchTooLarge;
++  }
++  return cudaSuccess;
++}
+ 
+ using cp_async::PrefetchMode;
+ using cp_async::SharedMemFillMode;
+@@ -969,6 +995,8 @@
+                                          BlockBatchReductionPersistent<ReductionKTraits>>;
+   FLASHINFER_CUDA_CALL(
+       cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_size));
++  FLASHINFER_CUDA_CALL(CheckPersistentCooperativeGrid(
++      kernel, num_blks_x, num_blks_y, NUM_THREADS, smem_size));
+   dim3 nblks(num_blks_x, num_blks_y);
+   dim3 nthrs(NUM_THREADS);
+   void* args[] = {(void*)&params_1, (void*)&params_2};
+@@ -1019,6 +1047,8 @@
+                                              BlockBatchAttentionScorePersistent<KTraits2, Params>>;
+   FLASHINFER_CUDA_CALL(
+       cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_size));
++  FLASHINFER_CUDA_CALL(CheckPersistentCooperativeGrid(
++      kernel, num_blks_x, num_blks_y, NUM_THREADS, smem_size));
+   dim3 nblks(num_blks_x, num_blks_y);
+   dim3 nthrs(NUM_THREADS);
+   void* args[] = {(void*)&params_1, (void*)&params_2};

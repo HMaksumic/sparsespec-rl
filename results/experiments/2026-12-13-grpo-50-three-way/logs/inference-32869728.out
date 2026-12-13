@@ -1,0 +1,164 @@
+job=32869728 host=node3007 mode=grpo base=/home/jesusca/sparsespec-rl
+Python 3.12.16
+Sat Dec 12 22:29:00 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA L40S                    On  |   00000000:61:00.0 Off |                    0 |
+| N/A   36C    P8             34W /  350W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+GPU readiness attempt 1/3
+CUDA probe: host=node3007 torch=2.8.0+cu128 build_cuda=12.8 visible=0
+GPU_READY_JSON={"host": "node3007", "gpu": "NVIDIA L40S", "arch": "8.9", "total_bytes": 47667740672, "free_bytes": 47139061760}
+FlashInfer patched workspace: /home/jesusca/sparsespec-rl/.cache/flashinfer-cooperative-v1
+torch 2.8.0+cu128 /home/jesusca/sparsespec-rl/.conda-sparsespec/lib/python3.12/site-packages/torch/__init__.py transformers 4.55.2 CUDA 12.8
+SparseSpec integration patch already applied.
+FlashInfer cooperative-grid patch already applied.
+Using local Qwen model: /home/jesusca/sparsespec-rl/models/Qwen3-1.7B
+Inference build ready: /home/jesusca/sparsespec-rl
+GRPO defaults: --backend vllm --steps 50 --prompts-per-step 8 --group-size 8 --max-new-tokens 16384 --max-model-len 32768 --temperature 1.0 --learning-rate 1e-5 --epochs 1 --beta 0 --draft-length 6 --budget 0.05 --min-budget 192 --controller-window 8 --gradient-checkpointing --inference-memory-gb 32 --gpu-memory-utilization 0.25 --checkpoint-every 10 --max-new-tokens 4096 --max-model-len 8192 --inference-memory-gb 5 --rollout-batch-size 1 --verify-training-memory (explicit arguments override)
+GRPO stage: load trusted checkpoint /home/jesusca/orcd/scratch/sparsespec-rl/score-share7-20261212-154149/checkpoints/step-000020 (read optimizer state; reuse saved input fingerprints)
+GRPO stage: load tokenizer and training policy model=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B device=cuda
+GRPO stage: construct resident inference backend=fixed
+GRPO stage: training memory probe prompt=1548 response=4096 with two FP32 Adam moments
+GRPO stage: training memory probe passed (no policy update)
+GRPO stage: restore checkpoint step=20 next_step=21 target_steps=50
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-20
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-21
+step 21 reward 0.375 grad norm 0.6 rollout 365.36s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-21
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-22
+step 22 reward 0.203 grad norm 0.493 rollout 532.72s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-22
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-23
+step 23 reward 0.484 grad norm 0.567 rollout 393.76s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-23
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-24
+step 24 reward 0.391 grad norm 0.41 rollout 464.64s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-24
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-25
+step 25 reward 0.469 grad norm 14.4 rollout 365.13s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-25
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-26
+step 26 reward 0.172 grad norm 0.345 rollout 525.54s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-26
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-27
+step 27 reward 0.406 grad norm 0.719 rollout 440.05s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-27
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-28
+step 28 reward 0.266 grad norm 0.458 rollout 453.64s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-28
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-29
+step 29 reward 0.219 grad norm 0.502 rollout 522.11s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-29
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-30
+GRPO stage: save checkpoint step=30
+GRPO checkpoint retention removed: ["/home/jesusca/orcd/scratch/sparsespec-rl/score-share7-20261212-154149/checkpoints/step-000020"]
+step 30 reward 0.453 grad norm 0.451 rollout 436.65s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-30
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-31
+step 31 reward 0.297 grad norm 0.57 rollout 461.17s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-31
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-32
+step 32 reward 0.359 grad norm 0.715 rollout 452.71s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-32
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-33
+step 33 reward 0.281 grad norm 0.322 rollout 507.40s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-33
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-34
+step 34 reward 0.250 grad norm 0.695 rollout 530.75s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-34
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-35
+step 35 reward 0.375 grad norm 0.687 rollout 482.11s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-35
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-36
+step 36 reward 0.156 grad norm 0.406 rollout 522.57s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-36
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-37
+step 37 reward 0.406 grad norm 0.41 rollout 514.41s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-37
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-38
+step 38 reward 0.328 grad norm 0.333 rollout 510.35s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-38
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-39
+step 39 reward 0.250 grad norm 0.384 rollout 581.01s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-39
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-40
+GRPO stage: save checkpoint step=40
+GRPO checkpoint retention removed: ["/home/jesusca/orcd/scratch/sparsespec-rl/score-share7-20261212-154149/checkpoints/step-000030"]
+step 40 reward 0.312 grad norm 0.611 rollout 537.28s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-40
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-41
+step 41 reward 0.297 grad norm 0.397 rollout 578.37s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-41
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-42
+step 42 reward 0.078 grad norm 0.283 rollout 614.66s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-42
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-43
+step 43 reward 0.188 grad norm 0.349 rollout 570.24s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-43
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-44
+step 44 reward 0.125 grad norm 0.363 rollout 605.41s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-44
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-45
+step 45 reward 0.078 grad norm 0.398 rollout 591.57s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-45
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-46
+step 46 reward 0.047 grad norm 0.324 rollout 627.11s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-46
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-47
+step 47 reward 0.391 grad norm 0.486 rollout 525.61s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-47
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-48
+step 48 reward 0.094 grad norm 0.305 rollout 624.49s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-48
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-49
+step 49 reward 0.125 grad norm 0.361 rollout 532.19s updated True
+GRPO stage: generate policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-49
+GRPO stage: score and optimize
+GRPO stage: load_weights policy=/home/jesusca/sparsespec-rl/models/Qwen3-1.7B@grpo-50
+GRPO stage: save checkpoint step=50
+GRPO checkpoint retention removed: ["/home/jesusca/orcd/scratch/sparsespec-rl/score-share7-20261212-154149/checkpoints/step-000040"]
+step 50 reward 0.359 grad norm 0.181 rollout 574.16s updated True

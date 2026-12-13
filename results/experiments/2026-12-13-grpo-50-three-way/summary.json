@@ -1,0 +1,477 @@
+{
+  "scope": "Separate GRPO training reward/optimization checks only; no efficiency comparison.",
+  "matched_prompt_and_generation_schedules": true,
+  "latest_parameter_mismatches": [],
+  "parameter_mismatches_by_arm": {
+    "fixed": [],
+    "score-sharing": []
+  },
+  "recorded_base_hashes_match": true,
+  "recorded_data_hashes_match": true,
+  "input_fingerprints_reused_on_continuation": true,
+  "input_fingerprint_reuse_by_arm": {
+    "dense": true,
+    "fixed": true,
+    "score-sharing": true
+  },
+  "arms": {
+    "dense": {
+      "job_id": "32817382",
+      "run_id": "19b8507478934b53997a1dee6a3821d5",
+      "all_steps": {
+        "steps": 50,
+        "responses": 3200,
+        "rewarded": 1098,
+        "reward": 0.343125,
+        "truncated": 946,
+        "truncation": 0.295625,
+        "completed": 2254,
+        "correct_given_completion": 0.487133984028394,
+        "mean_response_tokens": 2407.6890625,
+        "updates": 50
+      },
+      "blocks": {
+        "1-10": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 234,
+          "reward": 0.365625,
+          "truncated": 351,
+          "truncation": 0.5484375,
+          "completed": 289,
+          "correct_given_completion": 0.8096885813148789,
+          "mean_response_tokens": 3131.2578125,
+          "updates": 10
+        },
+        "11-20": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 253,
+          "reward": 0.3953125,
+          "truncated": 124,
+          "truncation": 0.19375,
+          "completed": 516,
+          "correct_given_completion": 0.4903100775193798,
+          "mean_response_tokens": 1944.4,
+          "updates": 10
+        },
+        "21-30": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 249,
+          "reward": 0.3890625,
+          "truncated": 127,
+          "truncation": 0.1984375,
+          "completed": 513,
+          "correct_given_completion": 0.4853801169590643,
+          "mean_response_tokens": 2022.8703125,
+          "updates": 10
+        },
+        "31-40": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 214,
+          "reward": 0.334375,
+          "truncated": 158,
+          "truncation": 0.246875,
+          "completed": 482,
+          "correct_given_completion": 0.44398340248962653,
+          "mean_response_tokens": 2364.8203125,
+          "updates": 10
+        },
+        "41-50": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 148,
+          "reward": 0.23125,
+          "truncated": 186,
+          "truncation": 0.290625,
+          "completed": 454,
+          "correct_given_completion": 0.32599118942731276,
+          "mean_response_tokens": 2575.096875,
+          "updates": 10
+        }
+      },
+      "configured_score_share": 1,
+      "observed_sharing_steps": [],
+      "final_step": {
+        "steps": 1,
+        "responses": 64,
+        "rewarded": 12,
+        "reward": 0.1875,
+        "truncated": 12,
+        "truncation": 0.1875,
+        "completed": 52,
+        "correct_given_completion": 0.23076923076923078,
+        "mean_response_tokens": 2284.140625,
+        "updates": 1
+      },
+      "unique_prompt_ids": 397,
+      "finite_metrics": true,
+      "continuous_policy_handoffs": true,
+      "skipped_updates": [],
+      "maximum_preclip_grad_norm": 6.367913722991943,
+      "preclip_norm_above_bound_steps": [
+        30,
+        40
+      ],
+      "final_checkpoint_recorded": "/home/jesusca/orcd/scratch/sparsespec-rl/checkpoints/dense/step-000050",
+      "exit_zero_marker_present": true,
+      "tracebacks_present": false,
+      "segments": [
+        {
+          "first_step": 1,
+          "last_step": 10,
+          "source_sha256": "216c730cda4c8432b9fd1c184b52d1c67a2da8fe04cff3f582eb97bafd705b0d",
+          "host": "node3404",
+          "execution_changes": {},
+          "fingerprints_reused": false
+        },
+        {
+          "first_step": 11,
+          "last_step": 50,
+          "source_sha256": "6c39e15b8f9e0b7a5125e483efa3a1e23d98179d42475f857998f55f52b35ccf",
+          "host": "node3102",
+          "execution_changes": {
+            "inference_memory_gb": {
+              "previous": 5.0,
+              "current": 6.0
+            },
+            "prefill_chunk_size": {
+              "previous": null,
+              "current": 64
+            },
+            "rollout_batch_size": {
+              "previous": 1,
+              "current": 4
+            }
+          },
+          "fingerprints_reused": true
+        }
+      ]
+    },
+    "fixed": {
+      "job_id": "32817383",
+      "run_id": "e847cfb33e994f8abcfff7e0197252b1",
+      "all_steps": {
+        "steps": 50,
+        "responses": 3200,
+        "rewarded": 874,
+        "reward": 0.273125,
+        "truncated": 1949,
+        "truncation": 0.6090625,
+        "completed": 1251,
+        "correct_given_completion": 0.6986410871302957,
+        "mean_response_tokens": 3410.468125,
+        "updates": 49
+      },
+      "blocks": {
+        "1-10": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 213,
+          "reward": 0.3328125,
+          "truncated": 348,
+          "truncation": 0.54375,
+          "completed": 292,
+          "correct_given_completion": 0.7294520547945206,
+          "mean_response_tokens": 3231.5328125,
+          "updates": 10
+        },
+        "11-20": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 219,
+          "reward": 0.3421875,
+          "truncated": 304,
+          "truncation": 0.475,
+          "completed": 336,
+          "correct_given_completion": 0.6517857142857143,
+          "mean_response_tokens": 3092.3,
+          "updates": 10
+        },
+        "21-30": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 182,
+          "reward": 0.284375,
+          "truncated": 390,
+          "truncation": 0.609375,
+          "completed": 250,
+          "correct_given_completion": 0.728,
+          "mean_response_tokens": 3427.0328125,
+          "updates": 10
+        },
+        "31-40": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 146,
+          "reward": 0.228125,
+          "truncated": 433,
+          "truncation": 0.6765625,
+          "completed": 207,
+          "correct_given_completion": 0.7053140096618358,
+          "mean_response_tokens": 3621.3703125,
+          "updates": 9
+        },
+        "41-50": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 114,
+          "reward": 0.178125,
+          "truncated": 474,
+          "truncation": 0.740625,
+          "completed": 166,
+          "correct_given_completion": 0.6867469879518072,
+          "mean_response_tokens": 3680.1046875,
+          "updates": 10
+        }
+      },
+      "configured_score_share": 1,
+      "observed_sharing_steps": [],
+      "final_step": {
+        "steps": 1,
+        "responses": 64,
+        "rewarded": 13,
+        "reward": 0.203125,
+        "truncated": 41,
+        "truncation": 0.640625,
+        "completed": 23,
+        "correct_given_completion": 0.5652173913043478,
+        "mean_response_tokens": 3544.53125,
+        "updates": 1
+      },
+      "unique_prompt_ids": 397,
+      "finite_metrics": true,
+      "continuous_policy_handoffs": true,
+      "skipped_updates": [
+        {
+          "step": 34,
+          "reward": 0.25,
+          "nonconstant_groups": 0,
+          "grad_norm": 0.0
+        }
+      ],
+      "maximum_preclip_grad_norm": 0.9039722084999084,
+      "preclip_norm_above_bound_steps": [],
+      "final_checkpoint_recorded": "/home/jesusca/orcd/scratch/sparsespec-rl/checkpoints/fixed/step-000050",
+      "exit_zero_marker_present": true,
+      "tracebacks_present": false,
+      "segments": [
+        {
+          "first_step": 1,
+          "last_step": 10,
+          "source_sha256": "3d979052fdb4a706d338ad873e8f12b4ce92b9374cd7a743de3bdcd1b4d34a35",
+          "host": "node3203",
+          "execution_changes": {},
+          "fingerprints_reused": false
+        },
+        {
+          "first_step": 11,
+          "last_step": 20,
+          "source_sha256": "27380e841ac73a489e2aa2d6f59cf5ce3803aa93e3b864fecb216c51f05c813d",
+          "host": "node3403",
+          "execution_changes": {
+            "inference_memory_gb": {
+              "previous": 5.0,
+              "current": 6.0
+            },
+            "prefill_chunk_size": {
+              "previous": null,
+              "current": 64
+            },
+            "rollout_batch_size": {
+              "previous": 1,
+              "current": 4
+            }
+          },
+          "fingerprints_reused": true
+        },
+        {
+          "first_step": 21,
+          "last_step": 50,
+          "source_sha256": "6c39e15b8f9e0b7a5125e483efa3a1e23d98179d42475f857998f55f52b35ccf",
+          "host": "node3404",
+          "execution_changes": {},
+          "fingerprints_reused": true
+        }
+      ]
+    },
+    "score-sharing": {
+      "job_id": "32869728",
+      "run_id": "7815a27b7d644cd19d725d61f93bda0e",
+      "all_steps": {
+        "steps": 50,
+        "responses": 3200,
+        "rewarded": 971,
+        "reward": 0.3034375,
+        "truncated": 1670,
+        "truncation": 0.521875,
+        "completed": 1530,
+        "correct_given_completion": 0.634640522875817,
+        "mean_response_tokens": 3185.9946875,
+        "updates": 50
+      },
+      "blocks": {
+        "1-10": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 224,
+          "reward": 0.35,
+          "truncated": 349,
+          "truncation": 0.5453125,
+          "completed": 291,
+          "correct_given_completion": 0.7697594501718213,
+          "mean_response_tokens": 3211.8140625,
+          "updates": 10
+        },
+        "11-20": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 220,
+          "reward": 0.34375,
+          "truncated": 253,
+          "truncation": 0.3953125,
+          "completed": 387,
+          "correct_given_completion": 0.5684754521963824,
+          "mean_response_tokens": 2758.334375,
+          "updates": 10
+        },
+        "21-30": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 220,
+          "reward": 0.34375,
+          "truncated": 277,
+          "truncation": 0.4328125,
+          "completed": 363,
+          "correct_given_completion": 0.6060606060606061,
+          "mean_response_tokens": 2956.884375,
+          "updates": 10
+        },
+        "31-40": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 193,
+          "reward": 0.3015625,
+          "truncated": 323,
+          "truncation": 0.5046875,
+          "completed": 317,
+          "correct_given_completion": 0.6088328075709779,
+          "mean_response_tokens": 3275.3265625,
+          "updates": 10
+        },
+        "41-50": {
+          "steps": 10,
+          "responses": 640,
+          "rewarded": 114,
+          "reward": 0.178125,
+          "truncated": 468,
+          "truncation": 0.73125,
+          "completed": 172,
+          "correct_given_completion": 0.6627906976744186,
+          "mean_response_tokens": 3727.6140625,
+          "updates": 10
+        }
+      },
+      "configured_score_share": 7,
+      "observed_sharing_steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50
+      ],
+      "final_step": {
+        "steps": 1,
+        "responses": 64,
+        "rewarded": 23,
+        "reward": 0.359375,
+        "truncated": 40,
+        "truncation": 0.625,
+        "completed": 24,
+        "correct_given_completion": 0.9583333333333334,
+        "mean_response_tokens": 3521.671875,
+        "updates": 1
+      },
+      "unique_prompt_ids": 397,
+      "finite_metrics": true,
+      "continuous_policy_handoffs": true,
+      "skipped_updates": [],
+      "maximum_preclip_grad_norm": 14.443573951721191,
+      "preclip_norm_above_bound_steps": [
+        25
+      ],
+      "final_checkpoint_recorded": "/home/jesusca/orcd/scratch/sparsespec-rl/score-share7-20261212-154149/checkpoints/step-000050",
+      "exit_zero_marker_present": true,
+      "tracebacks_present": false,
+      "segments": [
+        {
+          "first_step": 1,
+          "last_step": 20,
+          "source_sha256": "d1fd9de9c9f97ec3aaf04c039657878cc183349955852600c0f63a5cdb31c342",
+          "host": "node3500",
+          "execution_changes": {},
+          "fingerprints_reused": false
+        },
+        {
+          "first_step": 21,
+          "last_step": 50,
+          "source_sha256": "d1fd9de9c9f97ec3aaf04c039657878cc183349955852600c0f63a5cdb31c342",
+          "host": "node3007",
+          "execution_changes": {},
+          "fingerprints_reused": true
+        }
+      ]
+    }
+  },
+  "fixed_minus_dense_reward_pp": -7.000000000000001,
+  "fixed_minus_dense_truncation_pp": 31.343749999999993,
+  "sharing_minus_fixed_reward_pp": 3.0312500000000018,
+  "sharing_minus_fixed_truncation_pp": -8.718749999999996
+}

@@ -1,0 +1,52 @@
+{
+  "dense/grpo-32817382.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.jsonl",
+    "bytes": 654049,
+    "sha256": "705b81898fce8433c2ac55c8f209e6bd162fe6157be2b8aa5c3945d9fae7f2a2"
+  },
+  "dense/grpo-32817382.run.json": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.run.json",
+    "bytes": 25803,
+    "sha256": "e1f8292cd29ce62685731e566299c069a2c926420bc8c504ae196fc6ea6d2b52"
+  },
+  "dense/grpo-32817382.steps.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/training/grpo-32817382.steps.jsonl",
+    "bytes": 288973,
+    "sha256": "e1a5051d2ad2aaf892f0f82e00cc1e46c07ab95e6facc69a00cd0f78ae3105b0"
+  },
+  "dense/inference-32817382.err": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/logs/inference-32817382.err",
+    "bytes": 3304679,
+    "sha256": "6e13e2acd45d1868f83df1a7f210cfc530828687e15b0234196a1afa802607ea"
+  },
+  "dense/inference-32817382.out": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-dense-32817382/logs/inference-32817382.out",
+    "bytes": 14870,
+    "sha256": "ce0512f284173d4e2498af2c6f66027bb2a4cc36ef7de69e2839ce37c1b6001f"
+  },
+  "fixed/grpo-32817383.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.jsonl",
+    "bytes": 103853947,
+    "sha256": "decbe2b8ddd2067296e339408be05d47387096bd70d775484534897d73b41c36"
+  },
+  "fixed/grpo-32817383.run.json": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.run.json",
+    "bytes": 48818,
+    "sha256": "beaa2ee0405827012bb98356573c00c6a7010adede3894058bfee0df2223b00b"
+  },
+  "fixed/grpo-32817383.steps.jsonl": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/training/grpo-32817383.steps.jsonl",
+    "bytes": 285797,
+    "sha256": "7bfb40169cc5de53df32a59218aaaaf68815590f67c04c7afbb5808b56051fe1"
+  },
+  "fixed/inference-32817383.err": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/logs/inference-32817383.err",
+    "bytes": 5315041,
+    "sha256": "b5043eccf41b437134d63f7cd7e8a5df3b19916c7f5d1593e3772f5c17f2b315"
+  },
+  "fixed/inference-32817383.out": {
+    "path": "/Users/jesuscaraball0/Downloads/sparsespec-fixed-32817383/logs/inference-32817383.out",
+    "bytes": 11780,
+    "sha256": "5712c7794a3b3c5b3f6a0193ecbe0712a1253d796e1028cb829cc6dc4292f351"
+  }
+}

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TYPE_CHECKING
 
+from ..results import json_compatible
+
 if TYPE_CHECKING:
     from torch import Tensor
     from .sparsespec import SparseSpec
@@ -105,7 +107,7 @@ class InferenceBackend:
                     'prompt_index': i,
                     'latency_s': max(latencies) if all(t is not None for t in latencies) else None,
                     'ttft_s': [r.get('ttft_s') for r in rows]})
-            return GenerationBatch(outputs, metrics)
+            return GenerationBatch(outputs, json_compatible(metrics))
         finally:
             self._lock.release()
 

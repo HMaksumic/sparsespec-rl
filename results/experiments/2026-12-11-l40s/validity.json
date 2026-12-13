@@ -1,0 +1,6 @@
+{
+  "grpo": "Reward/optimization sanity checks only; no efficiency or reward-equivalence claim.",
+  "base_rollouts": "Preliminary efficiency evidence; numerical and distributional-exactness caveats remain.",
+  "fixed_step10_rollouts": "Quarantined: malformed text, zero rewards and acceptance collapse; native checkpoint normalization path needs validation.",
+  "completion": "73/73 cells completed; passed=true is not scientific validation."
+}

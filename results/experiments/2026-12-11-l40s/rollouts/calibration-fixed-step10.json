@@ -1,0 +1,36 @@
+{
+  "coef": [
+    0.005481813161605692,
+    0.0001298811181401842,
+    3.124401969914172e-08,
+    3.22337190144171e-08
+  ],
+  "alpha": {
+    "s=0.03": 0.01181964103312418,
+    "s=0.05": 0.012278725458641776,
+    "s=0.1": 0.01220774181030301
+  },
+  "k": 6,
+  "cycle": 8,
+  "num_min_budget": 192,
+  "window": 8,
+  "meta": {
+    "windows": 3977,
+    "rmse_s": 0.0016801085494504194,
+    "mean_iter_s": 0.00781999509698027,
+    "checkpoint_sha256": "52efebc76f2c18a3716ecf3d4c6288c5ef57e03d89157cbe50c98ad2a6aff344",
+    "source_sha256": "216c730cda4c8432b9fd1c184b52d1c67a2da8fe04cff3f582eb97bafd705b0d",
+    "gpu": [
+      {
+        "name": "NVIDIA L40S",
+        "driver": "595.112.07",
+        "memory_total": "46068 MiB",
+        "max_sm_clock": "2520 MHz"
+      }
+    ],
+    "calibration_prompt_ids": [
+      "14453",
+      "7862"
+    ]
+  }
+}

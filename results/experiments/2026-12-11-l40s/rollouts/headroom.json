@@ -1,0 +1,110 @@
+{
+  "base": {
+    "available": true,
+    "matched_cycles": 91,
+    "fixed_gain_vs_005": {
+      "s=0.03": -0.01917193091622571,
+      "s=0.05": 0.0,
+      "s=0.1": 0.002132707613583751
+    },
+    "oracle_twofold_gain_vs_005": -0.027567752092673148,
+    "in_sample_gain_vs_005": 0.09194301876357613,
+    "by_state": {
+      "B2^4/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.04338793239859817
+      },
+      "B2^3/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.012409321811236884
+      },
+      "B2^2/ctx2^11": {
+        "best_budget": 0.05,
+        "gain_vs_005": 0.0
+      },
+      "B2^4/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.0013580938597843595
+      },
+      "B2^3/ctx2^13": {
+        "best_budget": 0.1,
+        "gain_vs_005": 0.03863725823533004
+      },
+      "B2^2/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.06011922613467324
+      },
+      "B2^3/ctx2^10": {
+        "best_budget": 0.1,
+        "gain_vs_005": 0.9909988984745208
+      },
+      "B2^1/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.7230172709333982
+      },
+      "B2^3/ctx2^12": {
+        "best_budget": 0.05,
+        "gain_vs_005": 0.0
+      }
+    },
+    "scope": "Matched nearby rotation windows; first switch window excluded; twofold timing headroom, not an online policy."
+  },
+  "fixed-step10": {
+    "available": true,
+    "matched_cycles": 434,
+    "fixed_gain_vs_005": {
+      "s=0.03": 0.009784147611954452,
+      "s=0.05": 0.0,
+      "s=0.1": -0.041957514748122926
+    },
+    "oracle_twofold_gain_vs_005": 0.007889781707992372,
+    "in_sample_gain_vs_005": 0.0539911075817705,
+    "by_state": {
+      "B2^4/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.012314125496994288
+      },
+      "B2^3/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.005021812655259028
+      },
+      "B2^2/ctx2^11": {
+        "best_budget": 0.05,
+        "gain_vs_005": 0.0
+      },
+      "B2^1/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.14963767556489138
+      },
+      "B2^4/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.08529295789513536
+      },
+      "B2^3/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.004842457009922807
+      },
+      "B2^2/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.019739453791895345
+      },
+      "B2^1/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.025984580281130265
+      },
+      "B2^0/ctx2^11": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.0001503871502150922
+      },
+      "B2^3/ctx2^12": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.1456945346567009
+      },
+      "B2^0/ctx2^13": {
+        "best_budget": 0.03,
+        "gain_vs_005": 0.008008982122398312
+      }
+    },
+    "scope": "Matched nearby rotation windows; first switch window excluded; twofold timing headroom, not an online policy."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "format_version": 1,
+  "git_snapshots": [
+    {
+      "commit": "d7f8db8ade26632ee6cfc6302269ad23cf567804",
+      "source_sha256": "f9ac91428c0c1df1f1ac854f6a64a6e7cf7dea6de3203c1ad00575b54f476473"
+    },
+    {
+      "commit": "4bf9f840a8655082f1377498cfbd8f4d1cf52016",
+      "source_sha256": "e79e913e8d096b70a5e1ac5e800f45c31b2ec2cfe944d70731eaeef99b791b4f"
+    }
+  ],
+  "recorded_training_fixed_adaptive_sha256": "3d979052fdb4a706d338ad873e8f12b4ce92b9374cd7a743de3bdcd1b4d34a35",
+  "recorded_rollout_dense_training_sha256": "216c730cda4c8432b9fd1c184b52d1c67a2da8fe04cff3f582eb97bafd705b0d",
+  "note": "Snapshot hashes use the source_identity relative-path/content algorithm. Only exact equality establishes identical source; publication also includes later maintenance changes."
+}

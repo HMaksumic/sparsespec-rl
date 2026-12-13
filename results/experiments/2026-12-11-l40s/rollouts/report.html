@@ -1,0 +1,326 @@
+<!doctype html><meta charset="utf-8"><title>Frozen rollout experiment</title><style>body{font:15px system-ui;margin:30px}table{border-collapse:collapse;font-size:12px}td,th{border:1px solid #ddd;padding:5px}img{max-width:1200px;width:100%}pre{white-space:pre-wrap}</style><h1>Frozen rollout experiment</h1><p>Status: complete; completed cells: 73</p><p>Install the reports extra and run --report-only to generate plots.</p><h2>Paired comparisons</h2><pre>[
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.116285353171611,
+      &quot;low&quot;: 1.1003025825688466,
+      &quot;high&quot;: 1.132500286236036,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.116285353171611,
+      &quot;low&quot;: 1.100302582568847,
+      &quot;high&quot;: 1.1325002862360358,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.022732707883565,
+      &quot;low&quot;: 1.0139238565979716,
+      &quot;high&quot;: 1.0316180894337017,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.022732707883565,
+      &quot;low&quot;: 1.0139238565979716,
+      &quot;high&quot;: 1.0316180894337017,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.0914732114920263,
+      &quot;low&quot;: 1.0843104641129326,
+      &quot;high&quot;: 1.0986832746092914,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.091473211492026,
+      &quot;low&quot;: 1.0843104641129329,
+      &quot;high&quot;: 1.098683274609291,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.7544245809564492,
+      &quot;low&quot;: 1.7060749904391774,
+      &quot;high&quot;: 1.8041443825818422,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.7538532931983917,
+      &quot;low&quot;: 1.7051969071178454,
+      &quot;high&quot;: 1.8038980490892143,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.0075126588801138,
+      &quot;low&quot;: 0.9680412567530806,
+      &quot;high&quot;: 1.048593487852341,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.0075126588801138,
+      &quot;low&quot;: 0.9680412567530806,
+      &quot;high&quot;: 1.048593487852341,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.7413424689934462,
+      &quot;low&quot;: 1.7120211646731889,
+      &quot;high&quot;: 1.7711659510348563,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.7407754411223597,
+      &quot;low&quot;: 1.709592171010944,
+      &quot;high&quot;: 1.7725274997152214,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.4531148607121613,
+      &quot;low&quot;: 1.3908781753295054,
+      &quot;high&quot;: 1.5181364089793772,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.4295154963749237,
+      &quot;low&quot;: 1.234239422419664,
+      &quot;high&quot;: 1.655687314192118,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.9608499855569778,
+      &quot;low&quot;: 0.8901452265744288,
+      &quot;high&quot;: 1.0371708651382054,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.9084790829102444,
+      &quot;low&quot;: 0.7858867513802096,
+      &quot;high&quot;: 1.0501948819418951,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;base&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.5123223006240996,
+      &quot;low&quot;: 1.4613991711754923,
+      &quot;high&quot;: 1.5650198700504943,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.5735260428843096,
+      &quot;low&quot;: 1.4999615160725273,
+      &quot;high&quot;: 1.6506984886640477,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.20911589763180558,
+      &quot;low&quot;: 0.1632949651328552,
+      &quot;high&quot;: 0.267794286289096,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.19929571946614982,
+      &quot;low&quot;: 0.16363264311784054,
+      &quot;high&quot;: 0.2427314198483409,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 1.1373501206845842,
+      &quot;low&quot;: 0.8352182423294633,
+      &quot;high&quot;: 1.54877519606543,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.9698540605810029,
+      &quot;low&quot;: 0.916775068289742,
+      &quot;high&quot;: 1.0260061942785976,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-2048&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.18386237784538706,
+      &quot;low&quot;: 0.1570993566010418,
+      &quot;high&quot;: 0.21518467496216148,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.20549042125653344,
+      &quot;low&quot;: 0.17684932766756753,
+      &quot;high&quot;: 0.2387699958213156,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.2826266241292247,
+      &quot;low&quot;: 0.21542775937742825,
+      &quot;high&quot;: 0.37078698166626034,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.25007330680349243,
+      &quot;low&quot;: 0.23095952006367687,
+      &quot;high&quot;: 0.27076891551554977,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.9932368934487956,
+      &quot;low&quot;: 0.5884752951983246,
+      &quot;high&quot;: 1.676399221101275,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.8989004426946839,
+      &quot;low&quot;: 0.5193445519006338,
+      &quot;high&quot;: 1.5558495856355834,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;context-8192&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.2845510733576017,
+      &quot;low&quot;: 0.20194649355140046,
+      &quot;high&quot;: 0.400944388412243,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.27819911407967907,
+      &quot;low&quot;: 0.1614686578555312,
+      &quot;high&quot;: 0.4793174607543014,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;adaptive/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.1242079268545451,
+      &quot;low&quot;: 0.029279958097553776,
+      &quot;high&quot;: 0.5268999717179562,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.15024325118822737,
+      &quot;low&quot;: 0.016820989021416485,
+      &quot;high&quot;: 1.3419564389982546,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;adaptive/fixed&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.9746594410844714,
+      &quot;low&quot;: 0.2706930755944756,
+      &quot;high&quot;: 3.509365815911109,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 1.3617787604432494,
+      &quot;low&quot;: 0.23850879006933154,
+      &quot;high&quot;: 7.7751490494555355,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  },
+  {
+    &quot;checkpoint&quot;: &quot;fixed-step10&quot;,
+    &quot;workload&quot;: &quot;natural&quot;,
+    &quot;comparison&quot;: &quot;fixed/dense&quot;,
+    &quot;throughput&quot;: {
+      &quot;ratio&quot;: 0.12743725820409946,
+      &quot;low&quot;: 0.09309102405383383,
+      &quot;high&quot;: 0.17445564643468414,
+      &quot;pairs&quot;: 3
+    },
+    &quot;rollout_time&quot;: {
+      &quot;ratio&quot;: 0.11032867860218662,
+      &quot;low&quot;: 0.06645583874138218,
+      &quot;high&quot;: 0.18316550588541144,
+      &quot;pairs&quot;: 3
+    },
+    &quot;comparison_issues&quot;: []
+  }
+]</pre><h2>Warnings</h2><ul><li>Greedy control divergences observed; inspect controls and retain the numerical/exactness limitation.</li></ul><h2>Limits</h2><ul><li>One GPU allocation; intervals describe three paired timing repeats, not independent training runs.</li><li>Natural-rollout time depends on sampled response lengths; report token throughput alongside it.</li><li>Controlled contexts are sampled math continuation prefixes; EOS remains enabled.</li><li>Draft/verify GPU phase times and isolated GPU switch costs are unavailable in fused iterations.</li><li>TTFT/latency are host-observed committed-token timestamps including queueing.</li><li>No held-out accuracy or distributional-exactness claim.</li></ul><h2>Cell measurements</h2><div style="overflow:auto"><table><tr><th>checkpoint_label</th><th>workload</th><th>arm</th><th>rep</th><th>seed</th><th>engine_seconds</th><th>api_seconds</th><th>cold_seconds</th><th>warmup_seconds</th><th>output_tokens</th><th>output_tok_s</th><th>mean_response_tokens</th><th>responses</th><th>truncated</th><th>reward_mean</th><th>acceptance</th><th>sampler_tau</th><th>controller_decide_seconds</th><th>controller_hook_seconds</th><th>passive_observer_seconds</th><th>peak_allocated_bytes</th><th>peak_reserved_bytes</th><th>kv_pool_tokens</th><th>request_timing_coverage</th></tr><tr><td>base</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>13.376081943511963</td><td>13.723738122032955</td><td>42.80057563702576</td><td>1.0326088541187346</td><td>16384</td><td>1224.8728790082675</td><td>1024</td><td>16</td><td>16</td><td>None</td><td>0.7784175976045146</td><td>5.666206420434933</td><td>0.0015082962345331907</td><td>0.03780009155161679</td><td>0.029997414676472545</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>21.028339624404907</td><td>21.373953513102606</td><td>43.01275936793536</td><td>1.9365676168818027</td><td>16384</td><td>779.1390234626601</td><td>1024</td><td>16</td><td>16</td><td>None</td><td>0.8094445105269419</td><td>5.85204991087344</td><td>0.0017265568021684885</td><td>0.041004568338394165</td><td>0.031131074065342546</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>22.75048589706421</td><td>23.072866608854383</td><td>41.796377587132156</td><td>0.9301601019687951</td><td>16384</td><td>720.1604429079134</td><td>1024</td><td>16</td><td>16</td><td>None</td><td>0.7647860143035532</td><td>5.581434886093166</td><td>0.0020175648387521505</td><td>0.06071018963120878</td><td>0.039131861412897706</td><td>40566663680</td><td>41154510848</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>30.791123390197754</td><td>31.145681977970526</td><td>41.64866545191035</td><td>1.8811239250935614</td><td>16384</td><td>532.1014044331941</td><td>1024</td><td>16</td><td>16</td><td>None</td><td>0.7862954783215157</td><td>5.712295367467782</td><td>0.0022999790962785482</td><td>0.06489689345471561</td><td>0.041265066247433424</td><td>40566860288</td><td>41133539328</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>adaptive</td><td>1</td><td>2126</td><td>26.438355445861816</td><td>26.759066014084965</td><td>41.58257409511134</td><td>0.9024137689266354</td><td>32768</td><td>1239.4114326475217</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.7896072824881835</td><td>5.735433070866142</td><td>0.02201140485703945</td><td>0.09833545214496553</td><td>0.0576066505163908</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>dense</td><td>1</td><td>2126</td><td>29.67696499824524</td><td>29.931190558010712</td><td>41.642106333049014</td><td>0.7696764809079468</td><td>32768</td><td>1104.156034888929</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.040813913103193045</td><td>41018567680</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>fixed</td><td>1</td><td>2126</td><td>27.108700275421143</td><td>27.495149415917695</td><td>41.58221663185395</td><td>0.9176883751060814</td><td>32768</td><td>1208.7632260890803</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.7830445616271657</td><td>5.69609035621199</td><td>0.0022742128930985928</td><td>0.07666165544651449</td><td>0.06031869538128376</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>adaptive</td><td>2</td><td>2127</td><td>26.56115412712097</td><td>26.967631720006466</td><td>42.833806190872565</td><td>0.9372072278056294</td><td>32768</td><td>1233.6813318869063</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.7830822711471611</td><td>5.696316886726894</td><td>0.025889375945553184</td><td>0.10571951302699745</td><td>0.05902286944910884</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>dense</td><td>2</td><td>2127</td><td>29.664124250411987</td><td>29.99614776391536</td><td>42.50048614293337</td><td>0.8066953800152987</td><td>32768</td><td>1104.633992339919</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.04289704957045615</td><td>41018567680</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>fixed</td><td>2</td><td>2127</td><td>27.203128337860107</td><td>27.566310804104432</td><td>43.25247627706267</td><td>0.9956103549338877</td><td>32768</td><td>1204.5673421462689</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.7729852115098017</td><td>5.635785493296665</td><td>0.002816735068336129</td><td>0.07876170915551484</td><td>0.06030566291883588</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>adaptive</td><td>3</td><td>2128</td><td>26.731220960617065</td><td>27.073444624897093</td><td>42.65801191795617</td><td>0.9140188959427178</td><td>32768</td><td>1225.8325217646018</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.7853616032529771</td><td>5.709980839574987</td><td>0.022373609943315387</td><td>0.10075698280707002</td><td>0.05872674356214702</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>dense</td><td>3</td><td>2128</td><td>29.6602520942688</td><td>29.947252524085343</td><td>42.08011701889336</td><td>0.7882407030556351</td><td>32768</td><td>1104.778202688699</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.041173087898641825</td><td>41018567680</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-2048</td><td>fixed</td><td>3</td><td>2128</td><td>27.230716228485107</td><td>27.61445065913722</td><td>42.19225460803136</td><td>0.9571013008244336</td><td>32768</td><td>1203.346974976829</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.775053121231264</td><td>5.648183227139659</td><td>0.0023274931591004133</td><td>0.07591005135327578</td><td>0.05963585362769663</td><td>41857497088</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>adaptive</td><td>1</td><td>2126</td><td>37.505839347839355</td><td>37.87631582911126</td><td>42.18385426304303</td><td>1.8688574628904462</td><td>32768</td><td>873.6772878511172</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8156680647094068</td><td>5.891663672296083</td><td>0.02236029878258705</td><td>0.09961404767818749</td><td>0.05895531363785267</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>dense</td><td>1</td><td>2126</td><td>65.11625361442566</td><td>65.41038932697847</td><td>41.81517223501578</td><td>1.7782405470497906</td><td>32768</td><td>503.22305386347773</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.04542297194711864</td><td>41018960896</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>fixed</td><td>1</td><td>2126</td><td>37.11773610115051</td><td>37.506870647193864</td><td>42.14979483000934</td><td>1.8765059218276292</td><td>32768</td><td>882.8124622337706</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8118545932071868</td><td>5.868802577411849</td><td>0.0024065908510237932</td><td>0.07236057007685304</td><td>0.05804612394422293</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>adaptive</td><td>2</td><td>2127</td><td>37.18080019950867</td><td>37.54336501797661</td><td>41.83139623515308</td><td>1.8793325759470463</td><td>32768</td><td>881.3150826278618</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8181790883430424</td><td>5.906717089861337</td><td>0.020598008297383785</td><td>0.09540997724980116</td><td>0.058121514273807406</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>dense</td><td>2</td><td>2127</td><td>65.07387518882751</td><td>65.37045698496513</td><td>41.313633736921474</td><td>1.7455489358399063</td><td>32736</td><td>503.05902184261527</td><td>2046</td><td>16</td><td>15</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.04339071433059871</td><td>41018960896</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>fixed</td><td>2</td><td>2127</td><td>37.63291096687317</td><td>38.04699230892584</td><td>42.98102472210303</td><td>1.883789291838184</td><td>32768</td><td>870.7272214164999</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8079850169451216</td><td>5.845605277233019</td><td>0.0030362568795681</td><td>0.07921657781116664</td><td>0.05977685563266277</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>adaptive</td><td>3</td><td>2128</td><td>36.66969323158264</td><td>37.03417165298015</td><td>42.083465507952496</td><td>1.9127610279247165</td><td>32768</td><td>893.5989672195508</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8261369829831042</td><td>5.954421645178863</td><td>0.020128729287534952</td><td>0.09171227575279772</td><td>0.057406636187806726</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>dense</td><td>3</td><td>2128</td><td>65.10414052009583</td><td>65.39053769991733</td><td>41.56291298614815</td><td>1.7493619199376553</td><td>32768</td><td>503.3166821376812</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.04342009546235204</td><td>41018960896</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>context-8192</td><td>fixed</td><td>3</td><td>2128</td><td>37.439249992370605</td><td>37.79621352581307</td><td>42.02496586879715</td><td>1.883732391986996</td><td>32768</td><td>875.2312080684706</td><td>2048</td><td>16</td><td>16</td><td>None</td><td>0.8188240245295497</td><td>5.910582296736975</td><td>0.0020916403736919165</td><td>0.07273135799914598</td><td>0.058890913147479296</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>control</td><td>adaptive</td><td>None</td><td>2026</td><td>1.712395191192627</td><td>2.085711865918711</td><td>45.468344926135615</td><td>1.0277809051331133</td><td>1024</td><td>597.9928028686052</td><td>64</td><td>16</td><td>16</td><td>None</td><td>0.806390977443609</td><td>5.766666666666667</td><td>0.0014396568294614553</td><td>0.0058076037093997</td><td>0.003067003795877099</td><td>41235171328</td><td>41970302976</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>control</td><td>dense</td><td>None</td><td>2026</td><td>10.092106103897095</td><td>10.448329362086952</td><td>45.633266277844086</td><td>1.2531408441718668</td><td>1024</td><td>101.46544135168968</td><td>64</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.008855401771143079</td><td>38818420736</td><td>39223033856</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>control</td><td>dense</td><td>None</td><td>2026</td><td>1.6136565208435059</td><td>1.9233361328952014</td><td>45.63623997103423</td><td>0.8425007481127977</td><td>1024</td><td>634.5836222102117</td><td>64</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.0023985805455595255</td><td>40396241920</td><td>41005613056</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>control</td><td>fixed</td><td>None</td><td>2026</td><td>1.7097234725952148</td><td>2.0313490310218185</td><td>45.60290512489155</td><td>0.9973905929364264</td><td>1024</td><td>598.9272630419322</td><td>64</td><td>16</td><td>16</td><td>None</td><td>0.802803738317757</td><td>5.745856353591161</td><td>0.00015114108100533485</td><td>0.004191205138340592</td><td>0.0029656903352588415</td><td>41235171328</td><td>41970302976</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>adaptive</td><td>1</td><td>2126</td><td>696.7152626514435</td><td>698.5449456290808</td><td>41.311277142958716</td><td>0.5635713809169829</td><td>669148</td><td>960.4325265582204</td><td>10455.4375</td><td>64</td><td>20</td><td>0.5625</td><td>0.7626984005743878</td><td>5.575230970450778</td><td>0.4827516449149698</td><td>2.1147434506565332</td><td>1.2740274281241</td><td>40139538432</td><td>40818966528</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>dense</td><td>1</td><td>2126</td><td>951.4920291900635</td><td>951.8978948357981</td><td>46.07403027219698</td><td>0.5726945020724088</td><td>631591</td><td>663.7901113450503</td><td>9868.609375</td><td>64</td><td>14</td><td>0.625</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>1.1420846260152757</td><td>39262073856</td><td>39707475968</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>fixed</td><td>1</td><td>2126</td><td>596.7743101119995</td><td>598.4040463450365</td><td>44.9527956279926</td><td>0.6883134499657899</td><td>604651</td><td>1013.1987750721412</td><td>9447.671875</td><td>64</td><td>13</td><td>0.640625</td><td>0.7598001590270852</td><td>5.557816377171216</td><td>0.04206725861877203</td><td>1.3693350732792169</td><td>1.1282828489784151</td><td>40139538432</td><td>40797995008</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>adaptive</td><td>2</td><td>2127</td><td>685.3764135837555</td><td>687.372648592107</td><td>42.521713447989896</td><td>0.6035650069825351</td><td>654149</td><td>954.4375718731392</td><td>10221.078125</td><td>64</td><td>14</td><td>0.640625</td><td>0.767240480959063</td><td>5.6025296293758995</td><td>0.5405788053758442</td><td>2.280882825376466</td><td>1.2900311287958175</td><td>40139538432</td><td>40797995008</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>dense</td><td>2</td><td>2127</td><td>959.3037841320038</td><td>959.6285652010702</td><td>41.51646958105266</td><td>0.5057513839565217</td><td>639664</td><td>666.8002467839528</td><td>9994.75</td><td>64</td><td>14</td><td>0.609375</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.8582539628259838</td><td>39262073856</td><td>39707475968</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>fixed</td><td>2</td><td>2127</td><td>623.2879590988159</td><td>625.0123393039685</td><td>41.651038146112114</td><td>0.6159952068701386</td><td>632690</td><td>1015.0845861273785</td><td>9885.78125</td><td>64</td><td>18</td><td>0.609375</td><td>0.7679185424125341</td><td>5.606694783101786</td><td>0.04924934729933739</td><td>1.4809184491168708</td><td>1.185574686853215</td><td>40139538432</td><td>40797995008</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>adaptive</td><td>3</td><td>2128</td><td>671.2179539203644</td><td>673.1277988560032</td><td>41.575414651073515</td><td>0.6073949448764324</td><td>651738</td><td>970.9781989492558</td><td>10183.40625</td><td>64</td><td>18</td><td>0.5625</td><td>0.7667163089083957</td><td>5.599402118356513</td><td>0.5022235012147576</td><td>2.159609072841704</td><td>1.2482051372062415</td><td>40142577152</td><td>40818966528</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>dense</td><td>3</td><td>2128</td><td>1025.7778913974762</td><td>1026.0902054850012</td><td>42.47463713097386</td><td>0.5649124050978571</td><td>672281</td><td>655.3865175277983</td><td>10504.390625</td><td>64</td><td>20</td><td>0.59375</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.8686726936139166</td><td>39262073856</td><td>39707475968</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>natural</td><td>fixed</td><td>3</td><td>2128</td><td>646.0914361476898</td><td>647.8782656718977</td><td>42.98974850401282</td><td>0.624093365855515</td><td>630310</td><td>975.5739895860772</td><td>9848.59375</td><td>64</td><td>19</td><td>0.609375</td><td>0.7640395856002433</td><td>5.583148087465571</td><td>0.05212022620253265</td><td>1.5615315777249634</td><td>1.1840387587435544</td><td>40139538432</td><td>40797995008</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>61.731600284576416</td><td>62.28430734016001</td><td>44.14284689188935</td><td>2.358267998090014</td><td>13729</td><td>222.39825205746655</td><td>858.0625</td><td>16</td><td>11</td><td>None</td><td>0.013495400788436269</td><td>1.0809553838877504</td><td>0.009205348091199994</td><td>0.22370474482886493</td><td>0.16662011086009443</td><td>41857468416</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>75.26758670806885</td><td>75.79412920284085</td><td>40.47497678408399</td><td>3.198749935021624</td><td>9290</td><td>123.42630349013292</td><td>580.625</td><td>16</td><td>4</td><td>None</td><td>0.009982853876928939</td><td>1.059878870986173</td><td>0.010675129480659962</td><td>0.25304829445667565</td><td>0.15605611284263432</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>105.50677466392517</td><td>106.11494871787727</td><td>49.66909725102596</td><td>2.5224787818733603</td><td>13253</td><td>125.61278687757536</td><td>828.3125</td><td>16</td><td>11</td><td>None</td><td>0.01389040497762253</td><td>1.0833128733938948</td><td>0.010629740776494145</td><td>0.28558326605707407</td><td>0.17596583487465978</td><td>40566635008</td><td>41152413696</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>calibration</td><td>rotate</td><td>None</td><td>2026</td><td>89.3845272064209</td><td>89.91806425410323</td><td>36.32114838785492</td><td>3.0836326009593904</td><td>8081</td><td>90.40714598554709</td><td>505.0625</td><td>16</td><td>5</td><td>None</td><td>0.009992768391295773</td><td>1.0599211563731932</td><td>0.00738564133644104</td><td>0.20624760701321065</td><td>0.11937510222196579</td><td>40566831616</td><td>41175482368</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>adaptive</td><td>1</td><td>2126</td><td>115.3930435180664</td><td>116.16262111882679</td><td>41.47403164813295</td><td>1.955903712194413</td><td>21802</td><td>188.93686599562295</td><td>1362.625</td><td>16</td><td>7</td><td>None</td><td>0.01625661264589806</td><td>1.097526572968616</td><td>0.14607909903861582</td><td>0.6423374623991549</td><td>0.31053608981892467</td><td>41857468416</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>dense</td><td>1</td><td>2126</td><td>22.897193670272827</td><td>23.289760059909895</td><td>41.37308090715669</td><td>0.8838492000941187</td><td>20172</td><td>880.9813241955972</td><td>1260.75</td><td>16</td><td>8</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.04065580340102315</td><td>41018539008</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>fixed</td><td>1</td><td>2126</td><td>113.19277143478394</td><td>113.94207588094287</td><td>40.6103759938851</td><td>2.2106877770274878</td><td>19642</td><td>173.52698190022448</td><td>1227.625</td><td>16</td><td>7</td><td>None</td><td>0.015451575782323026</td><td>1.0926956909030174</td><td>0.017865552799776196</td><td>0.47524273046292365</td><td>0.2922252209391445</td><td>41857468416</td><td>42683334656</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>adaptive</td><td>2</td><td>2127</td><td>115.01370525360107</td><td>115.7668928198982</td><td>40.2595903580077</td><td>1.8546272609382868</td><td>20643</td><td>179.4829577438874</td><td>1290.1875</td><td>16</td><td>7</td><td>None</td><td>0.015849557522123893</td><td>1.0950838819282225</td><td>0.1495430509094149</td><td>0.6489899654407054</td><td>0.3048852561041713</td><td>41857468416</td><td>42683334656</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>dense</td><td>2</td><td>2127</td><td>21.22106647491455</td><td>21.616408832138404</td><td>39.92899531289004</td><td>0.8512232978828251</td><td>16738</td><td>788.7445251531543</td><td>1046.125</td><td>16</td><td>5</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.037366227712482214</td><td>41018539008</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>fixed</td><td>2</td><td>2127</td><td>108.67416095733643</td><td>109.44801282417029</td><td>43.148997489130124</td><td>1.8336852830834687</td><td>14906</td><td>137.16231962307796</td><td>931.625</td><td>16</td><td>5</td><td>None</td><td>0.015891311278416753</td><td>1.0953291651342405</td><td>0.018547706538811326</td><td>0.473270935472101</td><td>0.25232082791626453</td><td>41857468416</td><td>42683334656</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>adaptive</td><td>3</td><td>2128</td><td>112.63456058502197</td><td>113.2931594941765</td><td>39.52448400692083</td><td>1.8497739729937166</td><td>19571</td><td>173.75661518408347</td><td>1223.1875</td><td>16</td><td>5</td><td>None</td><td>0.016044029976265674</td><td>1.096249789786423</td><td>0.14295402565039694</td><td>0.603061743080616</td><td>0.27680372237227857</td><td>41857468416</td><td>42683334656</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>dense</td><td>3</td><td>2128</td><td>24.35260033607483</td><td>24.641444829991087</td><td>38.3691190648824</td><td>0.7739089871756732</td><td>22582</td><td>927.2931715036631</td><td>1411.375</td><td>16</td><td>9</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.03203991521149874</td><td>41018539008</td><td>41718644736</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-2048</td><td>fixed</td><td>3</td><td>2128</td><td>110.86004948616028</td><td>111.47597491694614</td><td>37.8549593698699</td><td>1.9272637818939984</td><td>18654</td><td>168.2662066854729</td><td>1165.875</td><td>16</td><td>6</td><td>None</td><td>0.01713868728305459</td><td>1.1028159015617605</td><td>0.008920096093788743</td><td>0.3095973082818091</td><td>0.2074077925644815</td><td>41857468416</td><td>42683334656</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>adaptive</td><td>1</td><td>2126</td><td>128.18875241279602</td><td>128.89338540495373</td><td>40.141987822018564</td><td>3.2414117180742323</td><td>13082</td><td>102.05263530354893</td><td>817.625</td><td>16</td><td>3</td><td>None</td><td>0.013591831102525183</td><td>1.0815329856799933</td><td>0.15173936961218715</td><td>0.6412953280378133</td><td>0.2458311882801354</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>dense</td><td>1</td><td>2126</td><td>31.00786280632019</td><td>31.428960920777172</td><td>43.70842804806307</td><td>1.8357127548661083</td><td>10043</td><td>323.8855919458268</td><td>627.6875</td><td>16</td><td>2</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.031078936532139778</td><td>41018932224</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>fixed</td><td>1</td><td>2126</td><td>124.87585234642029</td><td>125.59357221494429</td><td>41.29530106508173</td><td>3.1939684660173953</td><td>11642</td><td>93.22859288842909</td><td>727.625</td><td>16</td><td>4</td><td>None</td><td>0.013848351238899584</td><td>1.0830694728999815</td><td>0.018704032991081476</td><td>0.494782353984192</td><td>0.22382191359065473</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>adaptive</td><td>2</td><td>2127</td><td>125.96018052101135</td><td>126.67358948918991</td><td>41.11059393384494</td><td>3.096289017936215</td><td>11750</td><td>93.28344839931368</td><td>734.375</td><td>16</td><td>4</td><td>None</td><td>0.013348881455795256</td><td>1.0800736309249885</td><td>0.1497074468061328</td><td>0.6347619160078466</td><td>0.2301256274804473</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>dense</td><td>2</td><td>2127</td><td>31.583876848220825</td><td>31.985006166854873</td><td>39.889252555789426</td><td>1.8164540948346257</td><td>10413</td><td>329.6935347753733</td><td>650.8125</td><td>16</td><td>2</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.03136177361011505</td><td>41018932224</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>fixed</td><td>2</td><td>2127</td><td>88.20135045051575</td><td>88.803646432003</td><td>40.16921440209262</td><td>3.2174006591085345</td><td>7169</td><td>81.27993464252089</td><td>448.0625</td><td>16</td><td>0</td><td>None</td><td>0.014489816597426285</td><td>1.0869036766940139</td><td>0.013205215334892273</td><td>0.3303145323880017</td><td>0.15153436898253858</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>adaptive</td><td>3</td><td>2128</td><td>120.8223066329956</td><td>121.50480323913507</td><td>37.84714667708613</td><td>4.738373543834314</td><td>9942</td><td>82.28612974754216</td><td>621.375</td><td>16</td><td>2</td><td>None</td><td>0.012606104388658118</td><td>1.0756147762972592</td><td>0.12942435429431498</td><td>0.4685322947334498</td><td>0.16279293433763087</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>dense</td><td>3</td><td>2128</td><td>31.15265440940857</td><td>31.444436463993043</td><td>37.46858940087259</td><td>1.7964288899675012</td><td>10123</td><td>324.94823288453716</td><td>632.6875</td><td>16</td><td>2</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.025771034648641944</td><td>41018932224</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>context-8192</td><td>fixed</td><td>3</td><td>2128</td><td>128.65047693252563</td><td>129.32082407688722</td><td>37.77544870390557</td><td>3.0752030999865383</td><td>13573</td><td>105.50291241530913</td><td>848.3125</td><td>16</td><td>2</td><td>None</td><td>0.013605894557642178</td><td>1.081617999042604</td><td>0.014888777863234282</td><td>0.3384274400305003</td><td>0.1879537997301668</td><td>41857861632</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>control</td><td>adaptive</td><td>None</td><td>2026</td><td>4.704196929931641</td><td>5.083356521092355</td><td>40.69749774597585</td><td>1.9467281620018184</td><td>980</td><td>208.32461195756974</td><td>61.25</td><td>16</td><td>15</td><td>None</td><td>0.012658227848101266</td><td>1.0757238307349666</td><td>0.005417905515059829</td><td>0.02481707837432623</td><td>0.01367571810260415</td><td>41235142656</td><td>41970302976</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>control</td><td>dense</td><td>None</td><td>2026</td><td>9.773504257202148</td><td>10.164059365866706</td><td>40.11028194078244</td><td>1.2534991048742086</td><td>1024</td><td>104.77306532561326</td><td>64</td><td>16</td><td>16</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.010133855743333697</td><td>38818392064</td><td>39223033856</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>control</td><td>dense</td><td>None</td><td>2026</td><td>1.6044042110443115</td><td>1.941191631136462</td><td>40.92874033283442</td><td>0.8514723568223417</td><td>967</td><td>602.7159448619103</td><td>60.4375</td><td>16</td><td>15</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.0025484804064035416</td><td>40396213248</td><td>41005613056</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>control</td><td>fixed</td><td>None</td><td>2026</td><td>4.718943119049072</td><td>5.137780385790393</td><td>40.91939061996527</td><td>2.212816894054413</td><td>980</td><td>207.67361997732294</td><td>61.25</td><td>16</td><td>15</td><td>None</td><td>0.011873840445269016</td><td>1.0710321864594894</td><td>0.0006065182387828827</td><td>0.018090008990839124</td><td>0.012819841271266341</td><td>41235142656</td><td>41970302976</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>adaptive</td><td>1</td><td>2126</td><td>685.5152881145477</td><td>688.4451009121258</td><td>41.984256414929405</td><td>1.5047980840317905</td><td>50549</td><td>73.7386909911678</td><td>789.828125</td><td>64</td><td>1</td><td>0</td><td>0.022984402770001917</td><td>1.137819935111752</td><td>1.0758072091266513</td><td>4.438527519349009</td><td>1.255590537097305</td><td>40214513152</td><td>40732983296</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>dense</td><td>1</td><td>2126</td><td>55.936803102493286</td><td>56.32802554103546</td><td>41.07913363398984</td><td>0.592075692024082</td><td>48522</td><td>867.4432092783868</td><td>758.15625</td><td>64</td><td>0</td><td>0</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.10604426055215299</td><td>39298515968</td><td>39705378816</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>fixed</td><td>1</td><td>2126</td><td>623.7464323043823</td><td>626.2135238240007</td><td>41.39377988805063</td><td>1.3300002007745206</td><td>72251</td><td>115.83392907447076</td><td>1128.921875</td><td>64</td><td>0</td><td>0</td><td>0.017806444358694568</td><td>1.1067974557437352</td><td>0.10234419838525355</td><td>2.63421342195943</td><td>1.3034763985779136</td><td>40214513152</td><td>40732983296</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>adaptive</td><td>2</td><td>2127</td><td>417.3583562374115</td><td>419.2978776260279</td><td>39.81495966902003</td><td>1.4838622009847313</td><td>47406</td><td>113.5858412597193</td><td>740.71875</td><td>64</td><td>0</td><td>0</td><td>0.01964866981811598</td><td>1.1178164310495387</td><td>0.6708313871640712</td><td>2.5544662836473435</td><td>0.8853549270424992</td><td>40139509760</td><td>40774926336</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>dense</td><td>2</td><td>2127</td><td>42.032869815826416</td><td>42.47036991897039</td><td>40.40375231090002</td><td>0.6374511648900807</td><td>51394</td><td>1222.7097560835327</td><td>803.03125</td><td>64</td><td>0</td><td>0</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.10463553806766868</td><td>39298514944</td><td>39705378816</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>fixed</td><td>2</td><td>2127</td><td>378.50326228141785</td><td>380.2099386800546</td><td>40.38518535904586</td><td>1.3365651450585574</td><td>51113</td><td>135.0397872185244</td><td>798.640625</td><td>64</td><td>0</td><td>0</td><td>0.019285774145475876</td><td>1.115643434564125</td><td>0.06735862186178565</td><td>1.6071487485896796</td><td>0.8491007105913013</td><td>40139509760</td><td>40732983296</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>adaptive</td><td>3</td><td>2128</td><td>220.7966649532318</td><td>221.97568817296997</td><td>40.14870396000333</td><td>1.367704166797921</td><td>37720</td><td>170.83591370363175</td><td>589.375</td><td>64</td><td>0</td><td>0</td><td>0.01762004543318189</td><td>1.105641657860749</td><td>0.3240999064873904</td><td>1.3467316986061633</td><td>0.5946191668044776</td><td>40214556672</td><td>40774926336</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>dense</td><td>3</td><td>2128</td><td>91.12069034576416</td><td>91.4659626018256</td><td>39.915425235871226</td><td>0.5911333600524813</td><td>64151</td><td>704.0223220058399</td><td>1002.359375</td><td>64</td><td>0</td><td>0</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.15763734956271946</td><td>39298516992</td><td>39705378816</td><td>288672</td><td>1.0</td></tr><tr><td>fixed-step10</td><td>natural</td><td>fixed</td><td>3</td><td>2128</td><td>675.7106039524078</td><td>678.4748159269802</td><td>40.225776836974546</td><td>1.296290474012494</td><td>66758</td><td>98.7967328165564</td><td>1043.09375</td><td>64</td><td>0</td><td>0</td><td>0.01905846769139932</td><td>1.1143033724756544</td><td>0.10420820955187082</td><td>2.8018763514701277</td><td>1.2713716104626656</td><td>40214515200</td><td>40753954816</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>memory-probe</td><td>dense</td><td>None</td><td>2026</td><td>5.780052900314331</td><td>6.033322365023196</td><td>66.1311809278559</td><td>1.7808777948375791</td><td>512</td><td>88.5805041632329</td><td>32</td><td>16</td><td>12</td><td>None</td><td>None</td><td>None</td><td>0.0</td><td>None</td><td>0.00326996436342597</td><td>41018960896</td><td>41720741888</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>memory-probe</td><td>fixed</td><td>None</td><td>2026</td><td>5.254653692245483</td><td>5.550320311915129</td><td>60.2957697911188</td><td>2.3170388189610094</td><td>512</td><td>97.4374392656133</td><td>32</td><td>16</td><td>15</td><td>None</td><td>0.7151898734177216</td><td>5.185185185185185</td><td>0.00011971569620072842</td><td>0.004284405382350087</td><td>0.003480577375739813</td><td>41857890304</td><td>42685431808</td><td>288672</td><td>1.0</td></tr><tr><td>base</td><td>seeds</td><td>fixed</td><td>None</td><td>2026</td><td>312.94362926483154</td><td>313.96828643605113</td><td>41.9394575341139</td><td>0.6577520151622593</td><td>309551</td><td>989.1589764175691</td><td>9673.46875</td><td>32</td><td>7</td><td>None</td><td>0.7996067231611966</td><td>5.79678693804183</td><td>0.02508082427084446</td><td>0.7527558978181332</td><td>0.5684830653481185</td><td>40214849024</td><td>40756051968</td><td>288672</td><td>1.0</td></tr></table></div>
