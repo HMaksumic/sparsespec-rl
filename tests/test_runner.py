@@ -703,6 +703,18 @@ def test_overlap_plan_reads_the_share_plan(tmp_path, monkeypatch):
     cells = runner.plan_opt_overlap()
     ovl = [c for c in cells if c.tag.endswith("_gp_ovl9")]
     assert len(ovl) == 3 and json.loads(ovl[0].opts)["share_src"] == src9
+    # opt_overlap2: the same gp_s4 / gp_ovl9 cells on new problems, both arms in every block, one job per block
+    first = {c.tag.split("_", 1)[1]: c for c in cells if c.rep == 1}
+    again = runner.PLANS["opt_overlap2"]()
+    assert len(again) == 8 and {c.tag.split("_", 1)[1] for c in again} == {"gp_s4", "gp_ovl9"}
+    for c in again:
+        f = first[c.tag.split("_", 1)[1]]
+        assert dataclasses.replace(c, prompt_seed=0, est_s=f.est_s, rep=1, block="rep1", tag=f.tag) == f
+        assert c.prompt_seed == 1
+    blocks = {}
+    for c in again:
+        blocks.setdefault(c.block, []).append(c.tag.split("_", 1)[1])
+    assert all(sorted(b) == ["gp_ovl9", "gp_s4"] for b in blocks.values()) and len(blocks) == 4
 
 
 def test_dense_check_isolates_offloading_and_graphs():

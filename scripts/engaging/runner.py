@@ -584,13 +584,24 @@ def plan_opt_overlap(reps: int = 3) -> list[Cell]:
     # Sources chosen from measured overlap against the fixed middle-of-group sources, at the same number of
     # scoring layers (9 and 15), on top of pool + graphs as in opt_final. Prediction (runbook): higher acceptance
     # at equal verification cost.
+    return _opt_cells(plan_opt_overlap_arms(), reps, est_s=600)
+
+
+def plan_opt_overlap_arms() -> dict:
     sp = load_share_plan()
-    arms = {"gp": (256, FINAL_GP),
+    return {"gp": (256, FINAL_GP),
             "gp_s4": (256, {**FINAL_GP, **OPT_SHARE4}),
             "gp_ovl9": (256, {**FINAL_GP, "share_src": sp["L9"]["src"]}),
             "gp_s2": (256, {**FINAL_GP, **OPT_SHARE2}),
             "gp_ovl15": (256, {**FINAL_GP, "share_src": sp["L15"]["src"]})}
-    return _opt_cells(arms, reps, est_s=600)
+
+
+def plan_opt_overlap2(reps: int = 4) -> list[Cell]:
+    # Re-test of P4.3 (predictions §11): in opt_overlap, rep1_gp_s4 and rep2_gp_s4 lost ~110 s each to multi-second
+    # stalls while two jobs shared node4803, leaving one clean gp_s4 cell (on another node than its gp_ovl9). Only
+    # the two arms P4.3 compares, on 64 new problems (prompt seed 1), so no problem from opt_overlap is reused.
+    arms = {k: v for k, v in plan_opt_overlap_arms().items() if k in ("gp_s4", "gp_ovl9")}
+    return _opt_cells(arms, reps, est_s=900, prompt_seed=1)
 
 
 def plan_opt_smoke() -> list[Cell]:
@@ -622,12 +633,13 @@ PLANS: dict[str, Callable[[], list[Cell]]] = {"smoke": plan_smoke, "sweep_fixed"
                                               "probe_smoke": plan_probe_smoke,
                                               "opt_8b_smoke": plan_opt_8b_smoke, "opt_8b": plan_opt_8b,
                                               "opt_8b_confirm": plan_opt_8b_confirm,
-                                              "opt_overlap": plan_opt_overlap, "dense_check": plan_dense_check,
+                                              "opt_overlap": plan_opt_overlap, "opt_overlap2": plan_opt_overlap2,
+                                              "dense_check": plan_dense_check,
                                               "opt_confirm": plan_opt_confirm}
 OPT_PLANS = ("opt_smoke", "opt_ablation", "opt_system", "opt_final", "mech_probe", "probe_smoke", "opt_8b_smoke",
-             "opt_8b", "opt_overlap", "opt_confirm", "opt_8b_confirm")
+             "opt_8b", "opt_overlap", "opt_overlap2", "opt_confirm", "opt_8b_confirm")
 # Plans whose cells need a file another plan's analysis writes (their check fails until it exists).
-PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN}
+PLAN_NEEDS_FILE = {"opt_overlap": SHARE_PLAN, "opt_overlap2": SHARE_PLAN}
 # Model of a plan when it isn't SSRL_MODEL (env.sh). Prompts are still tokenized with SSRL_MODEL's tokenizer.
 PLAN_MODEL: dict[str, str] = {"opt_8b_smoke": MODEL_8B, "opt_8b": MODEL_8B, "opt_8b_confirm": MODEL_8B}
 PAPER_PLANS = ("paper_rollout", "bundles", "budget_sweep", "controller_v2", "k_sweep", "dense_check", *OPT_PLANS)

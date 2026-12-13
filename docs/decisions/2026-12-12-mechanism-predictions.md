@@ -159,3 +159,24 @@ block sized for one job.
 - **P10.1.** Paired by block over the blocks whose two cells share a node, s4 vs base lies in P5.3's band,
   +5.5% to +13.5%, and s4 is faster in every such block.
 - **P10.2.** Accuracy, paired by problem: the 95% interval for s4 − base includes 0.
+
+## 11. Overlap re-test (opt_overlap2; written 2026-12-13, after reading opt_overlap, before submitting)
+
+opt_overlap ran. Read so far: every cell's throughput, acceptance and iteration times, and analyze_cost's verify-KV
+fit. rep1_gp_s4 and rep2_gp_s4 lost 117 s and 110 s to stalls of more than 1 s (17 and 15 of them; no other cell
+lost more than 8 s). Both ran at the same time on node4803, in two jobs (32902600, 32902603). Their median
+iteration times were normal (9.9 and 9.3 ms), but each ran 25-35% slower overall. rep3_gp_s4 is clean, but it ran
+on node4803 while rep3_gp_ovl9 ran on node4500. So P4.3 has no clean same-node pair, and the gp_s4 acceptances of
+reps 1-2 come from the stalled runs. Values seen: gp_ovl9 acceptance 0.770 / 0.769 / 0.768, gp_s4 0.748 / 0.765 /
+0.769. Throughput: rep3 gp_ovl9 10,168 vs gp_s4 10,151 tokens/s, on different nodes.
+
+`opt_overlap2` reruns only those two arms, gp_s4 and gp_ovl9, with the same settings, on 64 new problems (prompt
+seed 1), in 4 blocks of both arms.
+
+- **P11.1 (P4.3 re-tested).** Paired over blocks whose two cells share a node, the mean ratio gp_ovl9 / gp_s4 is
+  ≥ 1.
+- **P11.2.** Our expectation from the clean opt_overlap cells: no difference. The 95% interval of that ratio lies
+  within ±3%.
+- **P11.3 (P4.1's L9 half re-tested).** gp_ovl9's acceptance is higher than gp_s4's in every block.
+
+P4.3 is scored from opt_overlap2 alone. opt_overlap's stalled cells are reported, but not used for any verdict.
