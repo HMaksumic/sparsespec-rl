@@ -114,3 +114,14 @@ the ratio of throughput to the same block's base, reported as a geometric mean w
 - **P7.4.** Acceptance: gp_s4 and gp_s7 are 1.5–4 points below base (opt_final: base 79.6, s4 76.8, s7 77.2).
 
 If P7.1 fails, the headline speedup is reported with opt_confirm's number, not opt_final's.
+
+## 8. Change before mech_probe ran (2026-12-13 ~01:00)
+
+probe_smoke (20261213-0020) halted: `smoke_kernels_eager` failed with a CUDA illegal memory access inside
+SparseSpec's speculative scheduler (`RejectionSampler.parse_output`) with CUDA graphs off. `smoke_kernels_s4`,
+with graphs on, recorded the score and top-k kernels, so the eager fallback is not needed. The eager cells
+(kern_base_eager, kern_s4_eager) are removed from mech_probe, and **P1.5 is withdrawn untested**.
+
+Disclosure: checking that the graph traces are usable printed the smoke cell's numbers (4K-token answers, two
+10-iteration windows, not a measurement cell): b_kernel 1.05 ns, score 0.90 and top-k 0.15 ns per layer per KV
+token, attention 36.5 ns. P1.1–P1.4 stand as written and are tested on mech_probe's kern_* cells.

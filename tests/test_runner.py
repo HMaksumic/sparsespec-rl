@@ -668,9 +668,8 @@ def test_mechanism_plans(monkeypatch):
     assert all(c.probe and json.loads(c.probe) for c in mech)
     assert {json.loads(c.opts or "{}").get("score_share", 1) for c in mech if c.tag.startswith("kern_")} == {1, 2, 4, 7}
     assert {c.prompt_seed for c in mech if c.tag.startswith("overlap")} == {0, 1}
-    eager = [c for c in mech if not c.cuda_graph]
-    assert eager and all("--cuda_graph" not in runner.run_py_args(c, "m", 50, "/x") for c in eager)
-    assert all("--cuda_graph" in runner.run_py_args(c, "m", 50, "/x") for c in mech if c.cuda_graph)
+    assert all(c.cuda_graph for c in mech + runner.plan_probe_smoke())  # eager speculative decoding crashes
+    assert all("--cuda_graph" in runner.run_py_args(c, "m", 50, "/x") for c in mech)
     exact = runner.plan_exact_b1()
     assert all(c.temperature == 0.0 for c in exact)
     assert {c.max_batch_size for c in exact if c.tag.startswith("b1_")} == {1}

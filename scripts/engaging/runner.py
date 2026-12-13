@@ -488,16 +488,16 @@ def plan_mech_probe() -> list[Cell]:
             _mech_cell("kern_s2", OPT_SHARE2, PROBE_KERNELS),
             _mech_cell("kern_s4", OPT_SHARE4, PROBE_KERNELS),
             _mech_cell("kern_s7", OPT_SHARE7, PROBE_KERNELS),
-            _mech_cell("kern_dense", {}, PROBE_KERNELS, config="dense", est_s=1200),
-            # fallback if the profiler can't see kernels replayed from CUDA graphs: same kernels, launched eagerly
-            _mech_cell("kern_base_eager", {}, PROBE_KERNELS, est_s=1800, cuda_graph=False),
-            _mech_cell("kern_s4_eager", OPT_SHARE4, PROBE_KERNELS, est_s=1800, cuda_graph=False)]
+            _mech_cell("kern_dense", {}, PROBE_KERNELS, config="dense", est_s=1200)]
+    # No eager fallback cells: the profiler does record kernels replayed from CUDA graphs (probe_smoke
+    # 20261213-0020, smoke_kernels_s4), and SparseSpec's speculative scheduler without CUDA graphs fails with an
+    # illegal memory access (smoke_kernels_eager, same run).
 
 
 def plan_probe_smoke() -> list[Cell]:
     # The probes' GPU code paths, short (4K-token answers), before mech_probe / exact_b1 (submit those with --after
-    # this job; any failure halts it and cancels them). Overlap sampled often; two short kernel windows, with and
-    # without CUDA graphs; one greedy batch-1 sharing cell (asserts on, as exact_b1 runs).
+    # this job; any failure halts it and cancels them). Overlap sampled often; two short kernel windows; one greedy
+    # batch-1 sharing cell (asserts on, as exact_b1 runs). The eager kernel cell is gone (see plan_mech_probe).
     def cell(tag, opts, probe, cuda_graph=True):
         return Cell(f"smoke_{tag}", block="smoke", config="0.05", max_batch_size=256, num_requests=512,
                     clip_length=4096, rep=1, est_s=420, timeout_s=1800, asserts=False, launcher="ssrl", dataset="dapo",
@@ -507,7 +507,6 @@ def plan_probe_smoke() -> list[Cell]:
                      "kernel_active": 10}
     return [cell("overlap", {}, {"overlap_every": 4, "overlap_requests": 32}),
             cell("kernels_s4", OPT_SHARE4, short_kernels),
-            cell("kernels_eager", {}, short_kernels, cuda_graph=False),
             Cell("smoke_b1_s4", block="smoke", config="0.05", max_batch_size=1, num_requests=2, clip_length=1024, rep=1,
                  est_s=300, timeout_s=1200, asserts=True, launcher="ssrl", dataset="dapo", group=1, temperature=0.0,
                  min_budget=PAPER_MIN_BUDGET, opts=json.dumps(OPT_SHARE4))]

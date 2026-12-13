@@ -6,7 +6,7 @@ docs/decisions/2026-12-12-mechanism-predictions.md. Read them before looking at 
 | Plan | What it shows | Cells | GPU time (est.) |
 |---|---|---|---|
 | `probe_smoke` | The new probe code works on a GPU. Halts on any failure. | 4 short | ~30 min |
-| `mech_probe` | Layer selection overlap (2 prompt sets); kernel-level costs at L = 28/15/9/6, plus dense and eager fallbacks | 9 | ~2.5 h |
+| `mech_probe` | Layer selection overlap (2 prompt sets); kernel-level costs at L = 28/15/9/6, plus dense | 7 | ~2.5 h |
 | `exact_b1` | Greedy outputs bit-identical with sharing at batch 1; batch-16 controls | 8 | ~1–1.5 h |
 | `opt_8b_smoke` | The 8B code paths (36 layers, sharing, offloading). Halts on any failure. | 3 short | ~40 min |
 | `opt_8b` | Qwen3-8B: dense / base / sharing over 2 and 4 layers, 3 reps; 8B overlap and kernel probes | 15 | ~8 h |
@@ -104,7 +104,7 @@ R=results/remote/engaging/results
 python3 scripts/exactness.py $R/exact_b1/<id>
 
 # kernel costs (§1): per-layer score and top-k cost, attention per verify-KV token
-python3 scripts/analyze_kernels.py $R/mech_probe/<id>/cells/kern_{base,s2,s4,s7,dense,base_eager,s4_eager} \
+python3 scripts/analyze_kernels.py $R/mech_probe/<id>/cells/kern_{base,s2,s4,s7,dense} \
     --json docs/reports/figures/mech/kernels.json
 
 # overlap (§3), with a figure
@@ -140,7 +140,9 @@ python3 scripts/analyze_quality.py $R/opt_8b/<id> --gt results/remote/engaging/d
   `attempts.jsonl` in the same folder. A plan halts after 3 consecutive failures in one job. A smoke plan halts on
   the first failure.
 - **No score kernels in the kernel traces.** `analyze_kernels.py` fails with "could not align". The profiler did
-  not record kernels replayed from CUDA graphs. Use the `kern_*_eager` cells, which run the same kernels without
+  not record kernels replayed from CUDA graphs. (It does: probe_smoke 20261213-0020. The eager fallback cells were
+  removed because SparseSpec's speculative path crashes without CUDA graphs; see predictions §8.) Formerly: use the
+  `kern_*_eager` cells, which run the same kernels without
   graphs.
 - **8B out of GPU memory in the smoke run.** Lower `BIG_POOL_MAX_MEM_GB` for 8B only, or drop `--mem_fraction`.
   Ask before changing shared settings: opt_final is still running with them.
