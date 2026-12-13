@@ -57,3 +57,29 @@ The gate passed: on held-out prompts the best contiguous grouping beats middle s
 +0.020 (L9), against the 0.01 required. The plan was written (`results/calibration/share_plan_qwen3-1.7b.json`), and
 `opt_overlap` was submitted on 2026-12-13 at 04:02. Given P6.1, P4.1 (higher acceptance with overlap-chosen sources)
 is now in doubt.
+
+## Exactness at batch 1 (`results/exact_b1/20261213-0055`, `scripts/exactness.py`)
+
+Greedy decoding, batch 1, 16 DAPO prompts, 2,048-token cap (about 29.7K output tokens per arm). A request counts
+as "stop only" when the shorter output is a prefix of the longer: the two match token for token and stop 1–4
+tokens apart at the cap, which is applied per verification round (up to k + 1 = 7 tokens committed at once).
+
+| Pair | Identical | Stop only | Token divergence |
+|---|---|---|---|
+| b1_s2 vs b1_stock | 6 | 10 | **0** |
+| b1_s4 vs b1_stock | 9 | 7 | **0** |
+| b1_s7 vs b1_stock | 7 | 9 | **0** |
+| b1_gp_s4 vs b1_stock | 6 | 5 | 5 (first at tokens 65, 113, 140, 309, 317) |
+| control: b16_graphs vs b16_stock | 0 | 0 | 16 (from token 4) |
+| control: b16_s4 vs b16_stock | 2 | 1 | 13 (one at 24, the rest from 1,185) |
+
+- **P2.1 fails as worded (bit-identical, including length), and holds for every committed token.** With score
+  sharing alone, not one token differs from stock SparseSpec in 16 of 16 requests at any group size. The only
+  difference is where the output stops at the cap. With finer CUDA graphs (gp_s4), 5 requests diverge early:
+  different graph buckets change the kernels' shapes and so bf16 rounding.
+- **P2.2 holds.** At batch 16, finer graphs diverge early (3 requests at token 4). Sharing alone diverges later
+  (13 of 16, from token 1,185 except one at 24) and keeps more requests intact.
+
+This also explains the small spread in `hf_score` excess between arms (opt_final report). Sharing changes which
+tokens are drafted, not how verification computes. At batch > 1, what changes is how requests are batched per step,
+and with it the bf16 rounding.

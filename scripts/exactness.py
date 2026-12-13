@@ -112,9 +112,15 @@ def main_b1(out: Path, present: set[str]) -> int:
         if not control:
             all_ok &= c["identical"] == c["n"]
         divs = [r["first_divergence"] for r in c["rows"] if not r["identical"]]
+        # A request whose shorter output is a prefix of the other matches token for token and only stops elsewhere:
+        # the length cap truncates at verification-round granularity (up to k + 1 tokens are committed at once).
+        stop_only = [r for r in c["rows"] if not r["identical"] and r["first_divergence"] == min(r["len_a"], r["len_b"])]
+        report[f"{x} vs {y}"]["stop_only"] = len(stop_only)
+        report[f"{x} vs {y}"]["token_divergent"] = c["n"] - c["identical"] - len(stop_only)
         label = "CONTROL" if control else ("PASS" if c["identical"] == c["n"] else "FAIL")
         print(f"{label:7s} {x} vs {y}: {c['identical']}/{c['n']} identical ({tokens} tokens)"
-              + (f"; first divergence at tokens {sorted(divs)}" if divs else ""))
+              + (f"; first divergence at tokens {sorted(divs)}" if divs else "")
+              + f"; stop position only: {len(stop_only)}, token divergence: {c['n'] - c['identical'] - len(stop_only)}")
     if missing:
         print(f"missing cells for pairs: {missing}")
     (out / "exactness.json").write_text(json.dumps({"rule": "identical", "pass": all_ok, "pairs": report}, indent=2))
