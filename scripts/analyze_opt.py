@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import statistics
 import sys
@@ -85,6 +86,36 @@ def phase_rates(cell: dict) -> dict:
     return {ph: {"tok_s": t / s if s else None, "share": s / tot} for ph, (t, s) in acc.items()}
 
 
+T975 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
+
+
+def paired_ratio(pairs: list[tuple[float, float]]) -> dict | None:
+    """Geometric-mean ratio a/b over blocks, with a 95% t interval on the log ratios."""
+    logs = [math.log(x / y) for x, y in pairs if x and y]
+    n = len(logs)
+    if n == 0:
+        return None
+    m = statistics.fmean(logs)
+    half = T975.get(n - 1, 1.96) * statistics.stdev(logs) / math.sqrt(n) if n > 1 else float("inf")
+    return {"n": n, "gain": math.exp(m) - 1, "lo": math.exp(m - half) - 1, "hi": math.exp(m + half) - 1,
+            "wins": sum(l > 0 for l in logs)}
+
+
+def paired_summary(blocks: dict) -> dict:
+    """Every arm against base, and each sharing arm against the next-finer one, in blocks that ran on one node."""
+    intact = {b: arms for b, arms in blocks.items() if len({c["node"] for c in arms.values()}) == 1}
+    names = sorted({n for arms in intact.values() for n in arms})
+    comps = [(n, "base") for n in names if n != "base"]
+    shares = [n for n in ("gp", "gp_s2", "gp_s4", "gp_s7") if n in names]
+    comps += list(zip(shares[1:], shares[:-1]))
+    out = {}
+    for x, y in comps:
+        r = paired_ratio([(arms[x]["tok_s"], arms[y]["tok_s"]) for arms in intact.values() if x in arms and y in arms])
+        if r:
+            out[f"{x} vs {y}"] = r
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path)
@@ -129,6 +160,12 @@ def main() -> int:
         mixed = [b for b, r in report["blocks"].items() if len(r["nodes"]) > 1]
         if mixed:
             print(f"   WARNING: blocks {mixed} ran on more than one node: their gains include node speed")
+    report["paired"] = paired_summary(blocks)
+    if report["paired"]:
+        print("\n== paired by block, single-node blocks only: geometric mean ratio, 95% t interval on log ratios")
+        for key, r in report["paired"].items():
+            print(f"   {key:<18} {r['gain']:+6.1%}  [{r['lo']:+.1%}, {r['hi']:+.1%}]  n={r['n']}  "
+                  f"faster in {r['wins']}/{r['n']} blocks")
     print("\n== tok/s by phase (share of wall): full B>=192 | middle 64-191 | tail <64")
     for c in sorted(cells, key=lambda c: (c["block"], c["arm"])):
         ph = phase_rates(c)
