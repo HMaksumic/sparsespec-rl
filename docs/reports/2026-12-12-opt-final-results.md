@@ -153,3 +153,24 @@ sampler. 64 requests per cell:
 At batch 256, dense draws tokens the model gives < 1e-4 probability 2–2.5× as often as it should, and the excess
 sits in the first 4K output tokens (+0.011–0.016 nats against ≈0 later). The gp_s4 cell's small excess is being
 checked across all 4 blocks and every arm (`SSRL_HF_SCORE_ALL=1`, 128 requests per cell).
+
+**All cells** (`results/hf_score/32886627.json`, 128 requests per cell). Range over the cells of each arm:
+
+| Arm | Cells | Excess, nats/token | p < 1e-4 tokens, observed ÷ expected |
+|---|---|---|---|
+| HF reference (own samples) | 2 | +0.0001 … +0.0011 | 0.86 … 1.16 |
+| base | 4 | +0.0004 … +0.0009 | 0.95 … 1.18 |
+| gp | 4 | +0.0001 … +0.0007 | 0.86 … 1.17 |
+| gp_s2 | 4 | +0.0010 … +0.0017 | 0.85 … 1.15 |
+| gp_s4 | 4 | +0.0004 … +0.0012 | 0.99 … 1.15 |
+| gp_s7 | 4 | +0.0002 … +0.0017 | 1.01 … 1.12 |
+| dense (batch 256, incl. eager) | 5 | +0.0025 … +0.0048 | 1.57 … 2.20 |
+| dense_b16 | 1 | +0.0019 | 1.10 |
+
+The gp_s4 excess in the first run (+0.0019) was noise: over 4 blocks it is +0.0004 … +0.0012, inside the HF
+reference's own range. That range (+0.0011 for run2's own samples) shows the statistic has a numerics floor of about
+0.001 nats, so it cannot resolve differences that small. gp_s2 sits at the top of the speculative range in all 4
+blocks (+0.0010 … +0.0017); that is noted, not explained. The unlikely-token rate separates cleanly: every
+speculative cell is at its expected rate, and every batch-256 dense cell is 1.6–2.2× over, mostly in output positions
+0–8K, when the batch is full. dense_b16 has a uniform excess (+0.0019 at every position) with a normal tail rate,
+and still answers 12.9 points worse.
