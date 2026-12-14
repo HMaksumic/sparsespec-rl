@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+      content="width=device-width,initial-scale=1">
+<title>SparseSpec RL rollouts · recorded run demo</title>
+
+<style>
+:root {
+    color-scheme: light;
+    --ink: #182534;
+    --muted: #596b7c;
+    --line: #dce4ed;
+    --blue: #215c9b;
+    --deep: #173b65;
+    --orange: #b85424;
+    --pale: #edf3fa;
+    --bg: #f5f7fa;
+    --green: #287658;
+}
+
+* {
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, sans-serif;
+}
+
+main {
+    max-width: 1160px;
+    margin: auto;
+    padding: 22px 24px 30px;
+}
+
+h1 {
+    font-size: clamp(25px, 3vw, 36px);
+    line-height: 1.1;
+    letter-spacing: -.035em;
+    margin: 6px 0;
+}
+
+h2 {
+    font-size: 19px;
+    letter-spacing: -.015em;
+    margin: 0 0 7px;
+}
+
+p {
+    margin: 0 0 10px;
+}
+
+.muted, small {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.eyebrow {
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--blue);
+}
+
+.head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 15px;
+}
+
+.tag {
+    background: #e4edf8;
+    color: var(--deep);
+    border: 1px solid #cddded;
+    padding: 5px 9px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.toolbar {
+    display: flex;
+    align-items: end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.toolbar label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 4px;
+}
+
+button, select {
+    font: inherit;
+    font-weight: 600;
+    min-height: 39px;
+    background: white;
+    color: var(--deep);
+    border: 1px solid #afc2d6;
+    border-radius: 5px;
+    padding: 7px 12px;
+}
+
+button {
+    cursor: pointer;
+}
+
+button.primary {
+    background: var(--blue);
+    color: white;
+    border-color: var(--blue);
+    min-width: 116px;
+}
+
+button:hover {
+    filter: brightness(.96);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+    outline: 3px solid #d57b35;
+    outline-offset: 2px;
+}
+
+button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.clock {
+    font-size: 26px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: var(--deep);
+    letter-spacing: -.035em;
+}
+
+.scrub {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 13px;
+}
+
+input[type=range] {
+    flex: 1;
+    width: 100%;
+    accent-color: var(--blue);
+}
+
+.time {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.run {
+    border-top: 4px solid var(--orange);
+}
+
+.run.opt {
+    border-top-color: var(--blue);
+}
+
+.runhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 8px;
+}
+
+.runhead h2 {
+    margin: 0;
+}
+
+.state {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--bg);
+    padding: 3px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.state.done {
+    color: var(--green);
+    background: #e7f3ec;
+}
+
+.big {
+    font-size: clamp(28px, 3.5vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -.045em;
+    font-variant-numeric: tabular-nums;
+}
+
+.big small {
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.progress {
+    height: 10px;
+    border-radius: 4px;
+    background: #e9eef4;
+    overflow: hidden;
+    margin: 8px 0 12px;
+}
+
+.progress div {
+    height: 100%;
+    background: var(--orange);
+    width: 0;
+}
+
+.opt .progress div {
+    background: var(--blue);
+}
+
+.counts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.counts b, .stats b {
+    display: block;
+    font-variant-numeric: tabular-nums;
+    font-size: 21px;
+    line-height: 1.1;
+}
+
+.counts span, .stats span {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.stack {
+    display: flex;
+    height: 14px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: #e9eef4;
+    margin: 8px 0;
+}
+
+.stack > div {
+    height: 100%;
+}
+
+.active {
+    background: #578cc2;
+}
+
+.waiting {
+    background: #dbe3ed;
+}
+
+.offload {
+    background: #e7a56b;
+}
+
+.finished {
+    background: #448969;
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    font-size: 11px;
+    color: var(--muted);
+    margin: 4px 0 9px;
+}
+
+.legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 4px;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    margin-top: 10px;
+}
+
+.stats b {
+    font-size: 18px;
+}
+
+.kv {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.kv .meter {
+    flex: 1;
+    height: 8px;
+    background: #e7edf4;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.kv .meter div {
+    height: 100%;
+    background: #6b91b7;
+}
+
+.kv strong {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+}
+
+.charthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tabs {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.tabs button {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 12px;
+}
+
+.tabs button[aria-pressed=true] {
+    background: var(--pale);
+    border-color: var(--blue);
+    color: var(--deep);
+}
+
+svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+svg text {
+    font: 12px system-ui, sans-serif;
+    fill: var(--muted);
+}
+
+.linekey {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-right: 12px;
+}
+
+.linekey i {
+    width: 18px;
+    height: 3px;
+    display: inline-block;
+    background: var(--orange);
+}
+
+.linekey.optkey i {
+    background: var(--blue);
+}
+
+.bottom {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 12px;
+}
+
+.layergrid {
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    gap: 3px;
+    margin: 10px 0;
+}
+
+.layer {
+    height: 22px;
+    background: #e8eef5;
+    border: 1px solid #d4e0ed;
+    border-radius: 3px;
+    text-align: center;
+    font-size: 10px;
+    line-height: 20px;
+    color: var(--muted);
+}
+
+.layer.source {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: white;
+    font-weight: 700;
+}
+
+.inline-result {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.inline-result b {
+    font-size: 26px;
+    letter-spacing: -.035em;
+    color: var(--deep);
+}
+
+.formula {
+    font-weight: 750;
+    color: var(--deep);
+    font-size: 15px;
+}
+
+.note {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+}
+
+details {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+summary {
+    cursor: pointer;
+    font-weight: 650;
+    color: var(--deep);
+}
+
+code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+a {
+    color: var(--blue);
+}
+
+@media(max-width:750px) {
+    main {
+        padding: 14px 12px;
+    }
+
+    .cards, .bottom {
+        grid-template-columns: 1fr;
+    }
+
+    .head {
+        display: block;
+    }
+
+    .tag {
+        display: inline-block;
+        margin-top: 7px;
+    }
+
+    .clock {
+        font-size: 21px;
+    }
+
+    .panel {
+        padding: 12px;
+    }
+
+    .layergrid {
+        grid-template-columns: repeat(7, 1fr);
+    }
+
+    .toolbar {
+        gap: 7px;
+    }
+
+    .toolbar select {
+        max-width: 100%;
+    }
+
+    .spacer {
+        display: none;
+    }
+
+    .runhead {
+        align-items: center;
+    }
+}
+
+@media(prefers-reduced-motion:reduce) {
+    * {
+        scroll-behavior: auto;
+    }
+}
+
+.walkthrough {
+    margin-top: 20px;
+    border-top: 3px solid var(--deep);
+    padding: 17px 0 4px;
+}
+
+.walkthrough h2 {
+    font-size: 23px;
+    margin-bottom: 5px;
+}
+
+.notesgrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.notesgrid .panel {
+    margin: 0;
+    padding: 17px;
+}
+
+.notesgrid h3 {
+    font-size: 17px;
+    line-height: 1.25;
+    margin: 6px 0 8px;
+}
+
+.notesgrid p {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.notesgrid p:last-child {
+    margin-bottom: 0;
+}
+
+.note-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin: 11px 0;
+}
+
+.note-metrics b {
+    display: block;
+    color: var(--deep);
+    font-size: 23px;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.note-metrics span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.evidence {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    margin: 10px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.evidence th, .evidence td {
+    text-align: right;
+    border-bottom: 1px solid var(--line);
+    padding: 7px 3px;
+    vertical-align: top;
+}
+
+.evidence th:first-child,
+.evidence td:first-child {
+    text-align: left;
+}
+
+.evidence th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+}
+
+.walkthrough .caveat {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 12px 0;
+}
+
+@media(max-width:750px) {
+    .notesgrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+</style>
+</head>
+
+<body>
+<main>
+
+
+<div class="head">
+    <div>
+        <div class="eyebrow">
+            MIT 6.5940 · Fall 2026
+        </div>
+
+        <h1>Share the Scores</h1>
+
+        <p>
+            Cutting Verification Cost in Sparse
+            Self-Speculative RL Rollouts
+        </p>
+
+        <p class="muted">
+            Qwen3-1.7B · H200 · 512 responses ·
+            k=6, s=5%
+        </p>
+    </div>
+
+    <span class="tag">Recorded experiment</span>
+</div>
+<section class="panel" aria-label="Playback controls">
+
+    <div class="toolbar">
+
+        <button id="play" class="primary" type="button">
+            ▶ Play replay
+        </button>
+
+        <button id="reset" type="button">
+            ↺ Reset
+        </button>
+
+        <div>
+            <label for="arm">
+                Compare with stock
+            </label>
+
+            <select id="arm">
+                <option value="gp">
+                    Cache + graphs (no sharing)
+                </option>
+
+                <option value="gp_s2">
+                    Sharing · groups of 2
+                </option>
+
+                <option value="gp_s4">
+                    Sharing · groups of 4
+                </option>
+
+                <option value="gp_s7" selected>
+                    Sharing · groups of 7
+                </option>
+            </select>
+        </div>
+
+        <div>
+            <label for="speed">
+                Playback speed
+            </label>
+
+            <select id="speed">
+                <option value="1">1×</option>
+                <option value="5">5×</option>
+                <option value="15" selected>15×</option>
+                <option value="30">30×</option>
+                <option value="60">60×</option>
+            </select>
+        </div>
+
+        <div class="spacer"></div>
+
+        <div>
+            <div class="muted">
+                Elapsed GPU time (MM:SS)
+            </div>
+
+            <div class="clock" id="clock">
+                0:00
+            </div>
+        </div>
+
+    </div>
+
+    <div class="scrub">
+
+        <span class="time">0:00</span>
+
+        <input type="range"
+               id="scrub"
+               min="0"
+               max="570.452"
+               step="any"
+               value="0"
+               aria-label="Elapsed GPU time (MM:SS)">
+
+        <span class="time" id="endtime">
+            9:30
+        </span>
+
+    </div>
+
+    <div class="note">
+        The runs were measured separately on the same
+        GPU node. Replay aligns their elapsed clocks
+        for comparison. Play compresses recorded time,
+        not GPU execution.
+    </div>
+
+</section>
+
+<div class="cards" id="cards"></div>
+
+<section class="panel"
+         aria-label="Recorded rollout timeline">
+
+    <div class="charthead">
+
+        <div>
+            <h2 id="charttitle">
+                Completed answers over time
+            </h2>
+
+            <span class="linekey">
+                <i></i>Stock SparseSpec
+            </span>
+
+            <span class="linekey optkey">
+                <i></i>
+                <span id="optlabel">Groups of 4</span>
+            </span>
+        </div>
+
+        <div class="tabs" id="tabs">
+
+            <button data-m="3" aria-pressed="false">
+                Completed
+            </button>
+
+            <button data-m="1" aria-pressed="true">
+                Active requests
+            </button>
+
+            <button data-m="5" aria-pressed="false">
+                KV occupancy
+            </button>
+
+        </div>
+
+    </div>
+
+    <svg id="timeline"
+         viewBox="0 0 920 240"
+         role="img"
+         aria-label="Recorded rollout timeline">
+    </svg>
+
+    <p class="note" id="chartnote">
+        512 responses per run. Pale curves show the full trace.
+    </p>
+
+</section>
+
+<div class="bottom">
+
+    <section class="panel">
+
+        <div class="eyebrow">
+            Method
+        </div>
+
+        <h2>Score sharing in verification</h2>
+
+        <div class="layergrid" id="layers"></div>
+
+        <div class="legend">
+
+            <span>
+                <i style="background:#215c9b"></i>
+                Computes scores + top-k
+            </span>
+
+            <span>
+                <i style="background:#e8eef5;
+                          border:1px solid #d4e0ed"></i>
+                Reuses source indices
+            </span>
+
+        </div>
+
+        <p class="formula" id="cost"></p>
+
+        <p class="muted">
+            All layers verify with full attention. The comparison arms also include a larger KV cache and finer CUDA graphs.
+        </p>
+
+    </section>
+
+    <section class="panel">
+
+        <div class="eyebrow">
+            Single-run result
+        </div>
+
+        <h2>Rollout throughput and duration</h2>
+
+        <div class="inline-result">
+            <b id="gain"></b>
+            <span>throughput gain</span>
+        </div>
+
+        <div class="inline-result">
+            <b id="saved"></b>
+            <span>wall time saved</span>
+        </div>
+
+        <p class="note">
+            One experimental block; sampled output lengths can differ.
+        </p>
+
+        <p class="muted">
+            Held-out replication:
+            +20.2% (groups of 4) and
+            +25.8% (groups of 7) with engineering
+            changes; Qwen3-8B +11.4% from sharing alone.
+        </p>
+
+    </section>
+
+</div>
+
+
+
+<section class="walkthrough"
+         id="walkthrough"
+         aria-label="Technical notes">
+
+    <h2>Method and results</h2>
+
+    <div class="notesgrid">
+
+        <section class="panel">
+
+            <h3>Verification overhead</h3>
+
+            <div class="note-metrics">
+                <div>
+                    <b>0.6%</b>
+                    <span>Budget-tuning oracle gain</span>
+                </div>
+                <div>
+                    <b>43%</b>
+                    <span>Time spent verifying</span>
+                </div>
+            </div>
+
+            <p>
+                SparseSpec drafts with sparse attention
+                and verifies with full attention.
+                Our budget sweep found little headroom:
+                the 192-token floor makes 3% and 5%
+                budgets identical at contexts up to
+                3,840 tokens. Draft-length sweeps (k=4–12) suggested 3–5% gains that subsequent runs did not confirm. The final rollout experiments retain k=6, s=5%, with a 16K-token answer cap (mean 9.1K). Verification rereads keys in each layer to compute the next draft's selection scores.
+            </p>
+
+        </section>
+
+        <section class="panel">
+
+            <h3>KV-cache capacity</h3>
+
+            <div class="note-metrics">
+                <div>
+                    <b>766K → 949K</b>
+                    <span>GPU KV tokens (+24%)</span>
+                </div>
+            </div>
+
+            <p>
+                Capping the pinned host buffer removes
+                a cache-sizing constraint. The larger
+                cache retains more requests on the GPU
+                and shortens the low-concurrency tail.
+                Finer CUDA graphs reduce padding;
+                the two engineering changes together
+                improve throughput by 3.9% in the
+                final comparison.
+            </p>
+
+        </section>
+
+        <section class="panel">
+
+            <h3>Cross-layer score sharing</h3>
+
+            <div class="note-metrics">
+                <div>
+                    <b>28 → 6</b>
+                    <span>
+                        Scoring layers (groups of 7)
+                    </span>
+                </div>
+
+                <div>
+                    <b>27.5 + 0.81L</b>
+                    <span>
+                        Verification cost (ns/KV token)
+                    </span>
+                </div>
+            </div>
+
+            <p>
+                The first two layers select independently.
+                In each subsequent group, only the middle
+                layer computes scores and top-k indices;
+                neighboring layers reuse those indices
+                for drafting. All layers retain
+                full-attention verification.
+                For six scoring layers the model predicts
+                32.4 ns/KV token; we measure 32.5 ns,
+                versus 51.0 ns for stock SparseSpec.
+            </p>
+
+        </section>
+
+        <section class="panel">
+
+            <h3>Held-out replication</h3>
+
+            <table class="evidence">
+
+                <thead>
+                    <tr>
+                        <th>Configuration</th>
+                        <th>Gain</th>
+                        <th>95% CI</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    <tr>
+                        <td>1.7B, group 4 + engineering</td>
+                        <td>20.2%</td>
+                        <td>15.6–24.9%</td>
+                    </tr>
+
+                    <tr>
+                        <td>1.7B, group 7 + engineering</td>
+                        <td>25.8%</td>
+                        <td>24.0–27.6%</td>
+                    </tr>
+
+                    <tr>
+                        <td>8B, group 4, sharing alone</td>
+                        <td>11.4%</td>
+                        <td>6.9–16.2%</td>
+                    </tr>
+                </tbody>
+
+            </table>
+
+            <p>
+                Throughput relative to stock SparseSpec,
+                paired by node. On 1.7B, sharing alone
+                adds 13.3% (groups of 4) or 17.7%
+                (groups of 7) over cache + graphs in
+                the final comparison.
+                The replay shows one block, not the
+                replication mean.
+            </p>
+
+        </section>
+
+    </div>
+
+    <p class="caveat">
+        <b>Correctness and scope.</b>
+        Sharing changes draft selection, not verification
+        or the rejection rule.
+        Pooled groups-of-7 accuracy changes by
+        −0.2 percentage points (95% CI −1.5 to +1.2).
+        Independent sampling checks support the speculative
+        outputs; ordinary SparseSpec decoding has an
+        unresolved sampling discrepancy.
+        The 50-step GRPO experiment exercises policy
+        weight synchronization but shows no speedup
+        at its small concurrency.
+        All speedups above refer to frozen-policy
+        rollout generation.
+    </p>
+
+</section>
+
+<section class="panel"
+         id="demo-video"
+         aria-label="Demo video">
+
+    <h2>Demo video</h2>
+
+    <video controls
+           playsinline
+           preload="metadata"
+           style="display:block;width:100%;
+                  height:auto;border-radius:5px"
+           src="sparsespec-rollout-demo.mp4">
+
+        Your browser does not support HTML video.
+
+    </video>
+
+    <p class="note">
+        Recorded rollout replay and technical
+        summary (silent, captioned).
+    </p>
+
+</section>
+
+<details>
+
+    <summary>
+        Data and replay details
+    </summary>
+
+    <p style="margin-top:8px">
+        Source:
+        <code>results-2026-12.zip</code>,
+        <code>2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_*</code>,
+        successful attempt logs and corresponding
+        <code>result.json</code>.
+
+        All five runs use node3300.
+        The scheduler logs a heartbeat approximately
+        every 100 steps. Wall-clock timestamps have
+        one-second resolution; multiple samples in
+        a second are reduced to the last.
+
+        Time zero aligns to each first heartbeat
+        (near rollout start), and the final point
+        uses the measured total runtime and completed
+        request count from the summary.
+
+        Final empty-cache display is a schematic
+        terminal state, not a measured post-run
+        cache sample.
+
+        Values between heartbeats hold the last
+        recorded observation.
+
+        Whole-run throughput and acceptance come
+        from the archived hook summary; instantaneous
+        token throughput and per-token text are not
+        available from these logs and are not fabricated.
+
+        No model inference, cluster access, server
+        or internet is used.
+
+        The cost formula below the layer diagram
+        is a fitted model, not a live timing measurement.
+    </p>
+
+    <p>
+        <a href="https://github.com/HMaksumic/sparsespec-rl">
+            Project repository
+        </a>
+        · Hamza Maksumic
+        · Ishaan Sanghvi
+        · Jesus Caraballo Anaya
+        · Faiz Muhammad
+        · Hamza Wadiwala
+    </p>
+
+</details>
+
+</main>
+
+<script type="application/json" id="data">
+{"base":{"label":"Stock SparseSpec","layers":28,"time":570.452,"tps":8098.760195527036,"pool":766,"accept":79.63586734008923,"tokens":4619800,"node":"node3300","heartbeats":630,"source":"results-2026-12/2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_base/attempt1.log","points":[[0,100,412,0,0,2.43,99],[1,200,312,0,0,5.86,199],[2,256,256,0,0,9.54,299],[3,256,256,0,0,14.89,499],[4,256,256,0,0,17.47,599],[5,256,256,0,0,19.99,699],[6,256,256,0,0,22.49,799],[7,256,256,0,0,24.98,899],[8,256,256,0,0,27.42,999],[9,256,256,0,0,29.84,1099],[10,256,256,0,0,34.67,1299],[11,256,255,1,0,36.92,1399],[12,256,255,1,0,39.26,1499],[13,256,255,1,0,41.62,1599],[14,256,255,1,0,43.92,1699],[15,256,254,2,0,46.13,1799],[16,256,254,2,0,48.47,1899],[18,256,252,4,0,50.45,1999],[19,256,251,5,0,52.62,2099],[20,256,250,6,0,54.76,2199],[21,256,247,9,0,56.5,2299],[22,256,246,10,0,58.62,2399],[23,256,246,10,0,60.92,2499],[24,256,243,13,0,62.58,2599],[25,256,241,15,0,64.45,2699],[26,256,240,16,0,66.46,2799],[27,256,240,16,0,68.79,2899],[29,256,238,18,0,70.57,2999],[30,256,237,19,0,72.59,3099],[31,256,237,19,0,74.89,3199],[32,256,237,19,0,77.18,3299],[34,256,236,20,0,79.19,3399],[35,256,236,20,0,81.48,3499],[36,256,234,22,0,83.1,3599],[37,256,233,23,0,85.09,3699],[39,256,232,24,0,87.07,3799],[40,256,231,25,0,89.03,3899],[41,256,229,27,0,90.58,3999],[42,256,229,27,0,92.87,4099],[44,256,229,27,0,95.17,4199],[45,256,229,27,0,97.48,4299],[46,256,228,28,0,99.35,4399],[48,246,226,30,10,99.99,4499],[49,235,226,30,21,99.9,4599],[50,227,226,30,29,99.73,4699],[51,222,226,32,32,99.7,4799],[53,218,226,32,36,99.97,4899],[54,213,226,32,41,99.75,4999],[55,209,226,32,45,99.83,5099],[56,205,226,33,48,99.82,5199],[57,201,226,34,51,99.74,5299],[58,197,226,35,54,99.54,5399],[59,194,226,37,55,99.77,5499],[60,191,226,38,57,99.97,5599],[62,187,226,39,60,99.6,5699],[63,184,226,41,61,99.66,5799],[64,181,226,42,63,99.74,5899],[65,178,226,43,65,99.72,5999],[66,175,226,45,66,99.59,6099],[67,173,226,49,64,99.95,6199],[68,170,226,50,66,99.8,6299],[70,167,226,53,66,99.52,6399],[71,165,226,55,66,99.85,6499],[72,162,226,59,65,99.4,6599],[73,160,226,61,65,99.55,6699],[74,157,226,65,64,98.98,6799],[75,156,226,66,64,99.69,6899],[76,153,226,68,65,99.16,6999],[77,152,226,69,65,99.86,7099],[79,150,226,71,65,99.93,7199],[80,148,226,72,66,99.96,7299],[81,146,226,73,67,99.92,7399],[82,144,226,74,68,99.85,7499],[83,142,226,76,68,99.69,7599],[84,140,226,76,70,99.62,7699],[85,138,226,78,70,99.38,7799],[86,137,226,78,71,99.94,7899],[87,135,226,78,73,99.76,7999],[89,133,226,80,73,99.41,8099],[90,132,226,80,74,99.89,8199],[91,130,226,81,75,99.58,8299],[92,129,226,83,74,99.9,8399],[93,127,226,84,75,99.52,8499],[94,126,226,85,75,99.85,8599],[95,124,226,86,76,99.42,8699],[96,123,226,87,76,99.73,8799],[97,121,226,88,77,99.28,8899],[98,120,226,91,75,99.35,8999],[100,119,226,92,75,99.55,9099],[101,118,226,92,76,99.86,9199],[102,117,226,94,75,99.95,9299],[103,115,226,94,77,99.43,9399],[104,114,226,95,77,99.58,9499],[105,113,226,96,77,99.75,9599],[106,112,226,97,77,99.88,9699],[107,110,226,101,75,98.87,9799],[108,110,226,103,73,99.52,9899],[109,109,226,104,73,99.63,9999],[110,108,226,104,74,99.9,10099],[111,107,226,105,74,99.96,10199],[112,106,226,107,73,99.8,10299],[113,104,226,107,75,99.26,10399],[114,103,226,107,76,99.34,10499],[115,102,226,108,76,99.32,10599],[116,102,226,111,73,99.61,10699],[117,101,226,111,74,99.8,10799],[118,101,226,114,71,99.76,10899],[119,100,226,115,71,99.63,10999],[120,99,226,115,72,99.84,11099],[121,98,226,116,72,99.7,11199],[122,97,226,116,73,99.86,11299],[123,96,226,118,72,99.4,11399],[124,95,226,118,73,99.52,11499],[125,94,226,118,74,99.58,11599],[126,93,226,119,74,99.36,11699],[127,92,226,119,75,99.35,11799],[128,92,226,120,74,99.98,11899],[129,91,226,120,75,99.87,11999],[130,90,226,120,76,99.81,12099],[131,89,226,120,77,99.63,12199],[132,88,226,121,77,99.26,12299],[133,87,226,121,78,99.0,12399],[134,87,226,121,78,99.81,12499],[135,86,226,121,79,99.51,12599],[136,85,226,122,79,99.07,12699],[137,85,226,122,79,99.86,12799],[138,84,226,122,80,99.54,12899],[139,83,226,123,80,99.06,12999],[140,83,226,124,79,99.74,13099],[141,82,226,124,80,99.38,13199],[142,81,226,124,81,98.98,13299],[143,81,226,124,81,99.73,13399],[144,80,226,125,81,99.28,13499],[145,80,226,126,80,99.95,13599],[146,79,226,126,81,99.53,13699],[147,78,226,126,82,99.06,13799],[148,78,226,126,82,99.79,13899],[149,77,226,126,83,99.28,13999],[150,77,226,129,80,99.75,14099],[151,76,226,129,81,99.29,14199],[152,76,226,130,80,99.82,14299],[153,74,226,132,80,97.84,14399],[154,75,226,132,79,99.65,14499],[155,74,226,133,79,98.97,14599],[156,74,226,133,79,99.64,14699],[157,73,226,133,80,99.17,14799],[158,73,226,133,80,99.86,14899],[159,72,226,133,81,99.33,14999],[160,71,226,134,81,98.58,15099],[161,71,226,134,81,99.25,15199],[162,71,226,134,81,99.92,15299],[163,70,226,134,82,99.25,15399],[164,70,226,135,81,99.77,15499],[165,69,226,135,82,99.07,15599],[166,69,226,136,81,99.65,15699],[167,68,226,136,82,98.94,15799],[168,68,226,137,81,99.45,15899],[169,68,226,139,79,99.51,15999],[170,68,226,140,78,99.74,16099],[171,67,226,140,79,99.28,16199],[172,67,226,141,78,99.54,16299],[173,67,226,142,77,99.77,16399],[174,66,226,142,78,99.33,16499],[175,66,226,142,78,99.96,16599],[176,65,226,143,78,99.09,16699],[177,65,226,143,78,99.7,16799],[178,64,226,144,78,99.37,16999],[179,64,226,144,78,99.98,17099],[180,63,226,145,78,99.0,17199],[181,63,226,145,78,99.59,17299],[182,64,226,147,75,99.95,17399],[183,64,226,148,74,99.82,17499],[184,65,226,150,71,99.69,17599],[185,64,226,150,72,99.57,17699],[186,63,226,150,73,99.4,17799],[187,64,226,151,71,99.87,17899],[188,63,226,151,72,99.74,17999],[189,62,226,151,73,99.54,18099],[190,61,226,151,74,99.27,18199],[191,62,226,152,72,99.84,18299],[192,61,226,152,73,99.62,18399],[193,60,226,152,74,99.15,18499],[194,61,226,153,72,99.79,18599],[195,61,226,154,71,99.93,18799],[196,60,226,154,72,99.76,18899],[197,59,226,154,73,99.49,18999],[198,58,226,154,74,99.11,19099],[199,58,226,154,74,99.65,19199],[200,57,226,154,75,99.14,19299],[201,57,226,154,75,99.68,19399],[202,56,226,154,76,99.09,19499],[203,56,226,155,75,99.01,19599],[204,56,226,155,75,99.53,19699],[205,55,226,155,76,98.78,19799],[206,56,226,156,74,99.67,19899],[207,56,226,157,73,99.69,20099],[208,55,226,157,74,99.28,20199],[209,56,226,158,72,99.63,20299],[210,55,226,158,73,99.31,20399],[211,55,226,158,73,99.84,20499],[212,54,226,158,74,99.4,20599],[213,54,226,159,73,98.97,20699],[214,54,226,159,73,99.49,20799],[215,59,226,162,65,99.49,20899],[216,58,226,162,66,99.4,20999],[217,60,226,163,63,99.58,21099],[218,59,226,163,64,99.58,21199],[219,64,226,165,57,99.74,21299],[220,66,226,166,54,99.83,21399],[221,65,226,166,55,99.94,21499],[222,63,226,166,57,99.52,21599],[223,66,226,167,53,99.97,21699],[224,65,226,168,53,98.47,21799],[225,66,226,168,52,99.53,21899],[226,68,226,169,49,99.56,21999],[227,74,226,172,40,99.63,22099],[228,96,226,178,12,97.08,22299],[230,191,139,182,0,96.06,22399],[231,256,70,186,0,91.33,22499],[232,256,65,191,0,83.62,22599],[233,256,61,195,0,77.91,22699],[235,256,56,200,0,70.06,22799],[236,256,54,202,0,68.41,22899],[237,256,52,204,0,67.98,22999],[238,256,49,207,0,65.81,23099],[239,256,49,207,0,68.25,23199],[240,256,47,209,0,66.54,23299],[241,256,47,209,0,68.93,23399],[243,256,47,209,0,71.32,23499],[244,256,45,211,0,72.5,23599],[245,256,42,214,0,70.19,23699],[246,256,42,214,0,72.57,23799],[247,256,41,215,0,74.2,23899],[249,256,40,216,0,75.96,23999],[250,256,39,217,0,78.14,24099],[251,256,38,218,0,80.32,24199],[252,256,38,218,0,82.67,24299],[253,256,36,220,0,84.65,24399],[254,256,34,222,0,85.9,24499],[256,256,33,223,0,88.04,24599],[257,256,32,224,0,90.12,24699],[258,256,32,224,0,92.47,24799],[259,256,30,226,0,94.33,24899],[261,256,27,229,0,95.19,24999],[262,256,27,229,0,97.53,25099],[263,256,24,232,0,99.02,25199],[264,248,23,235,6,99.74,25299],[266,256,19,237,0,99.98,25399],[267,233,19,238,22,99.99,25499],[268,223,19,239,31,99.76,25599],[269,216,19,240,37,99.72,25699],[271,211,19,241,41,99.91,25799],[272,205,19,241,47,99.89,25899],[273,199,19,242,52,99.67,25999],[274,195,19,245,53,99.98,26099],[275,191,19,247,55,99.88,26199],[277,186,19,247,60,99.75,26299],[278,182,19,249,62,99.82,26399],[279,179,19,253,61,99.76,26499],[280,177,19,255,61,99.81,26599],[281,173,19,257,63,99.72,26699],[282,171,19,259,63,99.98,26799],[283,167,19,260,66,99.82,26899],[285,164,19,262,67,99.83,26999],[286,161,19,263,69,99.8,27099],[287,158,19,263,72,99.92,27199],[288,156,19,264,73,99.95,27299],[289,153,19,266,74,99.91,27399],[290,150,19,267,76,99.79,27499],[291,147,19,267,79,99.68,27599],[292,144,19,267,82,99.54,27699],[293,142,19,269,82,99.8,27799],[294,140,19,271,82,99.88,27899],[295,137,19,272,84,99.52,27999],[296,135,19,272,86,99.66,28099],[298,133,19,272,88,99.79,28199],[299,130,19,275,88,97.68,28299],[300,132,19,276,85,99.88,28399],[301,130,19,278,85,99.88,28499],[302,128,19,279,86,99.8,28599],[303,127,19,280,86,99.92,28699],[304,128,19,282,83,99.83,28799],[305,126,19,282,85,99.94,28899],[306,126,19,284,83,99.5,28999],[307,125,19,285,83,99.95,29099],[308,123,19,285,85,99.97,29199],[309,124,19,289,80,99.92,29299],[310,122,19,290,81,99.84,29399],[311,120,19,292,81,99.52,29499],[312,122,19,294,77,99.84,29599],[314,121,19,295,77,99.82,29699],[315,119,19,295,79,99.92,29799],[316,120,19,298,75,99.96,29899],[317,119,19,300,74,99.54,29999],[318,119,19,303,71,99.74,30099],[319,117,19,304,72,99.64,30199],[320,116,19,305,72,99.94,30299],[321,115,19,306,72,99.9,30399],[322,113,19,306,74,99.94,30499],[323,111,19,306,76,99.89,30599],[324,109,19,306,78,99.77,30699],[325,111,19,308,74,99.8,30799],[326,110,19,309,74,99.98,30899],[327,108,19,310,75,99.55,30999],[328,107,19,310,76,99.96,31099],[329,105,19,310,78,99.73,31199],[330,103,19,310,80,99.43,31299],[331,102,19,311,80,99.5,31399],[332,101,19,312,80,99.55,31499],[334,100,19,313,80,99.56,31599],[335,99,19,313,81,99.76,31699],[336,98,19,315,80,99.43,31799],[337,97,19,315,81,99.62,31899],[338,96,19,316,81,99.58,31999],[339,95,19,316,82,99.69,32099],[340,94,19,317,82,99.58,32199],[341,93,19,317,83,99.67,32299],[342,92,19,317,84,99.72,32399],[343,91,19,317,85,99.72,32499],[344,90,19,318,85,99.57,32599],[345,89,19,318,86,99.53,32699],[346,88,19,319,86,99.39,32799],[347,87,19,319,87,99.29,32899],[348,86,19,319,88,99.14,32999],[349,86,19,319,88,99.92,33099],[350,85,19,319,89,99.74,33199],[351,84,19,319,90,99.54,33299],[352,83,19,320,90,98.92,33399],[353,83,19,320,90,99.68,33499],[354,82,19,320,91,99.44,33599],[355,81,19,321,91,99.16,33699],[356,81,19,321,91,99.92,33799],[357,80,19,321,92,99.62,33899],[358,79,19,321,93,99.32,33999],[359,78,19,321,94,98.99,34099],[360,78,19,322,93,99.71,34199],[361,79,19,324,90,99.76,34299],[362,78,19,324,91,99.44,34399],[363,76,19,325,92,97.69,34499],[364,77,19,325,91,99.46,34599],[365,75,19,327,91,97.85,34699],[366,76,19,327,90,99.59,34799],[367,75,19,328,90,99.09,34899],[368,75,19,328,90,99.79,34999],[369,73,19,328,92,99.01,35199],[370,72,19,329,92,98.14,35299],[371,73,19,329,91,99.93,35399],[372,72,19,332,89,98.94,35499],[373,73,19,333,87,99.84,35599],[374,72,19,333,88,99.55,35699],[375,71,19,333,89,99.25,35799],[376,73,19,338,82,99.25,35899],[377,73,19,338,82,99.93,35999],[378,72,19,338,83,99.83,36099],[379,72,19,339,82,99.27,36199],[380,72,19,339,82,99.94,36299],[381,72,19,341,80,99.45,36399],[382,73,19,342,78,99.92,36499],[383,73,19,343,77,99.89,36599],[384,72,19,343,78,99.95,36699],[385,74,19,345,74,99.58,36799],[386,73,19,345,75,99.73,36899],[387,75,19,348,70,99.65,36999],[388,74,19,348,71,99.88,37099],[389,74,19,349,70,99.7,37199],[390,75,19,350,68,99.2,37299],[391,75,19,350,68,99.9,37399],[392,75,19,352,66,99.66,37499],[393,74,19,352,67,99.94,37599],[394,73,19,353,67,99.63,37699],[395,72,19,353,68,99.89,37799],[396,75,19,355,63,99.7,37899],[397,74,19,355,64,99.99,37999],[398,72,19,356,65,99.68,38099],[399,75,19,358,60,99.7,38199],[400,76,19,359,58,99.66,38299],[401,75,19,359,59,99.99,38399],[402,73,19,359,61,99.89,38499],[403,84,19,362,47,99.55,38599],[404,86,19,363,44,99.73,38699],[405,82,19,363,48,99.92,38899],[406,81,19,365,47,98.42,38999],[408,86,19,368,39,99.77,39199],[410,84,19,368,41,99.89,39299],[411,85,19,369,39,99.99,39399],[412,80,19,369,44,99.77,39599],[413,78,19,369,46,99.74,39699],[414,86,19,372,35,98.12,39799],[415,89,19,372,32,99.8,39899],[416,93,19,373,27,99.82,39999],[417,135,0,377,0,98.06,40099],[418,133,0,379,0,97.29,40199],[419,130,0,382,0,93.15,40299],[420,130,0,382,0,94.37,40399],[421,127,0,385,0,91.35,40499],[422,126,0,386,0,91.97,40599],[423,126,0,386,0,93.14,40699],[424,126,0,386,0,94.33,40799],[425,125,0,387,0,95.12,40899],[426,122,0,390,0,92.89,40999],[427,120,0,392,0,90.13,41099],[428,120,0,392,0,91.22,41199],[429,118,0,394,0,89.76,41299],[430,117,0,395,0,90.26,41399],[431,115,0,397,0,87.97,41499],[432,114,0,398,0,87.91,41599],[433,113,0,399,0,88.47,41699],[434,112,0,400,0,87.4,41799],[435,111,0,401,0,87.34,41999],[436,111,0,401,0,88.34,42099],[437,111,0,401,0,89.33,42199],[438,111,0,401,0,90.34,42299],[439,110,0,402,0,90.66,42399],[440,110,0,402,0,91.65,42499],[441,109,0,403,0,90.98,42599],[442,109,0,403,0,91.97,42699],[443,109,0,403,0,92.96,42799],[444,109,0,403,0,93.93,42899],[445,109,0,403,0,94.92,42999],[446,108,0,404,0,94.0,43099],[447,108,0,404,0,94.97,43199],[448,107,0,405,0,95.43,43299],[449,106,0,406,0,95.61,43399],[450,106,0,406,0,96.55,43499],[451,106,0,406,0,97.49,43599],[452,103,0,409,0,95.14,43699],[453,100,0,412,0,91.31,43799],[454,99,0,413,0,90.13,43899],[455,97,0,415,0,88.21,43999],[456,97,0,415,0,89.09,44099],[457,94,0,418,0,84.56,44299],[458,94,0,418,0,85.41,44399],[459,91,0,421,0,81.5,44499],[460,88,0,424,0,76.05,44599],[461,84,0,428,0,68.46,44699],[462,81,0,431,0,64.51,44799],[463,77,0,435,0,59.01,44999],[464,77,0,435,0,59.69,45099],[465,76,0,436,0,58.29,45199],[466,75,0,437,0,58.23,45399],[467,75,0,437,0,58.89,45499],[468,75,0,437,0,60.23,45699],[469,74,0,438,0,60.35,45799],[470,73,0,439,0,60.3,45899],[471,72,0,440,0,61.04,46099],[472,71,0,441,0,60.67,46199],[473,71,0,441,0,61.31,46299],[474,70,0,442,0,61.95,46499],[475,69,0,443,0,61.95,46599],[476,68,0,444,0,62.51,46799],[477,67,0,445,0,62.47,46899],[478,66,0,446,0,62.38,46999],[479,65,0,447,0,62.74,47199],[480,64,0,448,0,62.61,47299],[481,62,0,450,0,60.89,47399],[482,60,0,452,0,59.31,47599],[483,60,0,452,0,59.87,47699],[484,58,0,454,0,59.47,47899],[485,58,0,454,0,60.0,47999],[486,57,0,455,0,59.27,48099],[487,54,0,458,0,57.52,48299],[488,54,0,458,0,58.01,48399],[489,53,0,459,0,57.98,48599],[490,53,0,459,0,58.46,48699],[491,50,0,462,0,56.18,48899],[492,50,0,462,0,56.62,48999],[493,50,0,462,0,57.09,49099],[494,49,0,463,0,57.07,49299],[495,49,0,463,0,57.52,49399],[496,48,0,464,0,56.95,49599],[497,48,0,464,0,57.4,49699],[498,47,0,465,0,57.1,49899],[499,46,0,466,0,56.09,49999],[500,45,0,467,0,54.83,50199],[501,44,0,468,0,53.81,50299],[502,44,0,468,0,54.62,50499],[503,44,0,468,0,55.02,50599],[504,44,0,468,0,55.83,50799],[505,44,0,468,0,56.24,50899],[506,43,0,469,0,54.97,51099],[507,42,0,470,0,53.28,51199],[508,42,0,470,0,54.08,51399],[509,42,0,470,0,54.47,51499],[510,41,0,471,0,53.16,51699],[511,41,0,471,0,53.53,51799],[512,39,0,473,0,51.59,51999],[513,39,0,473,0,51.96,52099],[514,39,0,473,0,52.69,52299],[515,39,0,473,0,53.06,52399],[516,39,0,473,0,53.78,52599],[517,38,0,474,0,52.91,52799],[518,38,0,474,0,53.27,52899],[519,38,0,474,0,53.98,53099],[520,38,0,474,0,54.34,53199],[521,37,0,475,0,52.94,53399],[522,37,0,475,0,53.29,53499],[523,37,0,475,0,53.96,53699],[524,37,0,475,0,54.66,53899],[525,36,0,476,0,53.36,53999],[526,36,0,476,0,54.05,54199],[527,36,0,476,0,54.4,54299],[528,36,0,476,0,55.1,54499],[529,36,0,476,0,55.44,54599],[530,36,0,476,0,56.13,54799],[531,36,0,476,0,56.47,54899],[532,35,0,477,0,55.21,55099],[533,33,0,479,0,52.36,55299],[534,32,0,480,0,51.2,55399],[535,31,0,481,0,50.37,55599],[536,30,0,482,0,49.21,55699],[537,27,0,485,0,43.91,55899],[538,24,0,488,0,38.77,56099],[539,24,0,488,0,39.24,56299],[540,24,0,488,0,39.71,56499],[541,22,0,490,0,36.58,56599],[542,21,0,491,0,34.9,56799],[543,21,0,491,0,35.29,56999],[544,21,0,491,0,35.68,57199],[545,20,0,492,0,33.99,57399],[546,20,0,492,0,34.38,57599],[547,20,0,492,0,34.76,57799],[548,20,0,492,0,35.15,57999],[549,18,0,494,0,31.47,58199],[550,18,0,494,0,31.82,58399],[551,17,0,495,0,30.42,58599],[552,16,0,496,0,29.04,58799],[553,15,0,497,0,27.47,58999],[554,14,0,498,0,25.65,59199],[555,14,0,498,0,25.92,59399],[556,14,0,498,0,26.32,59699],[557,14,0,498,0,26.59,59899],[558,14,0,498,0,26.86,60099],[559,14,0,498,0,27.13,60299],[560,12,0,500,0,23.21,60499],[561,12,0,500,0,23.44,60699],[562,12,0,500,0,23.8,60999],[563,11,0,501,0,21.94,61199],[564,9,0,503,0,17.98,61399],[565,7,0,505,0,14.18,61699],[566,5,0,507,0,10.19,61999],[567,1,0,511,0,2.01,62305],[568,1,0,511,0,2.04,62648],[569,1,0,511,0,2.06,62876],[570,1,0,511,0,2.09,63105],[570.452,0,0,512,0,0,63120]]},"gp":{"label":"Cache + graphs","layers":28,"time":565.127,"tps":8356.079349644493,"pool":949,"accept":79.67332104896857,"tokens":4721880,"node":"node3300","heartbeats":584,"source":"results-2026-12/2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_gp/attempt1.log","points":[[0,100,412,0,0,1.96,99],[1,200,312,0,0,4.72,199],[2,256,256,0,0,7.7,299],[3,256,256,0,0,12.02,499],[4,256,256,0,0,14.11,599],[5,256,256,0,0,16.17,699],[6,256,256,0,0,18.18,799],[7,256,256,0,0,20.17,899],[8,256,256,0,0,22.14,999],[9,256,256,0,0,26.04,1199],[10,256,256,0,0,27.97,1299],[11,256,256,0,0,29.9,1399],[12,256,256,0,0,31.79,1499],[13,256,256,0,0,33.71,1599],[14,256,256,0,0,35.61,1699],[20,256,254,2,0,37.23,1799],[21,256,253,3,0,38.98,1899],[22,256,253,3,0,40.87,1999],[23,256,252,4,0,42.6,2099],[24,256,249,7,0,44.01,2199],[25,256,249,7,0,45.9,2299],[26,256,249,7,0,47.78,2399],[27,256,247,9,0,49.32,2499],[29,256,242,14,0,50.31,2599],[30,256,239,17,0,51.6,2699],[31,256,239,17,0,53.46,2799],[32,256,238,18,0,55.15,2899],[33,256,237,19,0,56.79,2999],[34,256,237,19,0,58.64,3099],[35,256,233,23,0,59.64,3199],[37,256,232,24,0,61.28,3299],[38,256,232,24,0,63.13,3399],[39,256,232,24,0,64.96,3499],[40,256,232,24,0,66.8,3599],[41,256,232,24,0,68.65,3699],[42,256,232,24,0,70.49,3799],[44,256,232,24,0,72.35,3899],[45,256,231,25,0,73.92,3999],[46,256,230,26,0,75.49,4099],[47,256,230,26,0,77.34,4199],[48,256,229,27,0,78.83,4299],[50,256,227,29,0,80.01,4399],[51,256,227,29,0,81.86,4499],[52,256,227,29,0,83.7,4599],[53,256,225,31,0,84.87,4699],[55,256,224,32,0,86.36,4799],[56,256,222,34,0,87.44,4899],[57,256,220,36,0,88.52,4999],[58,256,218,38,0,89.64,5099],[60,256,216,40,0,90.7,5199],[61,256,215,41,0,92.16,5299],[62,256,213,43,0,93.22,5399],[63,256,212,44,0,94.66,5499],[65,256,211,45,0,96.09,5599],[66,256,209,47,0,97.11,5699],[67,256,208,48,0,98.73,5799],[69,256,206,50,0,99.69,5899],[70,238,205,51,18,99.95,5999],[72,239,205,56,12,99.93,6099],[73,230,205,58,19,100.0,6199],[74,228,205,62,17,99.98,6299],[75,219,205,63,25,99.9,6399],[77,219,205,68,20,99.97,6499],[78,212,205,69,26,99.89,6599],[79,210,205,73,24,99.94,6699],[80,205,205,74,28,99.96,6799],[82,201,205,75,31,99.98,6899],[83,197,205,76,34,99.91,6999],[84,193,205,77,37,99.75,7099],[85,190,205,78,39,99.86,7199],[86,188,205,81,38,99.91,7299],[88,185,205,82,40,99.94,7399],[89,181,205,83,43,99.5,7499],[90,179,205,83,45,99.92,7599],[92,177,205,87,43,99.76,7699],[93,174,205,88,45,99.56,7799],[94,172,205,88,47,99.87,7899],[95,169,205,89,49,99.53,7999],[97,167,205,90,50,99.59,8099],[98,165,205,91,51,99.68,8199],[99,163,205,91,53,99.76,8299],[100,161,205,92,54,99.69,8399],[102,159,205,92,56,99.68,8499],[103,158,205,98,51,99.81,8599],[104,156,205,98,53,99.84,8699],[105,154,205,99,54,99.7,8799],[107,152,205,100,55,99.6,8899],[108,150,205,100,57,99.45,8999],[109,149,205,103,55,99.71,9099],[110,147,205,103,57,99.55,9199],[112,146,205,106,55,99.81,9299],[113,144,205,108,55,99.45,9399],[114,143,205,109,55,99.81,9499],[115,142,205,111,54,99.99,9599],[117,140,205,112,55,99.68,9699],[118,139,205,113,55,99.98,9799],[119,137,205,113,57,99.67,9899],[120,136,205,115,56,99.85,9999],[122,134,205,115,58,99.48,10099],[123,132,205,118,57,98.9,10199],[124,132,205,118,57,99.87,10299],[125,129,205,120,58,98.62,10399],[127,129,205,121,57,99.48,10499],[128,128,205,121,58,99.72,10599],[129,127,205,121,59,99.92,10699],[130,126,205,123,58,99.93,10799],[131,124,205,123,60,99.38,10899],[133,123,205,124,60,99.43,10999],[134,122,205,125,60,99.52,11099],[135,121,205,127,59,99.47,11199],[136,120,205,127,60,99.58,11299],[137,119,205,129,59,99.47,11399],[138,118,205,129,60,99.57,11499],[140,117,205,129,61,99.65,11599],[141,116,205,130,61,99.61,11699],[142,115,205,131,61,99.56,11799],[143,114,205,132,61,99.54,11899],[144,113,205,132,62,99.56,11999],[146,112,205,133,62,99.5,12099],[147,111,205,133,63,99.48,12199],[148,110,205,133,64,99.44,12299],[149,109,205,134,64,99.37,12399],[150,108,205,134,65,99.3,12499],[151,107,205,134,66,99.23,12599],[152,107,205,135,65,99.93,12699],[154,106,205,135,66,99.84,12799],[155,105,205,135,67,99.72,12899],[156,104,205,137,66,99.45,12999],[157,103,205,138,66,99.25,13099],[158,102,205,138,67,99.11,13199],[159,102,205,138,67,99.86,13299],[160,101,205,138,68,99.69,13399],[161,100,205,138,69,99.49,13499],[163,99,205,139,69,99.22,13599],[164,99,205,139,69,99.97,13699],[165,98,205,139,70,99.75,13799],[166,97,205,140,70,99.48,13899],[167,96,205,141,70,99.2,13999],[168,96,205,142,69,99.83,14099],[169,95,205,142,70,99.57,14199],[170,94,205,143,70,99.22,14299],[171,94,205,143,70,99.92,14399],[173,93,205,144,70,99.56,14499],[174,92,205,144,71,99.24,14599],[175,92,205,145,70,99.84,14699],[176,91,205,146,70,99.41,14799],[177,90,205,146,71,99.05,14899],[178,90,205,147,70,99.69,14999],[179,89,205,147,71,99.31,15099],[181,89,205,148,70,99.94,15199],[182,88,205,148,71,99.56,15299],[183,87,205,148,72,99.13,15399],[184,87,205,148,72,99.78,15499],[185,86,205,149,72,99.3,15599],[186,86,205,150,71,99.91,15699],[187,85,205,151,71,99.38,15799],[188,84,205,151,72,98.91,15899],[189,84,205,151,72,99.55,15999],[191,83,205,152,72,98.98,16099],[192,83,205,152,72,99.61,16199],[193,82,205,153,72,99.03,16299],[194,82,205,153,72,99.66,16399],[195,81,205,153,73,99.11,16499],[196,81,205,153,73,99.74,16599],[197,80,205,154,73,99.13,16699],[198,80,205,154,73,99.75,16799],[199,79,205,154,74,99.17,16899],[201,79,205,156,72,99.6,16999],[202,79,205,157,71,99.97,17099],[203,77,205,158,72,98.14,17199],[204,78,205,158,71,99.84,17299],[205,77,205,159,71,99.17,17399],[206,77,205,159,71,99.76,17499],[207,76,205,159,72,99.22,17599],[208,76,205,160,71,99.66,17699],[209,76,205,162,69,99.56,17799],[210,75,205,162,70,99.09,17899],[212,76,205,164,67,99.89,17999],[213,75,205,166,66,98.76,18099],[214,75,205,166,66,99.34,18199],[215,75,205,166,66,99.92,18299],[216,74,205,166,67,99.57,18399],[217,74,205,167,66,99.62,18499],[218,73,205,167,67,99.26,18599],[219,73,205,168,66,99.35,18699],[220,73,205,169,65,99.43,18799],[221,73,205,169,65,99.99,18899],[222,72,205,170,65,99.19,18999],[224,72,205,170,65,99.75,19099],[225,71,205,170,66,99.37,19199],[226,71,205,171,65,99.39,19299],[227,71,205,171,65,99.94,19399],[228,71,205,173,63,99.35,19499],[229,71,205,173,63,99.89,19599],[230,71,205,174,62,99.84,19699],[231,71,205,175,61,99.64,19799],[232,71,205,176,60,99.67,19899],[234,70,205,176,61,99.4,19999],[235,71,205,177,59,99.99,20099],[236,70,205,177,60,99.75,20199],[237,69,205,177,61,99.47,20299],[238,68,205,177,62,99.14,20399],[239,68,205,177,62,99.67,20499],[240,67,205,177,63,99.29,20599],[241,68,205,179,60,99.38,20699],[242,68,205,179,60,99.89,20799],[243,67,205,179,61,99.57,20899],[245,69,205,181,57,99.89,20999],[246,72,205,184,51,99.17,21099],[247,74,205,185,48,99.73,21199],[248,75,205,186,46,99.68,21299],[249,74,205,186,47,99.76,21399],[250,78,205,188,41,99.68,21499],[251,77,205,188,42,99.88,21599],[252,82,205,190,35,99.76,21699],[253,80,205,191,36,98.33,21799],[255,89,205,193,25,99.98,21899],[256,93,205,194,20,99.89,21999],[257,93,205,195,19,99.03,22099],[258,185,127,200,0,94.15,22199],[259,256,53,203,0,92.18,22299],[261,256,51,205,0,90.95,22399],[262,256,47,209,0,86.34,22499],[263,256,44,212,0,83.37,22599],[265,256,36,220,0,72.04,22699],[266,256,31,225,0,65.7,22799],[267,256,29,227,0,65.33,22899],[268,256,24,232,0,61.43,22999],[269,256,23,233,0,61.74,23099],[271,256,22,234,0,63.22,23199],[272,256,19,237,0,61.43,23299],[273,256,16,240,0,58.38,23399],[274,256,14,242,0,59.47,23499],[275,256,13,243,0,59.75,23599],[276,256,13,243,0,61.67,23699],[278,256,13,243,0,63.59,23799],[279,256,13,243,0,65.48,23899],[280,256,11,245,0,65.59,23999],[281,256,11,245,0,67.51,24099],[282,256,11,245,0,69.42,24199],[283,256,8,248,0,70.86,24299],[285,256,6,250,0,72.12,24399],[286,256,4,252,0,73.4,24499],[287,256,3,253,0,75.12,24599],[288,256,3,253,0,77.0,24699],[290,256,1,255,0,78.16,24799],[291,255,0,257,0,79.59,24899],[292,252,0,260,0,80.52,24999],[293,247,0,265,0,80.86,25099],[295,246,0,266,0,82.44,25199],[296,245,0,267,0,83.83,25299],[297,243,0,269,0,85.07,25399],[299,241,0,271,0,86.29,25499],[300,239,0,273,0,86.32,25599],[301,239,0,273,0,88.07,25699],[302,234,0,278,0,87.63,25799],[304,232,0,280,0,88.75,25899],[305,229,0,283,0,88.28,25999],[306,228,0,284,0,89.59,26099],[307,226,0,286,0,90.63,26199],[309,225,0,287,0,91.97,26299],[310,224,0,288,0,93.26,26399],[311,222,0,290,0,92.56,26499],[312,222,0,290,0,94.16,26599],[314,221,0,291,0,95.41,26699],[315,221,0,291,0,97.0,26799],[316,220,0,292,0,98.22,26899],[318,220,0,292,0,99.81,26999],[319,213,0,292,7,99.87,27099],[320,207,0,293,12,99.75,27199],[322,207,0,294,11,99.85,27299],[323,202,0,294,16,99.82,27399],[324,198,0,294,20,99.93,27499],[325,194,0,294,24,99.99,27599],[327,190,0,296,26,99.46,27699],[328,188,0,297,27,99.74,27799],[329,185,0,297,30,99.99,27899],[330,185,0,300,27,100.0,27999],[332,185,0,303,24,99.8,28099],[333,183,0,307,22,99.85,28199],[334,180,0,308,24,99.99,28299],[335,180,0,312,20,99.91,28399],[336,176,0,312,24,99.78,28499],[338,173,0,312,27,99.89,28599],[339,170,0,313,29,99.76,28699],[340,168,0,315,29,99.88,28799],[341,165,0,316,31,99.71,28899],[343,163,0,317,32,99.94,28999],[344,160,0,317,35,99.7,29099],[345,158,0,318,36,99.86,29199],[346,156,0,320,36,99.88,29299],[347,154,0,323,35,98.71,29399],[349,154,0,324,34,99.77,29499],[350,152,0,325,35,99.82,29599],[351,150,0,325,37,99.89,29699],[352,148,0,326,38,99.86,29799],[354,146,0,326,40,99.83,29899],[355,144,0,326,42,99.78,29999],[356,142,0,326,44,99.71,30099],[357,140,0,327,45,99.6,30199],[358,138,0,327,47,99.46,30299],[360,137,0,329,46,99.79,30399],[361,135,0,329,48,99.6,30499],[362,133,0,329,50,99.4,30599],[363,134,0,332,46,99.77,30699],[364,134,0,335,43,99.44,30799],[366,133,0,338,41,98.94,30899],[367,133,0,341,38,99.55,30999],[368,134,0,342,36,99.88,31099],[369,132,0,343,37,99.67,31199],[370,130,0,343,39,99.51,31299],[372,129,0,344,39,99.76,31399],[373,127,0,345,40,99.42,31499],[374,126,0,346,40,99.66,31599],[375,126,0,348,38,99.67,31699],[376,125,0,350,37,99.66,31799],[378,123,0,350,39,99.41,31899],[379,122,0,350,40,99.74,31999],[380,120,0,350,42,99.35,32099],[381,119,0,350,43,99.59,32199],[383,119,0,351,42,99.43,32299],[384,118,0,352,42,99.61,32399],[385,117,0,352,43,99.83,32499],[386,116,0,353,43,99.92,32599],[387,115,0,355,42,99.83,32699],[388,113,0,355,44,99.28,32799],[390,112,0,355,45,99.43,32899],[391,111,0,357,44,99.36,32999],[392,110,0,358,44,99.37,33099],[393,110,0,359,43,99.86,33199],[394,109,0,361,42,99.6,33299],[395,108,0,363,41,99.38,33399],[397,107,0,363,42,99.5,33499],[398,106,0,363,43,99.6,33599],[399,105,0,364,43,99.55,33699],[400,104,0,365,43,99.43,33799],[401,104,0,366,42,99.98,33899],[402,102,0,366,44,99.3,33999],[404,102,0,367,43,99.93,34099],[405,101,0,368,43,99.79,34199],[406,100,0,369,43,99.64,34299],[407,101,0,371,40,99.8,34399],[408,100,0,371,41,99.93,34499],[409,99,0,373,40,99.49,34599],[410,98,0,373,41,99.58,34699],[411,97,0,373,42,99.59,34799],[413,96,0,374,42,99.36,34899],[414,95,0,374,43,99.34,34999],[415,95,0,375,42,99.11,35099],[416,96,0,377,39,99.07,35199],[417,97,0,379,36,99.52,35299],[418,97,0,380,35,99.73,35399],[419,98,0,382,32,99.84,35499],[420,97,0,383,32,99.55,35599],[421,97,0,384,31,99.7,35699],[423,96,0,385,31,99.78,35799],[424,94,0,385,33,99.49,35899],[425,93,0,385,34,99.68,35999],[426,92,0,386,34,99.8,36099],[427,91,0,386,35,99.94,36199],[428,93,0,389,30,99.93,36299],[429,91,0,389,32,99.67,36399],[430,91,0,391,30,98.47,36499],[432,96,0,393,23,98.6,36599],[433,97,0,393,22,99.66,36699],[434,100,0,396,16,99.78,36799],[435,102,0,397,13,99.78,36899],[436,100,0,397,15,99.92,36999],[437,102,0,398,12,99.9,37099],[438,99,0,398,15,99.72,37199],[439,97,0,398,17,99.76,37299],[441,96,0,399,17,99.85,37399],[442,96,0,400,16,99.83,37499],[443,108,0,403,1,99.97,37599],[444,104,0,403,5,99.92,37699],[445,107,0,405,0,98.93,37799],[446,104,0,408,0,96.18,37899],[447,103,0,409,0,95.8,37999],[448,102,0,410,0,94.87,38099],[449,101,0,411,0,93.93,38199],[450,99,0,413,0,93.26,38299],[451,97,0,415,0,92.07,38399],[452,97,0,415,0,92.8,38499],[454,97,0,415,0,93.53,38599],[455,96,0,416,0,93.06,38699],[456,96,0,416,0,93.77,38799],[457,94,0,418,0,92.78,38899],[458,93,0,419,0,92.19,38999],[459,93,0,419,0,92.89,39099],[460,92,0,420,0,92.28,39199],[461,91,0,421,0,91.74,39299],[462,90,0,422,0,91.12,39399],[463,90,0,422,0,91.81,39499],[464,88,0,424,0,91.34,39599],[465,86,0,426,0,89.11,39699],[466,83,0,429,0,87.24,39799],[467,81,0,431,0,85.16,39899],[468,81,0,431,0,85.76,39999],[469,81,0,431,0,86.36,40099],[470,79,0,433,0,85.71,40199],[471,77,0,435,0,83.5,40299],[472,77,0,435,0,84.07,40399],[473,76,0,436,0,83.24,40499],[474,76,0,436,0,83.82,40599],[475,76,0,436,0,84.4,40699],[476,76,0,436,0,84.96,40799],[477,76,0,436,0,85.53,40899],[478,75,0,437,0,85.58,40999],[479,75,0,437,0,86.15,41099],[480,74,0,438,0,85.32,41199],[481,73,0,439,0,84.42,41299],[482,73,0,439,0,84.97,41399],[483,73,0,439,0,85.52,41499],[484,73,0,439,0,86.07,41599],[485,72,0,440,0,85.2,41699],[486,71,0,441,0,84.07,41799],[487,70,0,442,0,83.1,41899],[488,69,0,443,0,82.1,41999],[489,66,0,446,0,78.03,42099],[490,66,0,446,0,78.54,42199],[491,64,0,448,0,77.73,42299],[492,63,0,449,0,77.43,42399],[493,63,0,449,0,77.91,42499],[494,63,0,449,0,78.4,42599],[495,63,0,449,0,78.9,42699],[496,63,0,449,0,79.37,42799],[497,62,0,450,0,78.76,42999],[498,60,0,452,0,76.09,43099],[499,59,0,453,0,74.95,43199],[500,59,0,453,0,75.41,43299],[501,59,0,453,0,75.86,43399],[502,59,0,453,0,76.31,43499],[503,59,0,453,0,76.77,43599],[504,56,0,456,0,72.16,43699],[505,53,0,459,0,67.58,43799],[506,50,0,462,0,63.32,43999],[507,47,0,465,0,58.63,44099],[508,46,0,466,0,57.3,44199],[509,43,0,469,0,52.91,44399],[510,39,0,473,0,46.48,44499],[511,35,0,477,0,40.29,44699],[512,35,0,477,0,40.56,44799],[513,32,0,480,0,36.53,44999],[514,27,0,485,0,28.56,45199],[515,26,0,486,0,27.28,45399],[516,25,0,487,0,25.99,45599],[517,25,0,487,0,26.17,45699],[518,24,0,488,0,25.68,45899],[519,22,0,490,0,23.44,46199],[520,22,0,490,0,23.77,46399],[521,22,0,490,0,24.11,46599],[522,22,0,490,0,24.45,46799],[523,20,0,492,0,21.81,46999],[524,19,0,493,0,20.42,47199],[525,19,0,493,0,20.7,47399],[526,19,0,493,0,20.99,47599],[527,17,0,495,0,18.67,47899],[528,17,0,495,0,18.93,48099],[529,17,0,495,0,19.19,48299],[530,17,0,495,0,19.45,48499],[531,15,0,497,0,16.91,48799],[532,14,0,498,0,16.01,48999],[533,14,0,498,0,16.22,49199],[534,13,0,499,0,15.41,49499],[535,12,0,500,0,14.6,49699],[536,9,0,503,0,10.57,49999],[537,9,0,503,0,10.78,50299],[538,9,0,503,0,10.92,50499],[539,9,0,503,0,11.13,50799],[540,9,0,503,0,11.34,51099],[541,9,0,503,0,11.48,51299],[542,8,0,504,0,9.99,51599],[543,8,0,504,0,10.18,51899],[544,8,0,504,0,10.3,52099],[545,7,0,505,0,9.1,52399],[546,6,0,506,0,7.99,52699],[547,6,0,506,0,8.12,52999],[548,6,0,506,0,8.26,53299],[549,6,0,506,0,8.4,53599],[550,6,0,506,0,8.53,53899],[551,6,0,506,0,8.67,54199],[552,6,0,506,0,8.81,54499],[553,6,0,506,0,8.96,54799],[554,6,0,506,0,9.1,55099],[555,5,0,507,0,7.67,55299],[556,3,0,509,0,4.61,55699],[557,3,0,509,0,4.68,55999],[558,2,0,510,0,3.07,56299],[559,2,0,510,0,3.11,56599],[560,2,0,510,0,3.17,56999],[561,2,0,510,0,3.21,57299],[562,2,0,510,0,3.27,57699],[563,2,0,510,0,3.32,57999],[564,2,0,510,0,3.36,58299],[565,1,0,511,0,1.68,58409],[565.127,0,0,512,0,0,58446]]},"gp_s2":{"label":"Sharing · groups of 2","layers":15,"time":519.901,"tps":8900.213482027335,"pool":949,"accept":78.01533100703027,"tokens":4626767,"node":"node3300","heartbeats":548,"source":"results-2026-12/2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_gp_s2/attempt1.log","points":[[0,100,412,0,0,1.96,99],[1,200,312,0,0,4.71,199],[2,256,256,0,0,9.8,399],[3,256,256,0,0,11.88,499],[4,256,256,0,0,13.93,599],[5,256,256,0,0,15.94,699],[6,256,256,0,0,19.9,899],[7,256,256,0,0,21.86,999],[8,256,256,0,0,23.78,1099],[9,256,256,0,0,25.7,1199],[10,256,256,0,0,27.61,1299],[11,256,255,1,0,29.4,1399],[12,256,254,2,0,31.19,1499],[13,256,254,2,0,33.06,1599],[14,256,254,2,0,36.8,1799],[15,256,253,3,0,38.55,1899],[16,256,252,4,0,40.28,1999],[17,256,251,5,0,42.01,2099],[19,256,248,8,0,43.39,2199],[20,256,248,8,0,45.23,2299],[21,256,246,10,0,46.72,2399],[22,256,244,12,0,48.24,2499],[23,256,242,14,0,49.75,2599],[24,256,242,14,0,51.62,2699],[25,256,242,14,0,53.46,2799],[26,256,239,17,0,54.72,2899],[27,256,239,17,0,56.52,2999],[28,256,238,18,0,58.16,3099],[29,256,237,19,0,59.79,3199],[30,256,237,19,0,61.62,3299],[31,256,236,20,0,63.22,3399],[32,256,236,20,0,65.03,3499],[34,256,235,21,0,66.61,3599],[35,256,233,23,0,67.94,3699],[36,256,232,24,0,69.49,3799],[37,256,230,26,0,70.74,3899],[39,256,230,26,0,72.55,3999],[40,256,229,27,0,74.11,4099],[41,256,228,28,0,75.64,4199],[42,256,227,29,0,77.16,4299],[43,256,226,30,0,78.62,4399],[45,256,222,34,0,79.12,4499],[46,256,222,34,0,80.91,4599],[47,256,222,34,0,82.74,4699],[48,256,221,35,0,84.25,4799],[49,256,219,37,0,85.33,4899],[51,256,218,38,0,86.74,4999],[52,256,218,38,0,88.57,5099],[53,256,216,40,0,89.65,5199],[54,256,212,44,0,89.96,5299],[55,256,210,46,0,91.03,5399],[57,256,209,47,0,92.43,5499],[58,256,206,50,0,93.02,5599],[59,256,205,51,0,94.41,5699],[60,256,205,51,0,96.22,5799],[62,256,203,53,0,97.21,5899],[63,256,201,55,0,98.15,5999],[64,256,200,56,0,99.55,6099],[67,245,199,58,10,99.99,6199],[68,229,199,58,26,99.9,6299],[69,225,199,61,27,99.85,6399],[71,219,199,63,31,99.66,6499],[72,216,199,65,32,99.97,6599],[73,210,199,65,38,99.95,6699],[74,207,199,68,38,99.81,6799],[75,207,199,73,33,99.96,6899],[77,202,199,75,36,99.75,6999],[78,198,199,75,40,99.97,7099],[79,194,199,76,43,99.79,7199],[80,190,199,76,47,99.64,7299],[81,188,199,79,46,99.72,7399],[82,186,199,81,46,99.9,7499],[83,183,199,81,49,100.0,7599],[85,180,199,81,52,99.97,7699],[86,177,199,81,55,99.85,7799],[87,174,199,82,57,99.52,7899],[88,172,199,84,57,99.56,7999],[90,171,199,88,54,99.88,8099],[91,169,199,91,53,99.75,8199],[92,167,199,93,53,99.71,8299],[93,165,199,94,54,99.83,8399],[94,163,199,95,55,99.84,8499],[95,161,199,97,55,99.74,8599],[97,159,199,99,55,99.52,8699],[98,158,199,101,54,99.84,8799],[99,156,199,102,55,99.73,8899],[100,154,199,102,57,99.71,8999],[101,152,199,104,57,99.45,9099],[102,151,199,105,57,99.85,9199],[103,149,199,105,59,99.72,9299],[105,147,199,106,60,99.5,9399],[106,146,199,106,61,99.92,9499],[107,144,199,108,61,99.51,9599],[108,143,199,109,61,99.84,9699],[109,141,199,109,63,99.57,9799],[110,140,199,110,63,99.84,9899],[112,138,199,111,64,99.47,9999],[113,137,199,112,64,99.69,10099],[114,136,199,112,65,99.98,10199],[115,134,199,113,66,99.51,10299],[117,133,199,113,67,99.79,10399],[118,132,199,114,67,99.93,10499],[119,130,199,114,69,99.47,10599],[120,129,199,115,69,99.65,10699],[121,128,199,117,68,99.79,10799],[122,127,199,118,68,99.95,10899],[123,125,199,119,69,99.34,10999],[125,124,199,120,69,99.42,11099],[126,123,199,120,70,99.58,11199],[127,122,199,123,68,99.41,11299],[128,122,199,126,65,99.86,11399],[129,121,199,127,65,99.91,11499],[130,120,199,129,64,99.77,11599],[131,119,199,129,65,99.95,11699],[132,117,199,129,67,99.4,11799],[133,116,199,129,68,99.51,11899],[134,115,199,130,68,99.54,11999],[136,114,199,130,69,99.6,12099],[137,113,199,130,70,99.62,12199],[138,112,199,131,70,99.48,12299],[139,111,199,131,71,99.46,12399],[140,110,199,131,72,99.42,12499],[141,109,199,131,73,99.36,12599],[142,108,199,134,71,98.99,12699],[143,108,199,135,70,99.65,12799],[144,107,199,136,70,99.48,12899],[145,106,199,137,70,99.26,12999],[147,105,199,137,71,99.18,13099],[148,105,199,137,71,99.93,13199],[149,103,199,138,72,98.88,13299],[150,103,199,140,70,99.42,13399],[151,103,199,141,69,99.94,13499],[153,102,199,142,69,99.74,13599],[154,102,199,144,67,99.97,13699],[155,101,199,146,66,99.44,13799],[156,101,199,147,65,99.89,13899],[157,100,199,147,66,99.91,13999],[158,100,199,149,64,99.92,14099],[159,99,199,149,65,99.92,14199],[160,98,199,149,66,99.95,14299],[161,97,199,150,66,99.7,14399],[162,96,199,152,65,98.94,14499],[163,96,199,152,65,99.69,14599],[164,95,199,152,66,99.62,14699],[165,94,199,152,67,99.58,14799],[166,93,199,152,68,99.47,14899],[167,92,199,152,69,99.3,14999],[168,92,199,152,69,99.98,15099],[169,91,199,153,69,99.51,15199],[170,90,199,154,69,99.12,15299],[171,90,199,155,68,99.6,15399],[172,89,199,155,69,99.41,15499],[173,90,199,158,65,99.87,15599],[174,89,199,159,65,99.39,15699],[175,89,199,160,64,99.53,15799],[176,88,199,160,65,99.46,15899],[177,87,199,160,66,99.31,15999],[179,87,199,162,64,99.49,16099],[180,87,199,163,63,99.53,16199],[181,89,199,166,58,99.67,16299],[182,88,199,166,59,99.69,16399],[183,87,199,166,60,99.72,16499],[184,86,199,166,61,99.69,16599],[185,85,199,166,62,99.66,16699],[186,84,199,166,63,99.62,16799],[187,83,199,166,64,99.54,16899],[188,84,199,168,61,99.82,16999],[189,84,199,170,59,99.71,17099],[190,85,199,172,56,99.65,17199],[191,85,199,173,55,99.57,17299],[192,84,199,173,56,99.62,17399],[193,83,199,173,57,99.64,17499],[194,82,199,173,58,99.63,17599],[195,81,199,173,59,99.58,17699],[196,80,199,173,60,99.49,17799],[197,79,199,173,61,99.38,17899],[198,79,199,173,61,99.97,17999],[199,78,199,174,61,99.29,18099],[201,77,199,174,62,99.71,18299],[203,77,199,176,60,99.36,18399],[204,77,199,176,60,99.92,18499],[205,76,199,176,61,99.77,18599],[206,75,199,176,62,99.58,18699],[207,75,199,177,61,99.51,18799],[208,75,199,178,60,99.45,18899],[209,75,199,178,60,99.98,18999],[210,74,199,178,61,99.8,19099],[211,73,199,178,62,99.47,19199],[212,72,199,178,63,98.92,19299],[213,72,199,178,63,99.46,19399],[214,71,199,178,64,98.88,19499],[215,71,199,178,64,99.41,19599],[216,71,199,178,64,99.94,19699],[217,70,199,179,64,99.87,19899],[218,69,199,179,65,99.51,19999],[220,68,199,179,66,98.87,20099],[221,68,199,179,66,99.38,20199],[222,68,199,180,65,99.53,20299],[223,67,199,180,66,98.86,20399],[224,67,199,180,66,99.36,20499],[225,67,199,180,66,99.84,20599],[226,66,199,180,67,98.97,20699],[227,66,199,180,67,99.47,20799],[228,65,199,181,67,98.39,20899],[229,66,199,182,65,99.81,20999],[230,65,199,182,66,99.13,21099],[231,65,199,182,66,99.61,21199],[232,65,199,183,65,99.7,21299],[233,66,199,185,62,99.68,21399],[235,65,199,185,63,99.29,21499],[236,65,199,186,62,99.49,21699],[238,64,199,186,63,99.57,21899],[239,63,199,186,64,99.14,21999],[240,63,199,186,64,99.62,22099],[241,62,199,186,65,98.95,22199],[242,62,199,188,63,98.08,22299],[243,66,199,190,57,99.58,22399],[244,65,199,190,58,99.45,22499],[246,101,199,201,11,95.87,22699],[248,197,109,206,0,90.57,22799],[249,256,48,208,0,90.13,22899],[250,256,43,213,0,83.83,22999],[252,256,39,217,0,80.49,23099],[253,256,36,220,0,78.81,23199],[254,256,31,225,0,72.48,23299],[255,256,29,227,0,72.46,23399],[256,256,23,233,0,64.36,23499],[258,256,21,235,0,62.97,23599],[259,256,17,239,0,59.62,23699],[260,256,15,241,0,59.49,23799],[261,256,14,242,0,59.75,23899],[262,256,12,244,0,58.35,23999],[263,256,10,246,0,56.92,24099],[264,256,9,247,0,57.18,24199],[266,256,8,248,0,58.77,24299],[267,256,6,250,0,57.33,24399],[268,256,5,251,0,59.12,24499],[269,256,3,253,0,59.2,24599],[271,256,2,254,0,60.91,24699],[272,256,2,254,0,62.79,24799],[273,255,0,257,0,63.55,24899],[274,253,0,259,0,63.47,24999],[275,250,0,262,0,64.41,25099],[277,249,0,263,0,66.0,25199],[278,248,0,264,0,66.15,25299],[279,244,0,268,0,65.2,25399],[280,243,0,269,0,66.75,25499],[281,243,0,269,0,68.52,25599],[282,242,0,270,0,69.73,25699],[283,241,0,271,0,71.23,25799],[284,241,0,271,0,72.96,25899],[286,238,0,274,0,73.91,25999],[287,238,0,274,0,75.63,26099],[288,236,0,276,0,76.51,26199],[289,235,0,277,0,77.9,26299],[290,234,0,278,0,79.28,26399],[291,232,0,280,0,80.38,26499],[292,232,0,280,0,82.07,26599],[293,231,0,281,0,83.43,26699],[294,230,0,282,0,84.74,26799],[296,229,0,283,0,86.08,26899],[297,226,0,286,0,86.68,26999],[298,225,0,287,0,87.92,27099],[299,224,0,288,0,88.92,27199],[301,223,0,289,0,89.85,27299],[302,221,0,291,0,90.6,27399],[303,220,0,292,0,91.79,27499],[304,220,0,292,0,93.35,27599],[305,220,0,292,0,94.92,27699],[306,218,0,294,0,95.49,27799],[307,217,0,295,0,96.66,27899],[309,215,0,297,0,97.4,27999],[310,213,0,299,0,98.07,28099],[311,213,0,299,0,99.6,28199],[312,209,0,299,4,99.96,28299],[313,205,0,302,5,99.76,28399],[314,201,0,302,9,99.92,28499],[315,200,0,307,5,99.93,28599],[317,199,0,308,5,99.77,28699],[318,195,0,309,8,99.75,28799],[319,192,0,312,8,99.66,28899],[320,193,0,315,4,99.72,28999],[321,190,0,316,6,99.96,29099],[322,186,0,319,7,99.16,29199],[323,185,0,322,5,99.71,29299],[324,182,0,322,8,99.96,29399],[326,179,0,324,9,99.89,29499],[327,176,0,326,10,99.65,29599],[328,173,0,326,13,99.59,29699],[329,171,0,327,14,99.81,29799],[330,168,0,327,17,99.67,29899],[331,166,0,328,18,99.9,29999],[332,163,0,331,18,99.62,30099],[334,161,0,334,17,99.71,30199],[335,159,0,335,18,99.77,30299],[336,157,0,335,20,99.93,30399],[337,155,0,338,19,99.51,30499],[339,153,0,339,20,99.52,30599],[340,151,0,339,22,99.55,30699],[341,149,0,339,24,99.52,30799],[343,148,0,340,24,99.93,30899],[344,146,0,341,25,99.77,30999],[345,144,0,341,27,99.68,31099],[346,143,0,343,26,99.99,31199],[347,141,0,344,27,99.73,31299],[348,139,0,345,28,99.53,31399],[349,138,0,347,27,99.86,31499],[350,136,0,348,28,99.62,31599],[351,135,0,350,27,99.91,31699],[352,133,0,351,28,99.4,31799],[354,134,0,353,25,99.89,31899],[355,133,0,357,22,99.76,31999],[356,132,0,359,21,99.49,32099],[357,131,0,361,20,99.51,32199],[358,131,0,363,18,99.91,32299],[359,129,0,363,20,99.83,32399],[360,127,0,363,22,99.67,32499],[362,126,0,364,22,99.89,32599],[363,126,0,366,20,99.84,32699],[364,125,0,367,20,99.71,32799],[365,123,0,367,22,99.5,32899],[366,122,0,367,23,99.81,32999],[367,121,0,368,23,99.91,33099],[368,119,0,368,25,99.5,33199],[369,118,0,368,26,99.68,33299],[370,119,0,371,22,99.87,33399],[372,118,0,373,21,99.74,33499],[373,117,0,375,20,99.52,33599],[374,118,0,378,16,99.98,33699],[375,116,0,379,17,99.87,33799],[376,114,0,379,19,99.67,33899],[377,113,0,379,20,99.93,33999],[378,111,0,379,22,99.5,34099],[379,110,0,379,23,99.63,34199],[380,109,0,380,23,99.53,34299],[381,109,0,383,20,99.72,34399],[382,108,0,384,20,99.64,34499],[383,107,0,385,20,99.54,34599],[385,109,0,387,16,99.9,34699],[386,110,0,388,14,99.96,34799],[387,108,0,388,16,99.84,34899],[388,108,0,389,15,99.75,34999],[389,108,0,391,13,99.6,35099],[390,109,0,393,10,99.85,35199],[391,107,0,393,12,99.73,35299],[392,107,0,395,10,99.59,35399],[394,108,0,397,7,99.6,35499],[395,108,0,398,6,99.96,35599],[396,107,0,399,6,99.82,35699],[397,107,0,400,5,99.91,35799],[398,108,0,401,3,99.82,35899],[399,106,0,401,5,99.95,35999],[400,106,0,403,3,99.9,36099],[401,107,0,405,0,98.99,36199],[402,106,0,406,0,98.79,36299],[403,105,0,407,0,98.52,36399],[404,103,0,409,0,97.36,36499],[405,102,0,410,0,97.38,36599],[406,102,0,410,0,98.13,36699],[407,101,0,411,0,98.27,36799],[408,101,0,411,0,98.99,36899],[409,99,0,413,0,98.18,36999],[410,96,0,416,0,96.05,37099],[411,96,0,416,0,96.76,37199],[412,95,0,417,0,95.76,37299],[413,95,0,417,0,96.44,37399],[415,95,0,417,0,97.15,37499],[416,94,0,418,0,96.66,37599],[417,94,0,418,0,97.34,37699],[418,94,0,418,0,98.05,37799],[419,94,0,418,0,98.75,37899],[420,93,0,419,0,98.3,37999],[421,92,0,420,0,97.82,38099],[422,92,0,420,0,98.51,38199],[423,90,0,422,0,97.45,38299],[424,89,0,423,0,96.42,38399],[425,88,0,424,0,95.9,38499],[426,85,0,427,0,92.49,38599],[427,85,0,427,0,93.11,38699],[428,85,0,427,0,93.73,38799],[429,82,0,430,0,90.78,38899],[430,79,0,433,0,86.78,38999],[431,76,0,436,0,83.28,39099],[432,72,0,440,0,78.95,39199],[433,72,0,440,0,79.48,39299],[434,70,0,442,0,77.55,39399],[435,70,0,442,0,78.08,39499],[436,70,0,442,0,78.6,39599],[437,70,0,442,0,79.12,39699],[438,70,0,442,0,79.64,39799],[439,70,0,442,0,80.17,39899],[440,68,0,444,0,78.83,40099],[441,68,0,444,0,79.34,40199],[442,67,0,445,0,78.67,40299],[443,67,0,445,0,79.18,40399],[444,66,0,446,0,78.37,40499],[445,66,0,446,0,78.86,40599],[446,64,0,448,0,77.28,40799],[447,64,0,448,0,77.79,40899],[448,64,0,448,0,78.28,40999],[449,63,0,449,0,77.39,41099],[450,63,0,449,0,77.87,41199],[451,63,0,449,0,78.34,41299],[452,62,0,450,0,77.94,41499],[453,62,0,450,0,78.4,41599],[454,62,0,450,0,78.86,41699],[455,62,0,450,0,79.32,41799],[456,62,0,450,0,79.78,41899],[457,62,0,450,0,80.26,41999],[458,61,0,451,0,79.29,42099],[459,59,0,453,0,77.18,42199],[460,59,0,453,0,77.63,42299],[461,59,0,453,0,78.08,42399],[462,59,0,453,0,78.53,42499],[463,59,0,453,0,79.41,42699],[464,59,0,453,0,79.86,42799],[465,58,0,454,0,78.79,42899],[466,57,0,455,0,77.7,42999],[467,57,0,455,0,78.13,43099],[468,57,0,455,0,79.01,43299],[469,56,0,456,0,77.96,43399],[470,55,0,457,0,76.85,43499],[471,55,0,457,0,77.27,43599],[472,55,0,457,0,78.12,43799],[473,55,0,457,0,78.55,43899],[474,55,0,457,0,78.97,43999],[475,55,0,457,0,79.41,44099],[476,54,0,458,0,78.22,44199],[477,52,0,460,0,75.79,44399],[478,52,0,460,0,76.2,44499],[479,51,0,461,0,74.92,44599],[480,49,0,463,0,72.3,44799],[481,47,0,465,0,69.31,44899],[482,43,0,469,0,63.51,44999],[483,36,0,476,0,52.85,45199],[484,34,0,478,0,49.74,45299],[485,27,0,485,0,38.39,45499],[486,22,0,490,0,30.65,45699],[487,19,0,493,0,25.91,45899],[488,14,0,498,0,17.72,46099],[489,13,0,499,0,16.35,46399],[490,12,0,500,0,14.84,46599],[491,10,0,502,0,11.65,46799],[492,8,0,504,0,9.22,47099],[493,8,0,504,0,9.4,47399],[494,8,0,504,0,9.52,47599],[495,8,0,504,0,9.69,47899],[496,8,0,504,0,9.88,48199],[497,8,0,504,0,10.0,48399],[498,8,0,504,0,10.19,48699],[499,7,0,505,0,8.84,48999],[500,7,0,505,0,9.0,49299],[501,7,0,505,0,9.16,49599],[502,7,0,505,0,9.32,49899],[503,7,0,505,0,9.48,50199],[504,7,0,505,0,9.64,50499],[505,7,0,505,0,9.81,50799],[506,6,0,506,0,8.61,51099],[507,6,0,506,0,8.75,51399],[508,6,0,506,0,8.88,51699],[509,5,0,507,0,7.59,51999],[510,4,0,508,0,6.2,52299],[511,4,0,508,0,6.3,52599],[512,4,0,508,0,6.39,52899],[513,4,0,508,0,6.46,53099],[514,2,0,510,0,3.18,53500],[515,1,0,511,0,1.59,53729],[516,1,0,511,0,1.61,54072],[517,1,0,511,0,1.64,54415],[518,1,0,511,0,1.67,54758],[519,1,0,511,0,1.68,54986],[519.901,0,0,512,0,0,55014]]},"gp_s4":{"label":"Sharing · groups of 4","layers":9,"time":494.484,"tps":9405.141859571899,"pool":949,"accept":76.60612194468379,"tokens":4650522,"node":"node3300","heartbeats":575,"source":"results-2026-12/2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_gp_s4/attempt1.log","points":[[0,100,412,0,0,1.96,99],[1,200,312,0,0,4.7,199],[2,256,256,0,0,9.71,399],[3,256,256,0,0,11.71,499],[4,256,256,0,0,13.69,599],[5,256,256,0,0,15.61,699],[6,256,256,0,0,19.45,899],[7,256,256,0,0,21.34,999],[8,256,256,0,0,23.23,1099],[9,256,256,0,0,25.08,1199],[10,256,256,0,0,26.9,1299],[11,256,256,0,0,28.76,1399],[12,256,256,0,0,32.48,1599],[13,256,254,2,0,34.08,1699],[14,256,253,3,0,35.81,1799],[15,256,252,4,0,37.49,1899],[16,256,252,4,0,39.31,1999],[17,256,252,4,0,41.13,2099],[18,256,251,5,0,42.78,2199],[19,256,249,7,0,44.3,2299],[20,256,248,8,0,45.93,2399],[21,256,247,9,0,47.58,2499],[22,256,245,11,0,49.02,2599],[23,256,243,13,0,50.43,2699],[24,256,242,14,0,52.02,2799],[25,256,241,15,0,53.64,2899],[26,256,240,16,0,55.24,2999],[27,256,239,17,0,56.83,3099],[28,256,239,17,0,58.62,3199],[29,256,238,18,0,60.21,3299],[30,256,237,19,0,61.75,3399],[31,256,237,19,0,63.54,3499],[32,256,235,21,0,64.83,3599],[33,256,233,23,0,66.16,3699],[34,256,233,23,0,67.97,3799],[35,256,233,23,0,69.74,3899],[37,256,233,23,0,71.51,3999],[38,256,232,24,0,73.01,4099],[39,256,232,24,0,74.78,4199],[40,256,230,26,0,75.95,4299],[41,256,229,27,0,77.43,4399],[42,256,228,28,0,78.91,4499],[43,256,226,30,0,80.03,4599],[44,256,226,30,0,81.8,4699],[46,256,226,30,0,83.57,4799],[47,256,223,33,0,84.26,4899],[48,256,223,33,0,86.07,4999],[50,256,222,34,0,87.46,5099],[51,256,220,36,0,88.5,5199],[52,256,217,39,0,89.14,5299],[53,256,216,40,0,90.52,5399],[54,256,214,42,0,91.53,5499],[56,256,213,43,0,92.88,5599],[57,256,212,44,0,94.23,5699],[59,256,211,45,0,95.59,5799],[60,256,211,45,0,97.35,5899],[61,256,211,45,0,99.09,5999],[63,248,210,46,8,99.96,6099],[64,236,210,47,19,99.93,6199],[66,232,210,50,20,99.98,6299],[67,225,210,51,26,99.87,6399],[68,220,210,53,29,99.7,6499],[70,216,210,54,32,99.85,6599],[71,212,210,55,35,99.85,6699],[72,208,210,56,38,99.83,6799],[73,205,210,58,39,99.98,6899],[74,200,210,59,43,99.39,6999],[75,198,210,61,43,99.73,7099],[76,195,210,62,45,99.76,7199],[78,193,210,65,44,99.98,7299],[79,190,210,66,46,99.93,7399],[80,187,210,66,49,99.82,7499],[81,184,210,66,52,99.64,7599],[82,183,210,72,47,99.99,7699],[83,180,210,74,48,99.58,7799],[84,179,210,77,46,99.98,7899],[86,176,210,77,49,99.75,7999],[87,174,210,80,48,99.61,8099],[88,172,210,83,47,99.6,8199],[89,170,210,85,47,99.61,8299],[90,168,210,85,49,99.79,8399],[92,166,210,87,49,99.74,8499],[93,164,210,89,49,99.67,8599],[94,162,210,90,50,99.69,8699],[95,161,210,93,48,99.92,8799],[97,159,210,96,47,99.57,8899],[98,159,210,100,43,99.87,8999],[99,157,210,101,44,99.93,9099],[100,154,210,101,47,99.64,9199],[101,153,210,103,46,99.93,9299],[102,151,210,103,48,100.0,9399],[103,149,210,104,49,99.74,9499],[104,147,210,105,50,99.46,9599],[106,146,210,105,51,99.89,9699],[107,144,210,107,51,99.57,9799],[108,142,210,108,52,99.32,9899],[109,141,210,109,52,99.59,9999],[110,140,210,111,51,99.72,10099],[111,139,210,112,51,99.93,10199],[113,137,210,112,53,99.61,10299],[114,136,210,114,52,99.75,10399],[115,135,210,115,52,99.95,10499],[116,133,210,116,53,99.46,10599],[117,132,210,116,54,99.72,10699],[118,131,210,116,55,99.98,10799],[120,129,210,117,56,99.41,10899],[121,128,210,117,57,99.61,10999],[122,127,210,118,57,99.72,11099],[123,126,210,119,57,99.81,11199],[124,125,210,121,56,99.79,11299],[125,124,210,124,54,99.59,11399],[126,123,210,126,53,99.59,11499],[127,122,210,127,53,99.63,11599],[128,121,210,127,54,99.82,11699],[129,121,210,131,50,99.95,11799],[131,120,210,132,50,99.94,11899],[132,118,210,132,52,99.51,11999],[133,118,210,135,49,99.62,12099],[134,117,210,136,49,99.62,12199],[135,116,210,137,49,99.63,12299],[136,115,210,138,49,99.58,12399],[138,114,210,138,50,99.78,12499],[139,113,210,139,50,99.63,12599],[140,112,210,139,51,99.78,12699],[141,111,210,141,50,99.46,12799],[142,111,210,142,49,99.91,12899],[143,109,210,142,51,99.44,12999],[144,109,210,143,50,99.95,13099],[145,108,210,145,49,99.56,13199],[146,107,210,146,49,99.39,13299],[147,106,210,146,50,99.53,13399],[148,105,210,146,51,99.6,13499],[149,104,210,146,52,99.6,13599],[150,103,210,146,53,99.57,13699],[151,102,210,147,53,99.32,13799],[152,102,210,148,52,99.87,13899],[153,101,210,149,52,99.59,13999],[154,100,210,149,53,99.53,14099],[155,99,210,149,54,99.38,14199],[156,98,210,150,54,99.11,14299],[157,98,210,150,54,99.8,14399],[158,97,210,152,53,99.3,14499],[159,97,210,153,52,99.81,14599],[160,96,210,153,53,99.69,14699],[161,95,210,153,54,99.52,14799],[162,94,210,153,55,99.29,14899],[163,94,210,154,54,99.81,14999],[164,93,210,155,54,99.34,15099],[165,92,210,155,55,99.06,15199],[166,92,210,155,55,99.73,15299],[167,91,210,155,56,99.44,15399],[169,90,210,155,57,99.71,15599],[170,89,210,156,57,99.19,15699],[171,89,210,156,57,99.82,15799],[172,88,210,156,58,99.42,15899],[173,88,210,157,57,99.93,15999],[174,87,210,158,57,99.43,16099],[175,86,210,158,58,99.01,16199],[176,86,210,159,57,99.55,16299],[177,85,210,159,58,99.1,16399],[178,85,210,159,58,99.73,16499],[179,84,210,160,58,99.08,16599],[180,84,210,161,57,99.61,16699],[181,83,210,162,57,98.98,16799],[182,83,210,162,57,99.6,16899],[183,82,210,163,57,98.94,16999],[184,82,210,163,57,99.56,17099],[185,81,210,163,58,99.06,17199],[186,81,210,163,58,99.66,17299],[187,80,210,164,58,99.64,17499],[188,79,210,165,58,98.96,17599],[189,79,210,165,58,99.54,17699],[190,78,210,165,59,98.96,17799],[191,78,210,165,59,99.53,17899],[192,77,210,165,60,98.91,17999],[193,77,210,166,59,99.43,18099],[194,76,210,166,60,98.8,18199],[195,76,210,167,59,99.28,18299],[196,76,210,167,59,99.85,18399],[197,75,210,167,60,99.18,18499],[198,74,210,169,59,98.92,18699],[199,74,210,169,59,99.46,18799],[200,73,210,169,60,98.73,18899],[201,73,210,169,60,99.28,18999],[202,73,210,169,60,99.83,19099],[203,72,210,169,61,99.07,19199],[204,72,210,169,61,99.6,19299],[205,72,210,170,60,99.94,19399],[206,71,210,170,61,99.18,19499],[207,70,210,170,62,98.91,19699],[208,70,210,170,62,99.44,19799],[209,70,210,170,62,99.96,19899],[210,69,210,171,62,99.06,19999],[211,69,210,171,62,99.58,20099],[212,68,210,171,63,98.74,20199],[213,68,210,171,63,99.25,20299],[214,68,210,172,62,99.7,20399],[215,67,210,172,63,98.84,20499],[216,67,210,174,61,99.59,20699],[217,67,210,175,60,99.92,20799],[218,66,210,176,60,98.91,20899],[219,66,210,176,60,99.4,20999],[220,66,210,176,60,99.88,21099],[221,65,210,176,61,99.03,21199],[222,65,210,177,60,99.31,21299],[223,65,210,177,60,99.78,21399],[224,64,210,178,60,99.16,21599],[225,65,210,181,56,99.56,21699],[226,65,210,182,55,99.29,21799],[227,65,210,183,54,99.15,21899],[228,65,210,183,54,99.63,21999],[229,68,210,186,48,99.75,22099],[230,69,210,187,46,99.96,22199],[231,75,210,190,37,98.88,22299],[232,76,210,191,35,98.42,22399],[233,105,210,194,3,99.42,22499],[234,130,186,196,0,97.32,22599],[235,229,86,197,0,98.62,22699],[236,256,57,199,0,97.9,22799],[237,256,54,202,0,94.98,22899],[238,256,50,206,0,90.28,22999],[240,256,49,207,0,90.58,23099],[241,256,43,213,0,82.49,23199],[242,256,40,216,0,79.37,23299],[243,256,34,222,0,71.79,23399],[244,256,31,225,0,68.69,23499],[245,256,29,227,0,67.23,23599],[246,256,28,228,0,68.06,23699],[247,256,26,230,0,67.83,23799],[248,256,22,234,0,63.04,23899],[250,256,21,235,0,63.26,23999],[251,256,19,237,0,63.06,24099],[252,256,18,238,0,63.27,24199],[253,256,14,242,0,61.26,24299],[254,256,13,243,0,61.45,24399],[255,256,11,245,0,59.96,24499],[256,256,9,247,0,60.01,24599],[257,256,6,250,0,59.27,24699],[258,256,1,255,0,59.94,24799],[259,256,1,255,0,61.81,24899],[260,254,0,258,0,63.1,24999],[261,254,0,258,0,64.96,25099],[262,252,0,260,0,66.23,25199],[263,252,0,260,0,68.06,25299],[264,251,0,261,0,69.63,25399],[265,250,0,262,0,71.22,25499],[266,247,0,265,0,71.34,25599],[267,245,0,267,0,72.28,25699],[268,245,0,267,0,74.01,25799],[269,242,0,270,0,73.41,25899],[270,242,0,270,0,75.13,25999],[272,241,0,271,0,76.6,26099],[273,239,0,273,0,77.49,26199],[274,233,0,279,0,77.24,26299],[275,230,0,282,0,77.74,26399],[276,228,0,284,0,78.77,26499],[277,228,0,284,0,80.37,26599],[278,228,0,284,0,81.97,26699],[279,227,0,285,0,83.25,26799],[280,225,0,287,0,82.84,26899],[281,224,0,288,0,84.09,26999],[282,223,0,289,0,85.31,27099],[283,222,0,290,0,86.5,27199],[284,218,0,294,0,86.37,27299],[285,218,0,294,0,87.92,27399],[286,215,0,297,0,88.07,27499],[287,214,0,298,0,89.02,27599],[288,214,0,298,0,90.51,27699],[289,212,0,300,0,90.22,27799],[290,211,0,301,0,91.31,27899],[291,209,0,303,0,92.0,27999],[292,207,0,305,0,92.61,28099],[293,204,0,308,0,92.56,28199],[294,203,0,309,0,93.1,28299],[295,201,0,311,0,93.62,28399],[297,200,0,312,0,94.6,28499],[298,198,0,314,0,95.02,28599],[299,198,0,314,0,96.4,28699],[300,194,0,318,0,94.5,28799],[301,194,0,318,0,95.87,28899],[302,192,0,320,0,96.29,28999],[303,191,0,321,0,97.12,29099],[304,189,0,323,0,97.28,29199],[305,188,0,324,0,98.11,29299],[306,186,0,326,0,98.19,29399],[307,186,0,326,0,99.47,29499],[308,183,0,329,0,98.02,29599],[309,183,0,329,0,99.3,29699],[310,181,0,331,0,99.48,29799],[311,179,0,332,1,99.82,29899],[312,176,0,332,4,99.87,29999],[313,175,0,335,2,99.67,30099],[314,173,0,337,2,99.74,30199],[315,169,0,338,5,99.15,30299],[316,168,0,339,5,99.75,30399],[318,165,0,339,8,99.62,30499],[319,163,0,340,9,99.86,30599],[320,162,0,341,9,99.94,30699],[321,160,0,344,8,99.74,30799],[322,158,0,347,7,99.67,30899],[323,157,0,351,4,99.78,30999],[324,155,0,352,5,99.86,31099],[325,153,0,353,6,99.91,31199],[326,151,0,354,7,99.86,31299],[327,149,0,355,8,99.78,31399],[328,147,0,356,9,99.73,31499],[329,145,0,357,10,99.72,31599],[330,143,0,357,12,99.66,31699],[331,142,0,359,11,99.0,31799],[332,142,0,359,11,99.99,31899],[333,140,0,359,13,99.91,31999],[334,138,0,359,15,99.76,32099],[335,136,0,359,17,99.56,32199],[336,135,0,363,14,99.37,32299],[337,134,0,363,15,99.74,32399],[338,133,0,364,15,99.99,32499],[339,131,0,365,16,99.66,32599],[340,130,0,366,16,99.88,32699],[341,128,0,368,16,99.4,32799],[342,127,0,368,17,99.69,32899],[343,126,0,369,17,99.82,32999],[344,125,0,370,17,99.94,33099],[345,123,0,370,19,99.5,33199],[346,123,0,373,16,99.76,33299],[347,121,0,374,17,99.26,33399],[348,120,0,374,18,99.44,33499],[349,119,0,374,19,99.59,33599],[350,118,0,374,20,99.76,33699],[351,117,0,374,21,99.89,33799],[352,116,0,377,19,99.62,33899],[353,115,0,378,19,99.63,33999],[354,114,0,379,19,99.61,34099],[355,113,0,379,20,99.74,34199],[356,112,0,380,20,99.65,34299],[357,111,0,381,20,99.6,34399],[358,110,0,381,21,99.68,34499],[359,109,0,384,19,99.31,34599],[360,109,0,386,17,99.71,34699],[361,108,0,387,17,99.58,34799],[362,107,0,388,17,99.53,34899],[363,106,0,389,17,99.45,34999],[364,106,0,391,15,99.85,35099],[365,104,0,391,17,99.36,35199],[366,103,0,391,18,99.38,35299],[367,102,0,391,19,99.36,35399],[368,102,0,392,18,99.96,35499],[369,102,0,393,17,99.75,35599],[370,101,0,394,17,99.55,35699],[371,100,0,394,18,99.48,35799],[372,99,0,394,19,99.44,35899],[373,98,0,394,20,99.29,35999],[374,98,0,394,20,100.0,36099],[375,97,0,394,21,99.85,36199],[376,96,0,394,22,99.67,36299],[377,95,0,395,22,99.31,36399],[378,94,0,395,23,99.1,36499],[379,93,0,396,23,98.78,36599],[380,93,0,399,20,99.74,36799],[381,93,0,400,19,99.61,36899],[382,92,0,400,20,99.43,36999],[383,92,0,401,19,99.95,37099],[384,93,0,405,14,99.49,37199],[385,93,0,406,13,99.76,37299],[386,92,0,406,14,99.86,37399],[387,92,0,408,12,99.56,37499],[388,92,0,409,11,99.7,37599],[389,93,0,410,9,99.77,37699],[390,92,0,410,10,99.93,37799],[391,90,0,410,12,99.5,37899],[392,89,0,411,12,99.5,37999],[393,88,0,411,13,99.52,38099],[394,87,0,411,14,99.55,38199],[395,86,0,411,15,99.53,38299],[396,86,0,412,14,99.48,38399],[397,88,0,416,8,97.85,38499],[398,94,0,417,1,99.91,38599],[399,94,0,418,0,99.83,38699],[400,92,0,418,2,99.74,38799],[401,89,0,418,5,99.77,38999],[402,88,0,418,6,99.93,39099],[403,89,0,420,3,99.87,39199],[404,90,0,422,0,98.88,39299],[405,87,0,425,0,95.99,39399],[406,87,0,425,0,96.65,39499],[407,87,0,425,0,97.29,39599],[408,87,0,425,0,97.94,39699],[409,86,0,426,0,96.89,39799],[410,86,0,426,0,97.53,39899],[411,85,0,427,0,96.95,39999],[412,82,0,430,0,94.6,40199],[413,81,0,431,0,93.88,40299],[414,80,0,432,0,93.12,40399],[415,78,0,434,0,91.68,40499],[416,77,0,435,0,90.93,40599],[417,75,0,437,0,88.92,40699],[418,75,0,437,0,89.49,40799],[419,74,0,438,0,89.27,40999],[420,74,0,438,0,89.81,41099],[421,73,0,439,0,88.94,41199],[422,73,0,439,0,89.49,41299],[423,73,0,439,0,90.03,41399],[424,72,0,440,0,89.99,41599],[425,71,0,441,0,89.23,41699],[426,71,0,441,0,89.76,41799],[427,71,0,441,0,90.3,41899],[428,70,0,442,0,89.36,41999],[429,70,0,442,0,89.91,42099],[430,70,0,442,0,90.97,42299],[431,68,0,444,0,88.62,42399],[432,65,0,447,0,84.73,42499],[433,63,0,449,0,82.25,42599],[434,63,0,449,0,82.73,42699],[435,63,0,449,0,83.68,42899],[436,63,0,449,0,84.16,42999],[437,61,0,451,0,81.68,43099],[438,61,0,451,0,82.6,43299],[439,61,0,451,0,83.07,43399],[440,59,0,453,0,80.27,43499],[441,58,0,454,0,79.86,43599],[442,58,0,454,0,80.75,43799],[443,58,0,454,0,81.19,43899],[444,58,0,454,0,81.63,43999],[445,57,0,455,0,81.0,44199],[446,57,0,455,0,81.44,44299],[447,57,0,455,0,81.87,44399],[448,57,0,455,0,82.31,44499],[449,51,0,461,0,73.13,44699],[450,49,0,463,0,70.26,44799],[451,46,0,466,0,66.52,44999],[452,45,0,467,0,65.18,45099],[453,39,0,473,0,55.69,45299],[454,37,0,475,0,52.61,45399],[455,29,0,483,0,39.61,45599],[456,24,0,488,0,31.58,45799],[457,23,0,489,0,30.26,45999],[458,21,0,491,0,27.38,46299],[459,17,0,495,0,21.51,46499],[460,13,0,499,0,16.36,46699],[461,12,0,500,0,14.95,46999],[462,10,0,502,0,11.83,47299],[463,9,0,503,0,10.34,47599],[464,8,0,504,0,9.43,47899],[465,8,0,504,0,9.6,48199],[466,8,0,504,0,9.78,48499],[467,8,0,504,0,9.95,48799],[468,8,0,504,0,10.13,49099],[469,7,0,505,0,9.05,49399],[470,7,0,505,0,9.26,49799],[471,6,0,506,0,7.73,50099],[472,5,0,507,0,6.32,50399],[473,5,0,507,0,6.43,50699],[474,4,0,508,0,5.07,51099],[475,4,0,508,0,5.16,51399],[476,4,0,508,0,5.25,51699],[477,4,0,508,0,5.37,52099],[478,4,0,508,0,5.47,52399],[479,4,0,508,0,5.56,52699],[480,4,0,508,0,5.68,53099],[481,4,0,508,0,5.77,53399],[482,4,0,508,0,5.86,53699],[483,4,0,508,0,5.98,54099],[484,4,0,508,0,6.07,54399],[485,4,0,508,0,6.16,54699],[486,4,0,508,0,6.29,55099],[487,4,0,508,0,6.39,55399],[488,4,0,508,0,6.48,55699],[489,3,0,509,0,4.9,56099],[490,1,0,511,0,1.59,56409],[491,1,0,511,0,1.62,56752],[492,1,0,511,0,1.65,57209],[493,1,0,511,0,1.67,57552],[494,1,0,511,0,1.68,57666],[494.484,0,0,512,0,0,57725]]},"gp_s7":{"label":"Sharing · groups of 7","layers":6,"time":467.508,"tps":9875.325257889368,"pool":949,"accept":77.04031310407797,"tokens":4616580,"node":"node3300","heartbeats":566,"source":"results-2026-12/2-optimizations-qwen3-1.7b/opt_final/20261211-1215/cells/rep4_gp_s7/attempt1.log","points":[[0,100,412,0,0,1.96,99],[1,200,312,0,0,4.7,199],[2,256,256,0,0,9.71,399],[3,256,256,0,0,11.73,499],[4,256,256,0,0,13.7,599],[5,256,256,0,0,17.53,799],[6,256,256,0,0,19.45,899],[7,256,256,0,0,21.35,999],[8,256,256,0,0,23.22,1099],[9,256,256,0,0,26.93,1299],[10,256,255,1,0,28.68,1399],[11,256,254,2,0,30.44,1499],[12,256,254,2,0,32.3,1599],[13,256,254,2,0,34.16,1699],[14,256,254,2,0,35.98,1799],[15,256,253,3,0,39.49,1999],[16,256,252,4,0,41.2,2099],[17,256,248,8,0,42.41,2199],[18,256,247,9,0,44.08,2299],[19,256,247,9,0,45.88,2399],[20,256,243,13,0,46.98,2499],[21,256,241,15,0,48.45,2599],[22,256,240,16,0,50.07,2699],[23,256,240,16,0,51.86,2799],[24,256,240,16,0,53.66,2899],[25,256,240,16,0,55.43,2999],[26,256,240,16,0,57.23,3099],[27,256,240,16,0,58.99,3199],[28,256,239,17,0,60.53,3299],[29,256,236,20,0,61.62,3399],[30,256,235,21,0,63.15,3499],[31,256,235,21,0,64.97,3599],[32,256,234,22,0,66.5,3699],[33,256,234,22,0,68.28,3799],[34,256,233,23,0,69.82,3899],[35,256,233,23,0,71.61,3999],[36,256,232,24,0,73.09,4099],[37,256,231,25,0,74.55,4199],[38,256,230,26,0,76.04,4299],[39,256,230,26,0,77.82,4399],[40,256,228,28,0,78.94,4499],[41,256,227,29,0,80.39,4599],[42,256,226,30,0,81.83,4699],[44,256,225,31,0,83.31,4799],[45,256,225,31,0,85.1,4899],[46,256,222,34,0,85.84,4999],[47,256,222,34,0,87.6,5099],[48,256,222,34,0,89.39,5199],[49,256,222,34,0,91.17,5299],[50,256,219,37,0,91.85,5399],[51,256,219,37,0,93.62,5499],[52,256,217,39,0,94.61,5599],[53,256,215,41,0,95.63,5699],[55,256,214,42,0,97.01,5799],[56,256,211,45,0,97.6,5899],[57,256,206,50,0,97.35,5999],[58,256,203,53,0,97.89,6099],[59,256,202,54,0,99.26,6199],[61,250,200,57,5,99.59,6299],[62,234,199,58,21,99.95,6399],[63,225,199,59,29,100.0,6499],[64,218,199,60,35,99.85,6599],[65,213,199,61,39,99.84,6699],[66,209,199,62,42,99.92,6799],[67,208,199,68,37,99.81,6899],[68,204,199,69,40,99.91,6999],[69,200,199,70,43,99.79,7099],[70,198,199,74,41,99.82,7199],[71,195,199,76,42,99.81,7299],[72,194,199,80,39,99.98,7399],[73,190,199,83,40,99.39,7499],[74,190,199,87,36,99.58,7599],[75,187,199,88,38,99.79,7699],[76,183,199,88,42,99.81,7799],[77,180,199,89,44,99.69,7899],[78,177,199,89,47,99.7,7999],[79,175,199,91,47,99.75,8099],[81,172,199,91,50,99.66,8199],[82,170,199,93,50,99.67,8299],[83,169,199,96,48,99.87,8399],[84,167,199,97,49,99.97,8499],[85,164,199,98,51,99.51,8599],[86,162,199,99,52,99.6,8699],[87,161,199,101,51,99.95,8799],[88,159,199,102,52,99.93,8899],[89,157,199,104,52,99.73,8999],[90,155,199,105,53,99.65,9099],[91,154,199,107,52,99.91,9199],[92,152,199,108,53,99.79,9299],[93,150,199,109,54,99.58,9399],[94,148,199,109,56,99.48,9499],[95,147,199,111,55,99.67,9599],[96,146,199,113,54,99.86,9699],[97,146,199,118,49,99.89,9799],[98,144,199,118,51,99.96,9899],[99,142,199,118,53,99.91,9999],[100,140,199,120,53,99.45,10099],[101,139,199,120,54,99.84,10199],[102,137,199,122,54,99.35,10299],[103,136,199,123,54,99.57,10399],[104,135,199,124,54,99.77,10499],[105,133,199,124,56,99.43,10599],[106,132,199,126,55,99.44,10699],[107,132,199,129,52,99.82,10799],[108,131,199,130,52,99.94,10899],[109,129,199,131,53,99.56,10999],[110,128,199,132,53,99.72,11099],[111,126,199,133,54,99.13,11199],[112,126,199,134,53,99.87,11299],[113,125,199,135,53,99.95,11399],[114,123,199,135,55,99.51,11499],[115,122,199,136,55,99.6,11599],[116,121,199,136,56,99.75,11699],[117,120,199,136,57,99.87,11799],[118,119,199,139,55,99.54,11899],[119,118,199,140,55,99.61,11999],[120,117,199,141,55,99.55,12099],[121,116,199,141,56,99.65,12199],[122,115,199,143,55,99.56,12299],[123,114,199,143,56,99.63,12399],[124,113,199,143,57,99.7,12499],[125,112,199,143,58,99.75,12599],[126,111,199,144,58,99.63,12699],[127,110,199,145,58,99.45,12799],[128,109,199,145,59,99.43,12899],[129,108,199,145,60,99.39,12999],[130,107,199,146,60,99.23,13099],[131,107,199,147,59,99.92,13199],[132,106,199,148,59,99.7,13299],[133,104,199,148,61,99.54,13499],[134,103,199,149,61,99.35,13599],[135,102,199,150,61,99.22,13699],[136,102,199,150,61,99.97,13799],[137,101,199,151,61,99.71,13899],[138,100,199,151,62,99.54,13999],[139,99,199,151,63,99.35,14099],[140,99,199,153,61,99.95,14199],[141,98,199,153,62,99.76,14299],[142,97,199,153,63,99.56,14399],[143,96,199,153,64,99.32,14499],[144,95,199,155,63,99.48,14699],[145,95,199,157,61,99.9,14799],[146,94,199,157,62,99.7,14899],[147,93,199,157,63,99.46,14999],[148,93,199,158,62,99.96,15099],[149,92,199,158,63,99.66,15199],[150,91,199,159,63,99.2,15299],[151,91,199,160,62,99.72,15399],[152,90,199,160,63,99.4,15499],[153,89,199,160,64,99.06,15599],[154,89,199,160,64,99.7,15699],[155,88,199,162,63,99.61,15899],[156,87,199,162,64,99.23,15999],[157,87,199,162,64,99.87,16099],[158,86,199,162,65,99.44,16199],[159,86,199,163,64,99.92,16299],[160,85,199,163,65,99.46,16399],[161,85,199,164,64,100.0,16499],[162,84,199,165,64,99.49,16599],[163,84,199,166,63,99.89,16699],[164,82,199,168,63,98.14,16799],[165,83,199,170,60,99.71,16999],[166,82,199,170,61,99.43,17099],[167,81,199,170,62,99.1,17199],[168,81,199,170,62,99.71,17299],[169,80,199,171,62,99.02,17399],[170,80,199,171,62,99.61,17499],[171,79,199,171,63,99.24,17599],[172,79,199,171,63,99.81,17699],[173,78,199,172,63,99.13,17799],[174,78,199,173,62,99.35,17899],[175,77,199,174,62,99.26,18099],[176,77,199,174,62,99.83,18199],[177,76,199,174,63,99.37,18299],[178,76,199,174,63,99.94,18399],[179,75,199,174,64,99.37,18499],[180,75,199,175,63,99.75,18599],[181,75,199,176,62,99.99,18699],[182,74,199,176,63,99.5,18799],[183,74,199,177,62,99.78,18899],[184,73,199,178,62,99.45,19099],[185,73,199,178,62,100.0,19199],[186,72,199,178,63,99.49,19299],[187,71,199,178,64,98.84,19399],[188,71,199,178,64,99.37,19499],[189,71,199,178,64,99.9,19599],[190,70,199,179,64,98.97,19699],[191,70,199,179,64,99.48,19799],[192,69,199,179,65,99.2,19999],[193,69,199,179,65,99.71,20099],[194,68,199,179,66,98.88,20199],[195,68,199,179,66,99.38,20299],[196,68,199,179,66,99.89,20399],[197,67,199,180,66,98.88,20499],[198,67,199,181,65,99.75,20699],[199,66,199,181,66,98.9,20799],[200,66,199,181,66,99.4,20899],[201,66,199,181,66,99.91,20999],[202,65,199,183,65,98.78,21099],[203,65,199,183,65,99.27,21199],[204,65,199,183,65,99.76,21299],[205,65,199,186,62,99.22,21399],[206,66,199,188,59,99.7,21599],[207,65,199,188,60,99.29,21699],[208,65,199,190,58,98.11,21799],[209,66,199,190,57,99.4,21899],[210,71,199,193,49,99.95,21999],[211,70,199,193,50,99.97,22099],[212,74,199,195,44,99.83,22199],[213,78,199,197,38,99.94,22299],[214,137,175,200,0,99.99,22399],[215,203,106,203,0,97.29,22499],[216,256,52,204,0,98.53,22599],[217,256,49,207,0,95.56,22699],[219,256,47,209,0,95.59,22799],[220,256,47,209,0,97.55,22899],[221,256,41,215,0,89.45,22999],[222,256,37,219,0,84.68,23099],[223,256,33,223,0,81.19,23199],[224,256,28,228,0,74.75,23299],[226,256,23,233,0,68.32,23399],[227,256,22,234,0,68.55,23499],[228,256,20,236,0,67.12,23599],[229,256,18,238,0,67.08,23699],[230,256,17,239,0,67.78,23799],[231,256,16,240,0,69.16,23899],[232,256,12,244,0,66.93,23999],[233,256,11,245,0,67.14,24099],[234,256,8,248,0,65.11,24199],[235,256,7,249,0,66.85,24299],[236,256,2,254,0,66.49,24399],[237,253,0,259,0,60.13,24499],[238,249,0,263,0,58.21,24599],[239,247,0,265,0,59.62,24699],[240,247,0,265,0,61.39,24799],[241,245,0,267,0,62.72,24899],[242,243,0,269,0,62.6,24999],[243,242,0,270,0,64.13,25099],[244,240,0,272,0,64.97,25199],[245,239,0,273,0,66.28,25299],[246,238,0,274,0,66.32,25399],[247,236,0,276,0,67.24,25499],[248,236,0,276,0,68.93,25599],[249,235,0,277,0,70.36,25699],[250,231,0,281,0,70.77,25799],[251,229,0,283,0,71.66,25899],[252,228,0,284,0,73.02,25999],[253,225,0,287,0,73.4,26099],[254,222,0,290,0,73.7,26199],[255,219,0,293,0,74.06,26299],[256,219,0,293,0,75.63,26399],[257,217,0,295,0,76.57,26499],[258,216,0,296,0,77.61,26599],[259,215,0,297,0,78.79,26699],[260,214,0,298,0,79.99,26799],[261,214,0,298,0,81.5,26899],[262,212,0,300,0,82.25,26999],[263,212,0,300,0,83.73,27099],[264,211,0,301,0,84.85,27199],[265,211,0,301,0,86.33,27299],[266,211,0,301,0,87.79,27399],[267,211,0,301,0,89.27,27499],[268,210,0,302,0,90.4,27599],[269,208,0,304,0,90.79,27699],[270,205,0,307,0,90.74,27799],[271,203,0,309,0,91.37,27899],[272,203,0,309,0,92.79,27999],[273,201,0,311,0,93.31,28099],[274,200,0,312,0,94.26,28199],[275,198,0,314,0,94.59,28299],[276,197,0,315,0,95.33,28399],[277,196,0,316,0,96.21,28499],[278,192,0,320,0,95.72,28599],[279,190,0,322,0,94.87,28699],[280,187,0,325,0,94.68,28799],[281,184,0,328,0,93.65,28899],[282,184,0,328,0,94.95,28999],[283,183,0,329,0,95.71,29099],[284,181,0,331,0,95.93,29199],[285,180,0,332,0,96.78,29299],[286,178,0,334,0,97.0,29399],[287,176,0,336,0,98.26,29599],[288,175,0,337,0,99.06,29699],[289,174,0,337,1,99.93,29799],[291,171,0,337,4,99.95,29899],[292,168,0,338,6,99.78,29999],[293,165,0,338,9,99.64,30099],[294,163,0,339,10,99.78,30199],[295,161,0,341,10,99.83,30299],[296,159,0,343,10,99.75,30399],[297,158,0,347,7,99.77,30499],[298,156,0,348,8,99.87,30599],[299,154,0,350,8,99.95,30699],[300,152,0,351,9,99.94,30799],[301,150,0,352,10,99.92,30899],[302,148,0,353,11,99.87,30999],[303,146,0,354,12,99.84,31099],[304,146,0,355,11,99.83,31199],[305,143,0,357,12,99.19,31299],[306,142,0,359,11,99.51,31399],[307,141,0,361,10,99.67,31499],[308,139,0,361,12,99.56,31599],[309,140,0,362,10,99.98,31699],[310,138,0,362,12,99.86,31799],[311,136,0,364,12,99.61,31899],[312,135,0,365,12,99.88,31999],[313,133,0,365,14,99.62,32099],[314,132,0,365,15,99.95,32199],[315,131,0,367,14,99.31,32299],[316,130,0,367,15,99.63,32399],[317,129,0,367,16,99.92,32499],[318,127,0,367,18,99.51,32599],[319,125,0,371,16,99.65,32799],[320,124,0,371,17,99.88,32899],[321,122,0,372,18,99.39,32999],[322,121,0,372,19,99.58,33099],[323,120,0,373,19,99.68,33199],[324,119,0,374,19,99.78,33299],[325,118,0,374,20,99.93,33399],[326,116,0,374,22,99.3,33499],[327,115,0,374,23,99.39,33599],[328,114,0,377,21,99.31,33699],[329,113,0,377,22,99.4,33799],[330,112,0,377,23,99.46,33899],[331,112,0,378,22,99.35,33999],[332,111,0,378,23,99.36,34099],[333,110,0,379,23,99.29,34199],[334,109,0,379,24,99.28,34299],[335,108,0,379,25,99.27,34399],[336,107,0,379,26,99.23,34499],[337,106,0,380,26,99.91,34699],[338,104,0,381,27,98.97,34799],[339,105,0,383,24,99.56,34899],[340,105,0,385,22,99.31,34999],[341,104,0,386,22,99.12,35099],[342,104,0,387,21,99.67,35199],[343,103,0,387,22,99.66,35299],[344,102,0,388,22,99.42,35399],[345,101,0,388,23,99.33,35499],[346,102,0,389,21,99.98,35599],[347,101,0,391,20,98.91,35699],[348,101,0,391,20,99.65,35799],[349,100,0,391,21,99.63,35899],[350,99,0,391,22,99.54,35999],[351,98,0,391,23,99.39,36099],[352,98,0,394,20,99.54,36199],[353,99,0,398,15,99.7,36399],[354,98,0,399,15,99.38,36499],[355,97,0,399,16,99.43,36599],[356,96,0,401,15,97.4,36699],[357,99,0,402,11,99.51,36799],[358,98,0,402,12,99.67,36899],[359,97,0,403,12,99.73,36999],[360,96,0,405,11,98.83,37099],[361,99,0,407,6,99.73,37199],[362,98,0,407,7,100.0,37299],[363,96,0,407,9,99.76,37399],[364,95,0,408,9,99.91,37499],[365,94,0,409,9,99.91,37599],[366,92,0,409,11,99.44,37699],[367,92,0,410,10,99.65,37799],[368,92,0,411,9,99.69,37899],[369,92,0,412,8,99.73,37999],[370,94,0,414,4,99.89,38099],[371,94,0,415,3,99.81,38199],[372,94,0,418,0,99.54,38399],[373,93,0,418,1,99.82,38499],[374,91,0,418,3,99.68,38599],[375,92,0,420,0,99.14,38699],[376,92,0,420,0,99.83,38799],[377,90,0,422,0,98.16,38899],[378,90,0,422,0,98.85,38999],[379,90,0,422,0,99.52,39099],[380,89,0,422,1,99.74,39199],[381,88,0,422,2,99.95,39299],[382,86,0,422,4,99.66,39399],[383,87,0,423,2,99.98,39499],[384,85,0,423,4,99.67,39599],[385,86,0,425,1,99.69,39699],[386,86,0,426,0,99.51,39799],[387,85,0,426,1,99.72,39899],[388,84,0,428,0,98.29,39999],[389,81,0,431,0,95.02,40099],[390,78,0,434,0,91.77,40199],[391,75,0,437,0,88.84,40399],[392,74,0,438,0,87.87,40499],[393,74,0,438,0,88.44,40599],[394,74,0,438,0,88.99,40699],[395,74,0,438,0,89.53,40799],[396,72,0,440,0,87.87,40999],[397,70,0,442,0,85.87,41099],[398,68,0,444,0,83.76,41199],[399,67,0,445,0,82.95,41299],[400,67,0,445,0,83.94,41499],[401,67,0,445,0,84.44,41599],[402,67,0,445,0,84.96,41699],[403,66,0,446,0,84.58,41899],[404,66,0,446,0,85.08,41999],[405,65,0,447,0,84.07,42099],[406,65,0,447,0,84.56,42199],[407,64,0,448,0,83.53,42299],[408,64,0,448,0,84.01,42399],[409,63,0,449,0,83.57,42599],[410,62,0,450,0,82.93,42699],[411,61,0,451,0,81.94,42799],[412,60,0,452,0,80.95,42899],[413,59,0,453,0,80.36,43099],[414,59,0,453,0,80.8,43199],[415,57,0,455,0,78.8,43299],[416,54,0,458,0,75.06,43499],[417,54,0,458,0,75.47,43599],[418,53,0,459,0,74.67,43799],[419,53,0,459,0,75.07,43899],[420,52,0,460,0,73.78,43999],[421,50,0,462,0,71.3,44199],[422,50,0,462,0,71.69,44299],[423,48,0,464,0,69.18,44499],[424,47,0,465,0,67.86,44599],[425,42,0,470,0,60.62,44799],[426,37,0,475,0,52.57,44899],[427,35,0,477,0,49.8,45099],[428,30,0,482,0,41.86,45299],[429,30,0,482,0,42.1,45399],[430,26,0,486,0,35.77,45599],[431,18,0,494,0,22.91,45799],[432,17,0,495,0,21.49,45999],[433,14,0,498,0,17.25,46299],[434,13,0,499,0,15.76,46499],[435,10,0,502,0,11.72,46699],[436,10,0,502,0,11.95,46999],[437,10,0,502,0,12.18,47299],[438,10,0,502,0,12.33,47499],[439,10,0,502,0,12.56,47799],[440,8,0,504,0,10.04,48099],[441,7,0,505,0,8.56,48399],[442,6,0,506,0,7.59,48699],[443,5,0,507,0,6.42,48999],[444,4,0,508,0,4.86,49399],[445,4,0,508,0,4.95,49699],[446,4,0,508,0,5.04,49999],[447,4,0,508,0,5.13,50299],[448,4,0,508,0,5.23,50599],[449,3,0,509,0,3.96,50899],[450,2,0,510,0,2.56,51199],[451,2,0,510,0,2.6,51499],[452,2,0,510,0,2.66,51899],[453,2,0,510,0,2.7,52199],[454,2,0,510,0,2.76,52599],[455,2,0,510,0,2.81,52899],[456,2,0,510,0,2.86,53199],[457,2,0,510,0,2.89,53399],[458,2,0,510,0,2.95,53799],[459,2,0,510,0,2.99,54099],[460,2,0,510,0,3.03,54399],[461,2,0,510,0,3.08,54699],[462,2,0,510,0,3.13,54999],[463,2,0,510,0,3.19,55399],[464,2,0,510,0,3.24,55699],[465,2,0,510,0,3.3,56099],[466,1,0,511,0,1.66,56412],[467,1,0,511,0,1.68,56641],[467.508,0,0,512,0,0,56718]]}}
+</script>
+
+<script>
+'use strict';
+
+const runs = JSON.parse(
+    document.getElementById('data').textContent
+);
+
+const $ = id => document.getElementById(id);
+
+const nf = n =>
+    Math.round(n).toLocaleString('en-US');
+
+const fmt = t =>
+    `${Math.floor(t / 60)}:${
+        String(Math.floor(t % 60)).padStart(2, '0')
+    }`;
+
+let arm = 'gp_s7';
+let t = 0;
+let playing = false;
+let frame = 0;
+let last = 0;
+let metric = 1;
+
+const maxTime = () =>
+    Math.max(runs.base.time, runs[arm].time);
+
+// Return the most recent recorded heartbeat.
+function stateAt(r, time) {
+    let a = 0;
+    let b = r.points.length - 1;
+
+    while (a < b) {
+        const m = Math.ceil((a + b) / 2);
+
+        if (r.points[m][0] <= time) {
+            a = m;
+        } else {
+            b = m - 1;
+        }
+    }
+
+    return r.points[a];
+}
+
+function card(r, id, opt) {
+    return `
+        <section class="panel run ${opt ? 'opt' : ''}"
+                 aria-label="${r.label}">
+
+            <div class="runhead">
+                <h2>${r.label}</h2>
+
+                <span class="state" id="${id}-state">
+                    Ready
+                </span>
+            </div>
+
+            <div class="big" id="${id}-done">
+                0 <small>/ 512 answers</small>
+            </div>
+
+            <div class="progress">
+                <div id="${id}-progress"></div>
+            </div>
+
+            <div class="counts">
+
+                <div>
+                    <b id="${id}-active">0</b>
+                    <span>Active requests</span>
+                </div>
+
+                <div>
+                    <b id="${id}-waiting">0</b>
+                    <span>Waiting</span>
+                </div>
+
+                <div>
+                    <b id="${id}-offload">0</b>
+                    <span>Offloaded</span>
+                </div>
+
+            </div>
+
+            <div class="stack" aria-hidden="true">
+
+                ${[
+                    'finished',
+                    'active',
+                    'offload',
+                    'waiting'
+                ].map(k => `
+                    <div class="${k}"
+                         id="${id}-bar-${k}">
+                    </div>
+                `).join('')}
+
+            </div>
+
+            <div class="legend">
+                <span>
+                    <i class="finished"></i>Completed
+                </span>
+
+                <span>
+                    <i class="active"></i>Active
+                </span>
+
+                <span>
+                    <i class="offload"></i>Offloaded
+                </span>
+
+                <span>
+                    <i class="waiting"></i>Waiting
+                </span>
+            </div>
+
+            <div class="kv">
+
+                <span>GPU KV occupancy</span>
+
+                <div class="meter">
+                    <div id="${id}-kvbar"></div>
+                </div>
+
+                <strong id="${id}-kv">0%</strong>
+
+            </div>
+
+            <div class="stats">
+
+                <div>
+                    <b>${nf(r.tps)}</b>
+                    <span>Full-run tok/s</span>
+                </div>
+
+                <div>
+                    <b>${fmt(r.time)}</b>
+                    <span>Full-run duration</span>
+                </div>
+
+                <div>
+                    <b>${r.pool}K</b>
+                    <span>KV pool tokens</span>
+                </div>
+
+            </div>
+
+            <div class="note">
+                ${r.accept.toFixed(1)}% full-run
+                draft acceptance ·
+                ${nf(r.tokens)} committed tokens ·
+                ${r.layers}/28 scoring layers
+            </div>
+
+        </section>
+    `;
+}
+
+function updateCard(r, id) {
+    const p = stateAt(r, t);
+    const done = t >= r.time;
+
+    $(id + '-state').textContent =
+        done ? 'Finished' :
+        t === 0 ? 'First heartbeat' : 'Replaying';
+
+    $(id + '-state').classList.toggle(
+        'done', done
+    );
+
+    $(id + '-done').innerHTML =
+        `${p[3]} <small>/ 512 answers</small>`;
+
+    $(id + '-progress').style.width =
+        100 * p[3] / 512 + '%';
+
+    for (const [key, v] of [
+        ['active', p[1]],
+        ['waiting', p[2]],
+        ['offload', p[4]],
+        ['finished', p[3]],
+    ]) {
+        if (key !== 'finished') {
+            $(id + '-' + key).textContent = v;
+        }
+
+        $(id + '-bar-' + key).style.width =
+            100 * v / 512 + '%';
+    }
+
+    $(id + '-kv').textContent =
+        done ? '—' : p[5].toFixed(1) + '%';
+
+    $(id + '-kvbar').style.width =
+        (done ? 0 : p[5]) + '%';
+}
+
+const SVG_W = 920;
+const SVG_H = 240;
+
+const LEFT = 52;
+const RIGHT = 22;
+const TOP = 13;
+const BOTTOM = 31;
+
+const specs = {
+    3: {
+        title: 'Completed answers over time',
+        max: 512,
+        ticks: [0, 128, 256, 384, 512],
+        note:
+            '512 answers total. The colored lines ' +
+            'reveal recorded progress as playback ' +
+            'advances; pale lines show the complete ' +
+            'recorded runs.'
+    },
+
+    1: {
+        title: 'Active requests over time',
+        max: 256,
+        ticks: [0, 64, 128, 192, 256],
+        note:
+            'The scheduler admits and offloads ' +
+            'requests as the KV pool fills. The tail ' +
+            'contains fewer active requests. All ' +
+            'comparisons cap concurrency at 256.'
+    },
+
+    5: {
+        title: 'GPU KV-cache occupancy over time',
+        max: 100,
+        ticks: [0, 25, 50, 75, 100],
+        note:
+            'Occupancy is a percentage of each ' +
+            'run’s own cache capacity (766K or 949K ' +
+            'tokens). Lines end at the last measured ' +
+            'heartbeat; no post-run occupancy is ' +
+            'measured.'
+    }
+};
+
+function chart() {
+    const s = specs[metric];
+
+    const x = v =>
+        LEFT + v / maxTime() *
+        (SVG_W - LEFT - RIGHT);
+
+    const y = v =>
+        TOP + (1 - v / s.max) *
+        (SVG_H - TOP - BOTTOM);
+
+    let html = '';
+
+    for (const v of s.ticks) {
+        html += `
+            <line x1="${LEFT}"
+                  x2="${SVG_W - RIGHT}"
+                  y1="${y(v)}"
+                  y2="${y(v)}"
+                  stroke="#dce4ed"/>
+
+            <text x="${LEFT - 7}"
+                  y="${y(v) + 4}"
+                  text-anchor="end">
+                ${v}${metric === 5 ? '%' : ''}
+            </text>
+        `;
+    }
+
+    for (let v = 0; v <= maxTime(); v += 60) {
+        html += `
+            <text x="${x(v)}"
+                  y="${SVG_H - 10}"
+                  text-anchor="middle">
+                ${fmt(v)}
+            </text>
+        `;
+    }
+
+    // Step function: hold the last observed value.
+    function path(points, until) {
+        const selected = points.filter(
+            p => p[0] <= until
+        );
+
+        if (!selected.length) {
+            return '';
+        }
+
+        let d =
+            `M${x(selected[0][0])},` +
+            `${y(selected[0][metric])}`;
+
+        for (let i = 1; i < selected.length; i++) {
+            const p = selected[i];
+
+            d += `H${x(p[0])}V${y(p[metric])}`;
+        }
+
+        d += `H${x(Math.min(
+            until, points.at(-1)[0]
+        ))}`;
+
+        return d;
+    }
+
+    for (const [r, col] of [
+        [runs.base, '#b85424'],
+        [runs[arm], '#215c9b']
+    ]) {
+        const ps = metric === 5
+            ? r.points.slice(0, -1)
+            : r.points;
+
+        html += `
+            <path d="${path(ps, r.time)}"
+                  fill="none"
+                  stroke="${col}"
+                  opacity=".19"
+                  stroke-width="2"/>
+
+            <path d="${path(ps, t)}"
+                  fill="none"
+                  stroke="${col}"
+                  stroke-width="2.4"/>
+        `;
+
+        if (t <= ps.at(-1)[0]) {
+            const p = stateAt(r, t);
+
+            html += `
+                <circle cx="${x(t)}"
+                        cy="${y(p[metric])}"
+                        r="4.5"
+                        fill="${col}"
+                        stroke="white"
+                        stroke-width="1.5"/>
+            `;
+        }
+    }
+
+    html += `
+        <line x1="${x(t)}"
+              x2="${x(t)}"
+              y1="${TOP}"
+              y2="${SVG_H - BOTTOM}"
+              stroke="#536579"
+              stroke-dasharray="4 4"
+              opacity=".8"/>
+    `;
+
+    $('timeline').innerHTML = html;
+    $('charttitle').textContent = s.title;
+    $('chartnote').textContent = s.note;
+
+    $('timeline').setAttribute(
+        'aria-label', s.title
+    );
+}
+
+function method() {
+    const r = runs[arm];
+
+    const g = arm === 'gp'
+        ? 1
+        : Number(arm.at(-1));
+
+    // The first two layers score independently.
+    // Remaining groups reuse the middle layer.
+    const src = Array.from(
+        {length: 28},
+        (_, i) => {
+            if (i < 2 || g === 1) {
+                return i;
+            }
+
+            const start =
+                2 + Math.floor((i - 2) / g) * g;
+
+            return start + Math.floor(
+                (Math.min(28, start + g) - start) / 2
+            );
+        }
+    );
+
+    $('layers').innerHTML = src.map((s, i) => `
+        <div class="layer ${s === i ? 'source' : ''}"
+             title="Layer ${i + 1}: ${
+                 s === i
+                 ? 'computes scores'
+                 : 'reuses layer ' + (s + 1)
+             }">
+            ${i + 1}
+        </div>
+    `).join('');
+
+    const count = new Set(src).size;
+
+    $('cost').textContent =
+        `${count}/28 scoring layers · fitted cost ` +
+        `${(27.5 + .81 * count).toFixed(1)} ` +
+        'ns / verified KV token';
+
+    $('gain').textContent =
+        '+' + (
+            100 * (r.tps / runs.base.tps - 1)
+        ).toFixed(1) + '%';
+
+    $('saved').textContent =
+        (runs.base.time - r.time).toFixed(1) + ' s';
+
+    $('optlabel').textContent = r.label;
+}
+
+function draw() {
+    t = Math.max(0, Math.min(t, maxTime()));
+
+    $('clock').textContent = fmt(t);
+    $('scrub').value = t;
+
+    $('scrub').setAttribute(
+        'aria-valuetext', fmt(t)
+    );
+
+    updateCard(runs.base, 'base');
+    updateCard(runs[arm], 'opt');
+
+    chart();
+}
+
+function setPlaying(v) {
+    playing = v;
+
+    $('play').textContent =
+        v ? 'Ⅱ Pause' :
+        t >= maxTime() ? '▶ Replay' :
+        '▶ Play replay';
+
+    if (!v) {
+        cancelAnimationFrame(frame);
+        last = 0;
+        return;
+    }
+
+    last = 0;
+
+    frame = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+    if (!playing) {
+        return;
+    }
+
+    if (last) {
+        t += Math.min(
+            (now - last) / 1000, 0.2
+        ) * Number($('speed').value);
+    }
+
+    last = now;
+
+    if (t >= maxTime()) {
+        t = maxTime();
+        draw();
+        setPlaying(false);
+        return;
+    }
+
+    draw();
+
+    frame = requestAnimationFrame(tick);
+}
+
+function initArm() {
+    setPlaying(false);
+    t = 0;
+
+    $('cards').innerHTML =
+        card(runs.base, 'base', false) +
+        card(runs[arm], 'opt', true);
+
+    $('scrub').max = maxTime();
+    $('endtime').textContent = fmt(maxTime());
+
+    method();
+    draw();
+    setPlaying(false);
+}
+
+$('play').addEventListener('click', () => {
+    if (playing) {
+        setPlaying(false);
+        return;
+    }
+
+    if (t >= maxTime()) {
+        t = 0;
+    }
+
+    setPlaying(true);
+});
+
+$('reset').addEventListener('click', () => {
+    setPlaying(false);
+    t = 0;
+    draw();
+    setPlaying(false);
+});
+
+$('arm').addEventListener('change', e => {
+    arm = e.target.value;
+    initArm();
+});
+
+$('scrub').addEventListener('input', e => {
+    setPlaying(false);
+    t = Number(e.target.value);
+    draw();
+    setPlaying(false);
+});
+
+$('tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-m]');
+
+    if (!b) {
+        return;
+    }
+
+    metric = Number(b.dataset.m);
+
+    document.querySelectorAll(
+        '#tabs button'
+    ).forEach(x =>
+        x.setAttribute(
+            'aria-pressed', String(x === b)
+        )
+    );
+
+    chart();
+});
+
+initArm();
+</script>
+</body>
+</html>
