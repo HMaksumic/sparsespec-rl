@@ -77,10 +77,12 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
     ap.add_argument("--min-prefix", type=int, default=256)
+    ap.add_argument("--report", type=Path, help="write the diagnostic outside the run directory")
     a = ap.parse_args()
+    report_path = a.report or a.out / "exactness.json"
     present = {p.name for p in (a.out / "cells").iterdir()} if (a.out / "cells").is_dir() else set()
     if "b1_stock" in present:  # plan exact_b1
-        return main_b1(a.out, present)
+        return main_b1(a.out, present, report_path)
     controls = [p for p in CONTROL_PAIRS + SHARE_PAIRS if set(p) <= present]  # older runs lack these cells
     pairs = [p for p in PAIRS if set(p) <= present] if controls else PAIRS  # exact_opt has no rotate/0.10 cells
     outs = {t: load_outputs(a.out, t) for t in {x for p in pairs + controls for x in p}}
@@ -94,12 +96,13 @@ def main() -> int:
         label = "CONTROL" if control else ("PASS" if c["pass"] else "FAIL")
         print(f"{label:7s} {x} vs {y}: {c['identical']}/{c['n']} identical"
               + (f"; first divergence at tokens {sorted(divs)}" if divs else ""))
-    (a.out / "exactness.json").write_text(json.dumps({"min_prefix": a.min_prefix, "pass": all_ok, "pairs": report}, indent=2))
-    print(f"exactness: {'PASS' if all_ok else 'FAIL'} (details: {a.out / 'exactness.json'})")
+    report_path.write_text(json.dumps({"min_prefix": a.min_prefix, "pass": all_ok, "pairs": report}, indent=2))
+    print(f"exactness: {'PASS' if all_ok else 'FAIL'} (details: {report_path})")
     return 0 if all_ok else 1
 
 
-def main_b1(out: Path, present: set[str]) -> int:
+def main_b1(out: Path, present: set[str], report_path: Path | None = None) -> int:
+    report_path = report_path or out / "exactness.json"
     pairs = [p for p in B1_PAIRS if set(p) <= present]
     controls = [p for p in B16_PAIRS if set(p) <= present]
     missing = [p for p in B1_PAIRS + B16_PAIRS if not set(p) <= present]
@@ -123,8 +126,8 @@ def main_b1(out: Path, present: set[str]) -> int:
               + f"; stop position only: {len(stop_only)}, token divergence: {c['n'] - c['identical'] - len(stop_only)}")
     if missing:
         print(f"missing cells for pairs: {missing}")
-    (out / "exactness.json").write_text(json.dumps({"rule": "identical", "pass": all_ok, "pairs": report}, indent=2))
-    print(f"exactness (batch 1, bit-identical): {'PASS' if all_ok else 'FAIL'} (details: {out / 'exactness.json'})")
+    report_path.write_text(json.dumps({"rule": "identical", "pass": all_ok, "pairs": report}, indent=2))
+    print(f"exactness (batch 1, bit-identical): {'PASS' if all_ok else 'FAIL'} (details: {report_path})")
     return 0 if all_ok else 1
 
 

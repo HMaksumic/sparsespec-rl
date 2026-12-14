@@ -83,51 +83,76 @@ were 484, 425 and 414 tokens/s, respectively. Different nodes and learned
 policies limit that comparison, and no end-to-end training speedup was
 demonstrated. [Final paper, §3.5](docs/final-paper.pdf)
 
-## Install and run
+## Quick start on Linux
 
-The package metadata supports Python 3.10 and newer. Use an environment with
-a compatible PyTorch 2.8 wheel for the full CPU suite. The pinned native
-environment uses Linux, Python 3.12 and CUDA 12.8 on MIT Engaging.
+Clone the repository. To review a published release branch before it lands on
+`main`, pass `--branch final-open-source-release` to `git clone`.
 
-### CPU tests and synthetic simulation
+~~~bash
+git clone https://github.com/HMaksumic/sparsespec-rl.git
+cd sparsespec-rl
+python3.12 -m venv .venv
+source .venv/bin/activate
+~~~
 
-On Linux, install the CPU PyTorch wheel first if the environment lacks Torch.
+Install PyTorch 2.8 CPU and the package's test and plotting extras, then run:
 
-```bash
+~~~bash
 python -m pip install 'torch==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
-```
-
-Then install the package and its test and analysis dependencies.
-
-```bash
 python -m pip install -e '.[dev,grpo,reports]'
-python -m pytest
-python scripts/simulate.py --quick --out results/scratch/sim-quick
-```
+bash reproduce.sh check
+bash reproduce.sh figures
+bash reproduce.sh paper --dry-run
+~~~
 
-The simulator exercises the older controller pipeline with synthetic timings.
-The benchmark tables above use archived GPU measurements.
+`check` runs the tests and verifies the archive and benchmark data. `figures`
+recomputes throughput and accuracy and draws plots from the retained records.
+The batch plot uses scheduler heartbeats. The cost plot uses published fit and
+measurement summaries. The compact archive lacks the per-iteration data needed
+to refit the cost model and recreate the paper's instantaneous throughput
+curve. See the [figure-to-evidence mapping](docs/reproducibility.md#paper-evidence-map).
 
-### MIT Engaging native correctness, demo and GRPO smoke
+Each command writes a new directory under `results/scratch/reproduction/`.
+Use `--out PATH` to choose a new directory. The dry run prints the plan and
+estimated resources without opening a Slurm job.
 
-Run the commands from the repository root on an Engaging login node. Setup
-installs dependencies and model assets. The other commands submit GPU jobs.
+## Fresh native execution
 
-```bash
-bash scripts/prepare_inference.sh setup
-bash scripts/run_inference.sh validate --modes sparsespec_dense sparsespec_fixed
-bash scripts/run_inference.sh example --mode sparsespec_fixed --max-new-tokens 32
-SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo_smoke --backend fixed \
-  --score-share 7 --score-share-own-first 2
-```
+Use a provisioned Linux CUDA system or a Slurm GPU allocation with the pinned
+SparseSpec build and complete local Qwen weights. From an allocation or a
+supported standalone system, run:
 
-The [reproduction guide](docs/reproducibility.md) covers the pinned upstream
-revision and patches, H200 score-sharing plans, CPU analysis of the public
-archive, figure generation, and the full native validation workflow.
+~~~bash
+bash reproduce.sh smoke --model models/Qwen3-1.7B
+bash reproduce.sh grpo-smoke --model models/Qwen3-1.7B
+~~~
+
+The inference smoke exercises native generation and checks the output and weight
+handoff. The GRPO smoke runs two real optimization steps with synthetic rewards
+to test training, policy synchronization, and checkpointing.
+
+On MIT Engaging, prepare the [native dependencies and weights](docs/reproducibility.md#native-setup-and-validation)
+first. For Slurm submission, set `SLURM_ACCOUNT` to your billing account.
+
+~~~bash
+bash reproduce.sh smoke --submit --yes --account "$SLURM_ACCOUNT"
+bash reproduce.sh grpo-smoke --submit --yes --account "$SLURM_ACCOUNT"
+bash reproduce.sh paper --dry-run
+bash reproduce.sh paper --submit --yes --account "$SLURM_ACCOUNT" --out results/scratch/paper-rerun
+bash reproduce.sh paper-status --out results/scratch/paper-rerun
+~~~
+
+`paper` submits the H200 baseline, sharing and ablation configurations, paired
+replications, 8B runs, and mechanism and greedy checks. Submission records job
+IDs. `paper-status` reports any unfinished cells and produces analysis when all
+plans complete. The [reproduction guide](docs/reproducibility.md#fresh-paper-reruns)
+covers setup, resources, direct execution and separate reference/training runs.
+The [release checklist](docs/release_checklist.md) records the verification scope.
 
 ## Repository and evidence
 
 ```text
+reproduce.sh          CPU replay and opt-in native entry point
 docs/                 Experiment reports, preregistered decisions and runbooks
 patches/              Pinned SparseSpec and FlashInfer integration patches
 results/experiments/  Published L40S rollout and GRPO evidence

@@ -661,7 +661,9 @@ PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in ("opt_smoke", "opt_ablatio
 
 
 def plan_model(plan: str) -> str:
-    return PLAN_MODEL.get(plan) or os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    if plan in PLAN_MODEL:
+        return os.environ.get("SSRL_PAPER_MODEL_8B") or PLAN_MODEL[plan]
+    return os.environ.get("SSRL_PAPER_MODEL") or os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
 
 
 def plan_cap(plan: str, model: str) -> dict:

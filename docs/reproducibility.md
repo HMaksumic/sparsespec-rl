@@ -7,180 +7,141 @@ with equivalent tools. The CPU analysis avoids model downloads and Slurm jobs.
 
 ## Native setup and validation
 
-Two Engaging workflows share the same [SparseSpec revision](https://github.com/sspec-project/SparseSpec/tree/5c9616c9af109ecec0fdf193221d3f5be6f05922).
+Use Linux and the [pinned SparseSpec checkout](https://github.com/sspec-project/SparseSpec/tree/5c9616c9af109ecec0fdf193221d3f5be6f05922).
+Both Engaging workflows acquire upstream code directly, with different
+integration and environment needs.
 
-- **Inference API and GRPO.** Run `bash scripts/prepare_inference.sh setup`
-  on the login node. It prepares a Python 3.12 and CUDA 12.8 Conda environment,
-  SparseSpec and its submodules, the [inference dependencies](../requirements-inference.txt)
-  and Qwen3-1.7B assets. `SSRL_BASE` can point at an existing writable
-  setup directory. The GPU job builds missing native components. Setup applies
-  the [SparseSpec integration patch](../patches/sparsespec-integration.patch)
-  and the [cooperative-grid correction](../patches/flashinfer-cooperative-grid.patch)
-  to FlashInfer revision `fd1c44a4f76431e019f796ba561c786edf5e8e7f`.
-- **H200 throughput suite.** Run `bash scripts/engaging/setup.sh download`
-  on the login node, then `sbatch scripts/engaging/build.sbatch`. This workflow
-  uses the Engaging [package snapshot](../scripts/engaging/requirements.lock)
-  and the runner's Python scheduler, score-sharing and profiling hooks. Wait for
-  the build to finish before submitting a sweep. Review allocation and local
-  storage settings in [the site helper](../scripts/engaging/lib.sh).
+- **Inference API and GRPO smoke.** On the Engaging login node, run
+  `bash scripts/prepare_inference.sh setup`. This prepares Python 3.12, CUDA
+  12.8, PyTorch 2.8, [inference dependencies](../requirements-inference.txt),
+  SparseSpec and the Qwen3-1.7B checkpoint. The setup script applies the
+  [SparseSpec integration patch](../patches/sparsespec-integration.patch) and the
+  [cooperative-grid patch](../patches/flashinfer-cooperative-grid.patch) to
+  FlashInfer at `fd1c44a4f76431e019f796ba561c786edf5e8e7f`. Build the missing
+  native pieces in the allocation with `bash scripts/prepare_inference.sh build`,
+  or let the submitted Slurm launcher do so. Export `SSRL_BASE` to reuse a
+  prepared assets directory. Use a complete local Qwen3-1.7B checkpoint with
+  `--model`. Model downloads happen during setup.
+- **H200 throughput plans.** On the Engaging login node run
+  `bash scripts/engaging/setup.sh download`, then build with
+  `sbatch --account "$SLURM_ACCOUNT" scripts/engaging/build.sbatch` or
+  `bash scripts/engaging/setup.sh build` on a compatible allocated node.
+  This workflow uses Python 3.12, the Engaging CUDA 12.9.1 toolchain, PyTorch
+  2.8 with CUDA 12.8, and [the package snapshot](../scripts/engaging/requirements.lock).
+  It loads the research scheduler and runtime patches through the runner.
 
-The [inference handoff](inference-handoff.md) documents the resident API and
-correctness outputs. On Engaging, run the complete validation suite with
-`bash scripts/run_inference.sh validate --trace`. Check the Slurm exit status
-and `results/scratch/validate-JOBID/summary.json`. To use an already provisioned
-Linux CUDA system, activate the compatible environment and set `MODEL` to the
-local Qwen3-1.7B checkpoint directory. Run the following inside the GPU allocation.
+The native smoke paths target H200 or L40S hardware. Inside an allocation,
+activate the prepared inference environment before calling `reproduce.sh`.
+On a Slurm login node, use `--submit --yes --account "$SLURM_ACCOUNT"`.
+Smoke submission waits for a terminal result. Use `--gpu l40s` and
+`--partition` if appropriate for your allocation. A standalone Linux CUDA host
+needs the same patched native dependencies already installed.
 
-```bash
-python scripts/gpu_readiness.py
-python scripts/inference_tools.py example --model "$MODEL" \
-  --mode sparsespec_fixed --out results/scratch/demo
-python scripts/grpo_smoke.py --model "$MODEL" --backend fixed \
-  --score-share 7 --score-share-own-first 2 --out results/scratch/grpo-smoke
-```
+The [API handoff](inference-handoff.md) describes the resident inference and
+weight-loading contracts. The full backend validator is available through
+`bash scripts/run_inference.sh validate --trace` on Engaging. Outputs have a
+native validation summary and CLI logs.
 
-The two-step smoke uses a synthetic reward fixture and checks rollout collection,
-optimizer updates, policy synchronization and checkpoint publication. For the
-standalone inference demonstration and a selected-backend check through Slurm,
-see the [README](../README.md#mit-engaging-native-correctness-demo-and-grpo-smoke).
+## Fresh paper reruns
 
-## Re-run score sharing on MIT Engaging H200
+The paper launcher uses the actual H200 configurations from
+`scripts/engaging/runner.py`. Plan on one H200 SXM (141 GB VRAM), 200 GiB host
+memory and 16 CPU cores per sweep job. Slurm submission uses 90-minute sweep
+chunks plus a runner smoke job. Chunks can chain when work remains. A direct
+execution needs enough time for all assigned cells. Check available resources
+before starting. The smoke and full plans require different amounts of time.
 
-Use the throughput environment and a known good runner smoke allocation. The
-commands below submit real GPU jobs. Set `SMOKE_JOBID` to the job ID printed by
-the first command. Choose a new `--id` for a new run so earlier output stays intact.
+After building the throughput environment, prepare the DAPO and 8B assets on
+a node with network access. Keep the default Qwen3-1.7B as the prompt tokenizer.
 
-```bash
+~~~bash
 source env.sh
 python scripts/prep_dapo.py --out "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl"
-bash scripts/engaging/submit.sh smoke
-bash scripts/engaging/submit.sh opt_final --after "$SMOKE_JOBID" --parallel 1
-bash scripts/engaging/submit.sh opt_confirm --after "$SMOKE_JOBID" --parallel 1
-```
+hf download Qwen/Qwen3-8B
+bash reproduce.sh paper --dry-run
+~~~
 
-`opt_final` uses matched DAPO prompts and six arms, including the pool/graph
-arm without sharing. `opt_confirm` uses disjoint prompts and compares stock
-SparseSpec with two combined arms. Its primary analysis excludes blocks split
-across nodes. `opt_8b` and `opt_8b_confirm` compare sharing with stock settings
-on Qwen3-8B. See the [mechanism runbook](runbooks/2026-12-12-mechanism-jobs.md)
-for kernel traces, exactness, overlap and the reference sampler. Use the archived
-commits and per-cell settings below for historical reruns.
+On a Slurm login node, use the following commands with your own billing account.
+The last command returns a nonzero exit code with plan status while cells are
+pending or failed. After all cells finish, it generates the fresh analysis.
 
-## CPU analysis of archived results
+~~~bash
+bash reproduce.sh paper --submit --yes --account "$SLURM_ACCOUNT" --out results/scratch/paper-rerun
+bash reproduce.sh paper-status --out results/scratch/paper-rerun
+~~~
 
-```bash
-python -m zipfile -e results-2026-12.zip results/scratch/paper-evidence
-A=results/scratch/paper-evidence/results-2026-12
-M="$A/4-mechanism/mech_probe/20261213-0054/cells"
-python scripts/analyze_overlap.py "$M/overlap_seed0" --heldout "$M/overlap_seed1" \
-  --fig results/scratch/mechanism --json results/scratch/mechanism-overlap.json
-python -X utf8 scripts/exactness.py "$A/5-correctness/exact_b1/20261213-0055"
-```
+In an existing H200 allocation, run `bash reproduce.sh paper --yes` to execute
+the same plans serially and generate analysis at the end. A provisioned
+standalone H200 can take the direct path with a compatible `env.sh` and the
+same source checkout and memory limits. Use `--model` and `--model-8b` to
+override the model locations. For local model copies, keep the final directory
+name ending in `-1.7B` or `-8B` because the pinned upstream size table uses
+that suffix. The release records cached model revisions when available and a
+config hash for local copies. A model config hash identifies the config bytes.
 
-The greedy diagnostic returns a nonzero status for the strict bit-identical
-check. In the three sharing-only batch-1 arms, the archived result is zero token
-divergences and some differences in stopping at the cap. The graph and larger
-batch controls include token divergences. [Exactness result](reports/2026-12-13-mechanism-results.md)
+The job saves per-cell settings, raw metrics, Git and engine revisions, seeds,
+device provenance, and timing. The wrapper adds a DAPO digest, model references,
+software versions and a status record. Submission IDs in `run.json` establish
+queueing. Completed-cell counts in per-plan summaries establish completion.
+The archived revisions below identify the original runs. A fresh run measures
+different executions of the same plans and is expected to have run-to-run variation.
 
-The following standard-library check reads committed-token throughput directly
-from the successful cells in the ZIP. It reproduces the rounded sharing-only
-and confirmatory gains. The final comparison uses pairwise node matching
-against the pool/graph arm. The confirmations require each entire block to
-have completed on one node.
+The [mechanism runbook](runbooks/2026-12-12-mechanism-jobs.md) covers the
+independent Hugging Face reference and the optional overlap variants. The
+long L40S GRPO runs have their own [integration recipe](grpo-score-sharing.md).
 
-```bash
-python - <<'PY'
-import json
-from collections import defaultdict
-from pathlib import PurePosixPath
-from zipfile import ZipFile
+## Archived reproduction
 
-from scripts.analyze_opt import paired_ratio
+~~~bash
+bash reproduce.sh check
+bash reproduce.sh figures
+~~~
 
-plans = {
-    "opt_final": ("gp", ("gp_s4", "gp_s7")),
-    "opt_confirm": ("base", ("gp_s4", "gp_s7")),
-    "opt_8b_confirm": ("base", ("s4",)),
-}
-blocks = defaultdict(lambda: defaultdict(dict))
-with ZipFile("results-2026-12.zip") as archive:
-    for name in archive.namelist():
-        path = PurePosixPath(name)
-        if len(path.parts) != 7 or path.name != "result.json":
-            continue
-        plan = path.parts[2]
-        if plan not in plans:
-            continue
-        row = json.loads(archive.read(name))
-        if row["status"] == "ok":
-            block, arm = path.parent.name.split("_", 1)
-            blocks[plan][block][arm] = (
-                row["meta"]["slurm_node"], row["hook_summary"]["committed_tok_s"]
-            )
+The archived workflow verifies SHA-256 for the three original bundles. It checks
+the cell configurations, run counts and models, and reads committed-token and
+wall-time counters from the compact H200 archive. The same-node Table 1 means
+are unpaired. Sharing-only confidence intervals use t intervals over arithmetic
+within-block ratios, with each pair on the same node. The confirmatory
+intervals use the geometric/log-ratio calculation on whole single-node blocks.
+The verifier allows 0.08 percentage point for rounded paired statistics.
+The sharing/groups-of-2 upper endpoint is 12.6% after rounding archived
+counters, compared with the paper's 12.5%. A larger deviation fails the check
+and is recorded in the output summary. The check also recomputes the
+matched-concurrency GRPO rates using total tokens divided by total rollout time.
 
-for plan, (baseline, methods) in plans.items():
-    for method in methods:
-        pairs = []
-        for arms in blocks[plan].values():
-            if method not in arms or baseline not in arms:
-                continue
-            scope = (arms[method], arms[baseline]) if plan == "opt_final" else arms.values()
-            if len({node for node, _ in scope}) == 1:
-                pairs.append((arms[method][1], arms[baseline][1]))
-        result = paired_ratio(pairs)
-        print(f"{plan} {method} vs {baseline}: {result['gain']:+.1%}, n={result['n']}")
-PY
-```
+The compact archive contains scored request records and selected raw token
+outputs. It preserves scheduler heartbeats but omits high-frequency iteration
+counters and most full generated texts. The replay redraws the paper's
+verification model using the published fit and final measurement summaries.
+To refit from raw data or regenerate instantaneous committed-token throughput,
+use the full logs from the original runs or a fresh execution. This limitation
+does not affect the replay of archived headline throughput and accuracy.
 
-The ZIP has compact `result.json` files, logs, per-request scored answers,
-selected raw token outputs, and probe traces. It omits `iterations.jsonl` and
-most full generated-token payloads. The exact phase breakdown, iteration-cost
-fit, and original rollout-figure build require the full run directories from
-the experiment owners or an equivalent rerun. The published
-[figures and plotted values](reports/figures/rollout-opt) and
-[kernel and overlap summaries](reports/figures/mech) are tracked. To redraw the
-three earlier rollout figures from the archived measurements and published fit
-and accuracy values, use the following command after extracting the ZIP.
+### Paper evidence map
 
-```bash
-python -X utf8 - <<'PY'
-import json
-from pathlib import Path
+The output summary records exact ZIP member paths, methods' pairing blocks,
+checked configurations and source revisions. See the run table below for the
+recorded historical SHAs.
 
-from scripts.make_report import collect, fig_cost, fig_quality, fig_throughput
+| Paper item | Inputs | Release output and analysis |
+| --- | --- | --- |
+| Figure 1 | [Paper schematic](final-paper.pdf) and [score-sharing implementation](../src/sparsespec_rl/optim.py) | Schematic in the paper |
+| Figure 2 and Table 1 | `opt_final/20261211-1215` successful cell summaries and `requests_meta.jsonl` | `rollout-time.png`, `accuracy.png`, `throughput-and-accuracy.csv` and paired bootstrap using [analyze_quality.py](../scripts/analyze_quality.py) |
+| Figure 3 | `opt_final` rep1 stock and groups-of-4 successful attempt logs | `batch-timeline.png`, active and completed requests from timestamped heartbeats. The per-iteration committed-token curve requires full logs |
+| Figure 4 | [Published final means](reports/2026-12-12-opt-final-results.md#cost-model-all-predictions-hold), [pre-registered fit](reports/figures/rollout-opt/numbers.json) and [dense kernel fit](reports/figures/mech/kernels.json) | `verification-cost.png`, redrawn from those summaries |
+| Figure 5 | [L40S three-arm histories](../results/experiments/2026-12-13-grpo-50-three-way/analysis.md), including per-step reward, tokens and rollout seconds | `grpo-training.png` and the matched-rate calculation |
+| Confirmations and 8B | `opt_confirm`, `opt_8b`, and `opt_8b_confirm` cell summaries | `summary.json` with eligible blocks and per-arm statistics |
+| Greedy and independent reference checks | `5-correctness/` token outputs and reference summaries in the ZIP | [Exactness and sampling reports](reports/2026-12-12-opt-final-results.md#quality) |
 
-root = Path('results/scratch/paper-evidence/results-2026-12/2-optimizations-qwen3-1.7b')
-out = Path('results/scratch/archived-rollout-figures')
-out.mkdir(parents=True, exist_ok=True)
-numbers = json.loads(Path('docs/reports/figures/rollout-opt/numbers.json').read_text())
-runs = [root / 'opt_ablation/20261210-2138', root / 'opt_system/20261210-2139']
-cells = [cell for cell in collect(runs, set(numbers['excluded'])) if cell['config'] != 'dense']
-fig_throughput(cells, out / 'throughput.png', numbers['arms']['base']['tok_s'][0])
-cost = numbers['cost']
-points = [(point['score_layers'], point['ns_per_verify_kv']) for point in cost['points']]
-fig_cost(points, cost['dense_ns_per_kv'][0], cost['fit'], out / 'verify_cost.png')
-quality = {arm: values for arm, values in numbers['quality'].items() if arm != 'base'}
-fig_quality(quality, out / 'quality.png')
-PY
-```
-
-With the full Engaging run directories pulled into `results/remote/engaging`,
-the following analysis uses real measurements. The plotting invocation rebuilds
-the earlier rollout-optimization report figures. See the paper for its final
-figures and the [opt_final report](reports/2026-12-12-opt-final-results.md) for
-the final cost and quality settings.
-
-```bash
-E=results/remote/engaging
-python scripts/analyze_opt.py "$E/results/opt_final/20261211-1215"
-python scripts/analyze_cost.py "$E/results/opt_final/20261211-1215"
-python scripts/analyze_quality.py "$E/results/opt_final/20261211-1215" \
-  --gt "$E/data/dapo_gt_seed0_1.json"
-python scripts/make_report.py --out results/scratch/rollout-figures \
-  --runs "$E/results/opt_ablation/20261210-2138" "$E/results/opt_system/20261210-2139" \
-  --dense-runs "$E/results/controller_v2/20261201-v2" --gt "$E/data/dapo_gt_seed0_1.json" \
-  --exclude opt_system/20261210-2139/rep2_base opt_system/20261210-2139/rep3_full_s4
-```
+The [archive verifier](../tools/verify_release.py) implements the replay.
+For the original raw-data analysis, run `scripts/analyze_opt.py`,
+`scripts/analyze_cost.py`, `scripts/analyze_quality.py`, or
+`scripts/make_report.py --help` with the full Engaging run directories. For an
+archived greedy diagnostic, extract the ZIP with `python -m zipfile -e` and
+run `python -X utf8 scripts/exactness.py RUN_DIRECTORY --report OUTPUT_JSON`
+on the `exact_b1/20261213-0055` run. Its strict bit-identity test records
+length-cap and token divergences separately and returns a nonzero status when
+identity fails.
 
 ## GRPO
 
