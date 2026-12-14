@@ -23,9 +23,9 @@ GRPO runs supply reward/optimization sanity checks; frozen rollout experiments
 remain the source of efficiency metrics. The report's dense-versus-speculative
 accuracy gap is now resolved (docs/reports/2026-12-12-opt-final-results.md): an
 independent Hugging Face sampler at T=1 scores 61.7%, matching the speculative
-arms (S3R +0.8 points, groups of 4 +0.3), and token-level surprisal checks show
-the speculative outputs distributed as the model's own. The fault is SparseSpec's
-ordinary decoding path (kv_cache=full), which these GRPO dense runs do not use:
+arms (S3R +0.8 points, groups of 4 +0.3), and token-level checks found speculative outputs consistent with independent
+sampling under the tested conditions. The discrepancy appeared in SparseSpec's
+ordinary full-cache decoding path. The synchronous GRPO dense path is different:
 with async_cpu=false they decode densely in the pillar cache, a path that has not
 been checked against an independent sampler. Training rewards from one seed per
 arm still do not establish equal sampling distributions.

@@ -1,4 +1,4 @@
-# pip freeze --exclude-editable of /home/hamzamak/envs/ssrl on login008, 2026-11-26T17:55:13Z
+# pip freeze --exclude-editable on login008, 2026-11-26T17:55:13Z
 # SparseSpec 5c9616c9af109ecec0fdf193221d3f5be6f05922; editables: SparseSpec, its vllm + flashinfer forks, this repo
 agent-detector==2.0.0
 aiohappyeyeballs==2.7.1

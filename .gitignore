@@ -1,15 +1,43 @@
-.DS_Store
+# Python and build outputs
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
 .pytest_cache/
-logs/
-results/scratch/
-env.sh
-.conda-sparsespec/
+.mypy_cache/
+.ruff_cache/
+.coverage
+/build/
+/dist/
+/.venv/
+/.conda-sparsespec/
+
+# Local environment, caches, and model assets
+.DS_Store
 .cache/
-models/
-third_party/
-.inference-setup.lock
-.docs
+/models/
+/data/
+/third_party/
+/.inference-setup.lock
+/.docs
+env.sh
+.env
+.env.*
+!.env.example
+!.env.template
+.ssh/
+*.key
+*.pem
+*.safetensors
+
+# Local runs and scheduler output
+logs/
+slurm-*.out
+/results/scratch/
+/results/remote/
+/checkpoints/
+
+# LaTeX intermediates
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz

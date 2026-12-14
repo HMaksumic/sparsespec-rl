@@ -1215,7 +1215,7 @@ def fingerprint_from_freeze(freeze: str, sparsespec_commit: str) -> str:
 
     pip writes an editable git submodule's `&subdirectory=` relative to a host-dependent
     directory: `../../../3rdparty/vllm` on the login node but
-    `../../../../../../../../../home/hamzamak/src/SparseSpec/3rdparty/vllm` in a job, for the same
+    `../../../../../../../../../home/example/src/SparseSpec/3rdparty/vllm` in a job, for the same
     install. The URL and commit before it identify the package, so the suffix is dropped.
     """
     lines = sorted(re.sub(r"&subdirectory=\S*", "", line) for line in freeze.splitlines()

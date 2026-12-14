@@ -156,7 +156,7 @@ write_constraints() {  # torch/transformers pins, plus every version in requirem
 stage_lock() {  # freeze the working environment (after a passing smoke) so it can't drift
   activate_env
   python -m pip check || die "pip check reports conflicts; fix them before locking"
-  { echo "# pip freeze --exclude-editable of $ENV_PREFIX on $(hostname), $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  { echo "# pip freeze --exclude-editable on $(hostname), $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "# SparseSpec $(git -C "$SPARSESPEC_DIR" rev-parse HEAD); editables: SparseSpec, its vllm + flashinfer forks, this repo"
     python -m pip freeze --exclude-editable | grep -v '^#'
   } > "$LOCKFILE"
