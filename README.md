@@ -36,7 +36,7 @@ and the controller remains available for earlier benchmarks and adaptive GRPO. [
 ## Measured results
 
 The throughput metric is committed output tokens per wall second. The H200
-benchmarks use DAPO prompts at temperature 1, a 16,384-token response cap,
+benchmarks use DAPO prompts at temperature 1, a 16,384-token prompt-plus-output cap,
 batch capacity 256, six draft tokens, a 5% sparse budget and a 192-token KV floor.
 Combined arms also enable the larger KV pool and finer CUDA graph buckets.
 
@@ -44,18 +44,22 @@ Combined arms also enable the larger KV pool and finer CUDA graph buckets.
 | --- | --- | --- |
 | Qwen3-1.7B, four same-node pairs | Sharing in groups of 4 or 7, each against the same pool/graph configuration without sharing | **13.3%** (95% CI 9.7–16.9%) and **17.7%** (14.2–21.3%) |
 | Qwen3-1.7B, initial comparison, unpaired on one node | Pool + graphs + groups of 4 or 7 vs stock SparseSpec | **18.6%** (13.3–24.1%) and **23.3%** (20.4–26.3%) |
-| Qwen3-1.7B, held-out prompts, four same-node pairs | Pool + graphs + groups of 4 or 7 vs stock SparseSpec | **20.2%** (15.6–24.9%) and **25.8%** (24.0–27.6%) |
+| Qwen3-1.7B, confirmatory prompt draw, four same-node pairs | Pool + graphs + groups of 4 or 7 vs stock SparseSpec | **20.2%** (15.6–24.9%) and **25.8%** (24.0–27.6%) |
 | Qwen3-8B, initial comparison, three blocks | Groups of 4 with stock pool and graphs vs stock SparseSpec | **10.7%** mean gain (one same-node pair) |
-| Qwen3-8B, held-out prompts, three same-node pairs | Groups of 4 with stock pool and graphs vs stock SparseSpec | **11.4%** (6.9–16.2%) |
+| Qwen3-8B, confirmatory prompt draw, three same-node pairs | Groups of 4 with stock pool and graphs vs stock SparseSpec | **11.4%** (6.9–16.2%) |
 
 [Initial 1.7B study](docs/reports/2026-12-12-opt-final-results.md) ·
 [Node-paired replication](docs/reports/2026-12-13-opt-confirm-results.md) ·
 [8B study and replication](docs/reports/2026-12-13-opt-8b-results.md)
 
+Both confirmations use a separately seeded draw of 64 DAPO problems. Each
+draw contains 63 new problems and one problem shared with its original
+comparison. The throughput measurements cover all 64. [Paper verification audit](docs/paper_verification_audit.md)
+
 The baseline is stock SparseSpec configured for S³R's workload. It omits
 S³R's KV-aware admission scheduler. The graph ablation reduced padding but
-had little effect on throughput by itself. The 8B gain was predicted at 9.5%
-before its throughput was read. [Final paper, §§3.2 and 3.6](docs/final-paper.pdf)
+had little effect on throughput by itself. The recorded 8B prediction was 9.5%.
+The Git record preserves the prediction and the authors' account of when they inspected throughput. [Final paper, §§3.2 and 3.6](docs/final-paper.pdf)
 
 The six-scoring-layer configuration measured 32.5 ns per verify-KV token,
 against an out-of-sample prediction of 32.4 ns. Kernel traces put score and
@@ -177,4 +181,4 @@ This project builds on [SparseSpec](https://github.com/sspec-project/SparseSpec)
 uses rollout settings from [S³R](https://arxiv.org/html/2610.13202v2#A3.SS2),
 and uses [GRPO](https://arxiv.org/abs/2402.03300) with
 [DAPO math data](https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k).
-See the [repository license](LICENSE) and [third-party evidence notices](results/experiments/2026-12-11-l40s/THIRD_PARTY_NOTICES.md).
+See the [repository license](LICENSE) and [third-party code and evidence notices](docs/third_party_notices.md).

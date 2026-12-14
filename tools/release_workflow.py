@@ -135,14 +135,20 @@ def prepare_paper_inputs(model, model_8b, data, out):
 
 
 def paper_results(out, report):
+    from scripts.engaging.runner import PLANS
+
     require((out / "ground-truth.json").is_file(), f"{out} does not contain prepared paper inputs")
     summary = {}
     for plan in PAPER_PLANS:
         path = out / plan / "summary.json"
         results = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        complete = bool(results and results["done"] == results["n_cells"] and not results["halted"])
-        summary[plan] = dict(complete=complete, source=str(path.relative_to(out)),
-                             **{key: results.get(key) for key in ("done", "n_cells", "failed", "pending", "halted")})
+        expected = len(PLANS[plan]())
+        complete = (results.get("plan") == plan and results.get("done") == results.get("n_cells") == expected
+                    and all(results.get(key) == 0 for key in ("failed", "pending", "running"))
+                    and "halted" in results and not results["halted"])
+        summary[plan] = dict(complete=complete, source=str(path.relative_to(out)), expected_cells=expected,
+                             **{key: results.get(key) for key in
+                                ("plan", "done", "n_cells", "failed", "pending", "running", "halted")})
     dump(report / "plan-status.json", summary)
     require(all(entry["complete"] for entry in summary.values()),
             f"Paper jobs are incomplete or failed. See {report / 'plan-status.json'} and per-plan logs.")

@@ -106,10 +106,15 @@ are unpaired. Sharing-only confidence intervals use t intervals over arithmetic
 within-block ratios, with each pair on the same node. The confirmatory
 intervals use the geometric/log-ratio calculation on whole single-node blocks.
 The verifier allows 0.08 percentage point for rounded paired statistics.
-The sharing/groups-of-2 upper endpoint is 12.6% after rounding archived
-counters, compared with the paper's 12.5%. A larger deviation fails the check
-and is recorded in the output summary. The check also recomputes the
+The sharing/groups-of-2 upper endpoint recomputes to 12.5666%, which
+rounds to 12.6%. The paper reports 12.5%. The original cause of the discrepancy
+is unresolved. A deviation beyond the tolerance fails the check and is
+recorded in the output summary. The check also recomputes the
 matched-concurrency GRPO rates using total tokens divided by total rollout time.
+The replay reports the DAPO problem-ID intersection for both confirmations.
+Each separately seeded confirmation contains 63 new problems and one problem
+shared with its original comparison. See the [independent paper audit](paper_verification_audit.md)
+for the accuracy sensitivity analysis and [release verdict](final_pre_push_audit.md).
 
 The compact archive contains scored request records and selected raw token
 outputs. It preserves scheduler heartbeats but omits high-frequency iteration
@@ -132,7 +137,7 @@ recorded historical SHAs.
 | Figure 3 | `opt_final` rep1 stock and groups-of-4 successful attempt logs | `batch-timeline.png`, active and completed requests from timestamped heartbeats. The per-iteration committed-token curve requires full logs |
 | Figure 4 | [Published final means](reports/2026-12-12-opt-final-results.md#cost-model-all-predictions-hold), [pre-registered fit](reports/figures/rollout-opt/numbers.json) and [dense kernel fit](reports/figures/mech/kernels.json) | `verification-cost.png`, redrawn from those summaries |
 | Figure 5 | [L40S three-arm histories](../results/experiments/2026-12-13-grpo-50-three-way/analysis.md), including per-step reward, tokens and rollout seconds | `grpo-training.png` and the matched-rate calculation |
-| Confirmations and 8B | `opt_confirm`, `opt_8b`, and `opt_8b_confirm` cell summaries | `summary.json` with eligible blocks and per-arm statistics |
+| Confirmations and 8B | `opt_confirm`, `opt_8b`, and `opt_8b_confirm` cell summaries and scored request records | `summary.json` with eligible blocks, per-arm statistics, and the DAPO prompt overlap |
 | Greedy and independent reference checks | `5-correctness/` token outputs and reference summaries in the ZIP | [Exactness and sampling reports](reports/2026-12-12-opt-final-results.md#quality) |
 
 The [archive verifier](../tools/verify_release.py) implements the replay.
@@ -194,8 +199,9 @@ snapshots below all record clean checkouts and upstream SparseSpec
 | `mech_probe` | `20261213-0054` | `3a390ef05093659d007d7199a9a8eb38a8e4725e`, `bb1a44002960a17847a9c459d9eb5acc8733b774` |
 | `exact_b1` | `20261213-0055` | `bb1a44002960a17847a9c459d9eb5acc8733b774` |
 
-The preregistrations identify the analysis protocol and commits that predate
-measurement. [Final throughput predictions](decisions/2026-12-11-opt-final-predictions.md) ·
+The decision records identify analysis protocols and predictions. See the
+[provenance timeline](paper_verification_audit.md#protocol-timing) for the
+ordering of commits and available measurements. [Final throughput predictions](decisions/2026-12-11-opt-final-predictions.md) ·
 [Replication and mechanism predictions](decisions/2026-12-12-mechanism-predictions.md)
 
 For GRPO, use each arm's published `steps.run.json` and the source and job

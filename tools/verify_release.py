@@ -134,13 +134,17 @@ def cells_for(archive, plan):
     return blocks
 
 
+def request_source(cell):
+    directory = cell["source"].removesuffix("/result.json")
+    return f"{directory}/attempt{cell['attempt']}/requests_meta.jsonl"
+
+
 def scoring(archive, blocks):
     by_arm = defaultdict(list)
     sources = []
     for arms in blocks.values():
         for arm, cell in arms.items():
-            raw = cell["source"].removesuffix("/result.json")
-            source = f"{raw}/attempt{cell['attempt']}/requests_meta.jsonl"
+            source = request_source(cell)
             sources.append(source)
             examples = lines(archive.read(source))
             require(len(examples) == 512 and len({entry["id"] for entry in examples}) == 512,
@@ -163,6 +167,17 @@ def scoring(archive, blocks):
               "vs_base": paired_bootstrap(data, by_arm["base"], lambda row: int(row["correct"]))}
         for arm, data in by_arm.items()
     }, sources
+
+
+def stock_problem_ids(archive, blocks):
+    problem_ids = set()
+    for arms in blocks.values():
+        rows = lines(archive.read(request_source(arms["base"])))
+        current_ids = {row["problem"]["id"] for row in rows if row["problem"] is not None}
+        require(len(current_ids) == 64 and (not problem_ids or current_ids == problem_ids),
+                "Stock blocks must reuse the same 64 DAPO problem IDs within each plan")
+        problem_ids = current_ids
+    return problem_ids
 
 
 def timeline(archive, block):
@@ -210,6 +225,12 @@ def cost_summary():
 
 def check_paper(archive):
     blocks = {plan: cells_for(archive, plan) for plan in PLANS}
+    prompt_overlap = {}
+    for initial, confirm in (("opt_final", "opt_confirm"), ("opt_8b", "opt_8b_confirm")):
+        original = stock_problem_ids(archive, blocks[initial])
+        replication = stock_problem_ids(archive, blocks[confirm])
+        prompt_overlap[confirm] = dict(initial=initial, new=len(replication - original),
+                                       shared=sorted(original & replication))
     differences = []
     paired = []
     for plan, arm, base, count, gain, lo, hi in PAPER_PAIRED:
@@ -266,7 +287,8 @@ def check_paper(archive):
         if abs(grpo[arm]["matched_tok_s"] - expected) > 0.51:
             differences.append(f"{arm}: matched GRPO throughput differs from the paper ({expected} tok/s)")
     return dict(blocks=blocks, paired=paired, table_1=table, initial_8b_mean_gain=mean_8b,
-                accuracy_sources=accuracy_sources, scheduler_timeline=timeline(archive, final["rep1"]),
+                accuracy_sources=accuracy_sources, prompt_overlap=prompt_overlap,
+                scheduler_timeline=timeline(archive, final["rep1"]),
                 verification_cost=cost_summary(), grpo=grpo, discrepancies=differences)
 
 
@@ -346,6 +368,9 @@ def main():
         for row in report["paired"]:
             print(f"{row['plan']} {row['arm']} vs {row['baseline']}: {row['gain']:+.1%} "
                   f"[{row['lo']:+.1%}, {row['hi']:+.1%}], n={row['n']}")
+        for plan, overlap in report["prompt_overlap"].items():
+            print(f"{plan}: {overlap['new']} new and {len(overlap['shared'])} shared DAPO problems "
+                  f"relative to {overlap['initial']}")
         print(f"Verified archived evidence. Outputs: {args.out}")
         return 0
     except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
