@@ -13,3 +13,5 @@ models/
 third_party/
 .inference-setup.lock
 .docs
+
+/results/reproduced-headlines/
