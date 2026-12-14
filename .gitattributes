@@ -1,0 +1,4 @@
+# Bash, Slurm and patch tools require LF line endings.
+*.sh text eol=lf
+*.sbatch text eol=lf
+*.patch text eol=lf

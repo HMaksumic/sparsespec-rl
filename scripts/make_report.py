@@ -132,11 +132,14 @@ def fig_throughput(cells, out: Path, base_mean: float):
     plt.close(fig)
 
 
-def fig_cost(cost_points, dense_ns, fit, out: Path):
+def fig_cost(cost_points, dense_ns, fit, out: Path, *,
+             point_label="measured (one run each)", stock_reference=None):
     fig, ax = plt.subplots(figsize=(6.4, 3.8))
     xs = np.array([p[0] for p in cost_points])
     ys = np.array([p[1] for p in cost_points])
-    ax.scatter(xs, ys, s=40, color=ACCENT, edgecolor="white", linewidth=1.5, zorder=3, label="measured (one run each)")
+    ax.scatter(xs, ys, s=40, color=ACCENT, edgecolor="white", linewidth=1.5, zorder=3, label=point_label)
+    if stock_reference is not None:
+        ax.scatter(*stock_reference, facecolors="none", edgecolors=INK, label="Stock SparseSpec", zorder=3)
     x = np.linspace(0, NUM_LAYERS, 50)
     ax.plot(x, fit["a"] + fit["b"] * x, color=INK2, linewidth=1.5, zorder=2,
             label=f"fit: {fit['a']:.1f} + {fit['b']:.2f} x layers  ns")

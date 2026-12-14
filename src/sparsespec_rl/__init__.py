@@ -1,4 +1,4 @@
-"""Adaptive sparse self-speculative decoding for efficient RL rollouts."""
+"""Sparse self-speculative decoding and score sharing for RL rollouts."""
 
 from .types import DENSE, Budget, Decision, RoundResult, WorkloadState
 

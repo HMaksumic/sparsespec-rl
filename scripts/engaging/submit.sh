@@ -7,6 +7,7 @@
 #
 #   --after JOBID   start only after that smoke job succeeds (afterok; failed smoke cancels them)
 #   --parallel N    chunks running at once (default 3); each chunk resubmits until the plan is done
+#   --out PATH     override the plan directory, including for smoke
 #   --id NAME       output directory results/<plan>/NAME (default: date); reuse it to resume, or to
 #                   add chunks on another --partition to the same sweep (cells are claimed, not split)
 #   --partition P   override the script's partition, e.g. mit_preemptable (restartable jobs only:
@@ -18,7 +19,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/engaging/lib.sh
 [ -z "${SLURM_JOB_ID:-}" ] || { echo "run submit.sh on a login node, not inside a job"; exit 2; }
 PLAN=${1:?usage: submit.sh smoke|sweep_fixed [options]}; shift
-AFTER="" PARALLEL=3 TIME="" ID="" CHAIN=12 PARTITION=""
+AFTER="" PARALLEL=3 TIME="" ID="" CHAIN=12 PARTITION="" OUT=""
 while [ $# -gt 0 ]; do
   case $1 in
     --partition) PARTITION=$2; shift 2 ;;
@@ -26,6 +27,7 @@ while [ $# -gt 0 ]; do
     --parallel) PARALLEL=$2; shift 2 ;;
     --time) TIME=$2; shift 2 ;;
     --id) ID=$2; shift 2 ;;
+    --out) OUT=$2; shift 2 ;;
     --chain) CHAIN=$2; shift 2 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
@@ -36,11 +38,15 @@ if [ "$PLAN" != smoke ]; then export SSRL_SXM_ONLY=1; fi  # matched throughput: 
 echo "==== dry run: $PLAN"
 python scripts/engaging/runner.py check --plan "$PLAN" || { echo "dry run failed: nothing submitted"; exit 1; }
 EXCL=$(ssrl_exclude_list)
+account=()
+if [[ -n "${SSRL_SBATCH_ACCOUNT:-}" ]]; then account+=(--account="$SSRL_SBATCH_ACCOUNT"); fi
+# SSRL_OUT is inherited by smoke and by any continuation jobs.
+if [[ -n "$OUT" ]]; then export SSRL_OUT="$OUT"; fi
 echo "excluding: $EXCL"
 
 case $PLAN in
   smoke)
-    id=$(sbatch --parsable --exclude="$EXCL" ${PARTITION:+--partition="$PARTITION"} ${PARTITION:+--requeue} \
+    id=$(sbatch "${account[@]}" --parsable --exclude="$EXCL" ${PARTITION:+--partition="$PARTITION"} ${PARTITION:+--requeue} \
       --export=ALL,SSRL_RESUBMITS_LEFT=3,SSRL_CHAIN_LEFT=2,SSRL_PARALLEL=1 scripts/engaging/smoke.sbatch)
     echo "submitted smoke: $id${PARTITION:+ on $PARTITION}   (log: logs/ssrl-smoke-$id.out)"
     ;;
@@ -49,14 +55,15 @@ case $PLAN in
       echo "no passing smoke for this environment: submit one and pass --after <its job id>"; exit 1
     fi
     ID=${ID:-$(date +%Y%m%d-%H%M)}
-    OUT="results/$PLAN/$ID"
+    OUT="${OUT:-results/$PLAN/$ID}"
+    export SSRL_OUT="$OUT"
     NAME="ssrl-${PLAN//_/-}-$ID"; [ "$PLAN" = sweep_fixed ] && NAME="ssrl-sweep-$ID"  # sweep keeps its old name
     mkdir -p "$OUT"
     for _ in $(seq 1 "$PARALLEL"); do
-      id=$(sbatch --parsable --job-name="$NAME" --exclude="$EXCL" ${TIME:+--time="$TIME"} \
+      id=$(sbatch "${account[@]}" --parsable --job-name="$NAME" --exclude="$EXCL" ${TIME:+--time="$TIME"} \
         ${PARTITION:+--partition="$PARTITION"} ${PARTITION:+--requeue} \
         ${AFTER:+--dependency=afterok:$AFTER} \
-        --export=ALL,SSRL_PLAN="$PLAN",SSRL_OUT="$OUT",SSRL_PARALLEL="$PARALLEL",SSRL_CHAIN_LEFT="$CHAIN",SSRL_RESUBMITS_LEFT=3,SSRL_SXM_ONLY=1 \
+        --export=ALL,SSRL_PLAN="$PLAN",SSRL_PARALLEL="$PARALLEL",SSRL_CHAIN_LEFT="$CHAIN",SSRL_RESUBMITS_LEFT=3,SSRL_SXM_ONLY=1 \
         scripts/engaging/sweep_fixed.sbatch)
       echo "submitted $PLAN chunk: $id   (log: logs/$NAME-$id.out)"
     done

@@ -661,7 +661,9 @@ PLAN_MAX_BATCH: dict[str, int] = {p: B_LARGE for p in ("opt_smoke", "opt_ablatio
 
 
 def plan_model(plan: str) -> str:
-    return PLAN_MODEL.get(plan) or os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
+    if plan in PLAN_MODEL:
+        return os.environ.get("SSRL_PAPER_MODEL_8B") or PLAN_MODEL[plan]
+    return os.environ.get("SSRL_PAPER_MODEL") or os.environ.get("SSRL_MODEL", "Qwen/Qwen3-1.7B")
 
 
 def plan_cap(plan: str, model: str) -> dict:
@@ -1215,7 +1217,7 @@ def fingerprint_from_freeze(freeze: str, sparsespec_commit: str) -> str:
 
     pip writes an editable git submodule's `&subdirectory=` relative to a host-dependent
     directory: `../../../3rdparty/vllm` on the login node but
-    `../../../../../../../../../home/hamzamak/src/SparseSpec/3rdparty/vllm` in a job, for the same
+    `../../../../../../../../../home/example/src/SparseSpec/3rdparty/vllm` in a job, for the same
     install. The URL and commit before it identify the package, so the suffix is dropped.
     """
     lines = sorted(re.sub(r"&subdirectory=\S*", "", line) for line in freeze.splitlines()

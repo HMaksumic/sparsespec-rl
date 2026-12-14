@@ -74,7 +74,9 @@ ssrl_sbatch() {  # sbatch without this job's SLURM_*/SBATCH_* variables leaking 
 ssrl_resubmit() {  # ssrl_resubmit VAR=value...  -> submits this job script again, prints the new job id
   local limit; limit=$(squeue -h -j "$SLURM_JOB_ID" -o %l 2>/dev/null)
   local exports="ALL"; local kv; for kv in "$@"; do exports+=",$kv"; done
-  ssrl_sbatch --parsable --job-name="$SLURM_JOB_NAME" --partition="$SLURM_JOB_PARTITION" \
+  local account=()
+  if [[ -n "${SSRL_SBATCH_ACCOUNT:-}" ]]; then account+=(--account="$SSRL_SBATCH_ACCOUNT"); fi
+  ssrl_sbatch "${account[@]}" --parsable --job-name="$SLURM_JOB_NAME" --partition="$SLURM_JOB_PARTITION" \
     ${limit:+--time="$limit"} --exclude="$(ssrl_exclude_list)" --export="$exports" \
     "$SSRL_SELF" "${SSRL_ARGV[@]}"
 }

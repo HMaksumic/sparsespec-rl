@@ -1,4 +1,9 @@
-# Frozen rollout experiment for the paper
+# Historical L40S frozen-rollout protocol
+
+This protocol documents the controller-era L40S study. See the
+final paper for the separate H200 score-sharing evaluation,
+and the [L40S evidence](../results/experiments/2026-12-11-l40s/README.md) for
+completed runs and the checkpoint-loader limitations.
 
 This is separate from GRPO training: it loads one BF16 inference model at a time,
 without an actor, gradients, reference policy or optimizer. It compares same-engine
@@ -137,20 +142,19 @@ controller/state measurements, small text examples, and HTML/plots when matplotl
 is available. It excludes model weights, generated seed-token bundles, worker
 logs and raw per-iteration traces; those remain on the server.
 
-On the Mac:
+On your local machine, set `ENGAGING_LOGIN` to your own SSH host or alias.
 
 ```bash
 mkdir -p "$HOME/Downloads/sparsespec-rollouts"
-scp jesusca@orcd-login.mit.edu:~/sparsespec-rl/results/scratch/rollouts-paper-l40s/metrics.tar.gz \
+scp "$ENGAGING_LOGIN:~/sparsespec-rl/results/scratch/rollouts-paper-l40s/metrics.tar.gz" \
   "$HOME/Downloads/sparsespec-rollouts/"
 tar -xzf "$HOME/Downloads/sparsespec-rollouts/metrics.tar.gz" \
   -C "$HOME/Downloads/sparsespec-rollouts"
 ```
 
-To regenerate plots/HTML locally from that small archive without models or CUDA:
+To regenerate plots and HTML locally, run the following from the repository root.
 
 ```bash
-cd /Users/jesuscaraball0/code/school_code/65940/sparsespec-rl
 uv run --no-project --with 'matplotlib>=3.9,<4' python scripts/rollout_experiment.py \
   --report-only --out "$HOME/Downloads/sparsespec-rollouts"
 ```

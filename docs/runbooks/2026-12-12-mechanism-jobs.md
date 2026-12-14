@@ -1,6 +1,8 @@
 # Runbook: mechanism experiments (2026-12-12)
 
-These jobs make the paper's claims checkable. The predictions are fixed in
+This dated runbook records the commands and preregistered sequence for the
+mechanism experiments. See the [completed results](../reports/2026-12-13-mechanism-results.md)
+and [current setup](../reproducibility.md) before rerunning. The predictions are fixed in
 docs/decisions/2026-12-12-mechanism-predictions.md. Read them before looking at any result.
 
 | Plan | What it shows | Cells | GPU time (est.) |
@@ -28,8 +30,7 @@ Probe cells (`overlap_*`, `kern_*`, `smoke_*`) run slower than plain runs. Never
 ## 1. Push the code (locally)
 
 ```bash
-cd ~/Documents/git/sparsespec-rl
-python3 -m pytest -q tests          # 176 passed, 3 skipped expected
+python3 -m pytest -q tests          # Run from the local repository root.
 bash scripts/engaging/push.sh
 ```
 

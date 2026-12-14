@@ -41,13 +41,12 @@ temporaries, not a claim of eliminating the whole response-vocabulary tensor.
 The same probe must pass the headroom criterion before recommending long runs;
 successful execution with a failed margin check is not a memory-safety pass.
 
-After syncing code, submit directly on the cluster. No login-node model hash or
+From the repository root on Engaging, submit directly. No login-node model hash or
 optimizer load runs before `sbatch`:
 
 ```bash
-export SSRL_BASE=/home/jesusca/sparsespec-rl
+export SSRL_BASE="$PWD"
 export SSRL_GPU_TYPE=l40s
-cd "$SSRL_BASE"
 mkdir -p logs
 
 probe_job=$(sbatch --parsable --export=ALL --gpus=l40s:1 \

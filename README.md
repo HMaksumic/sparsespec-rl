@@ -1,15 +1,15 @@
 # Share the Scores: Cutting Verification Cost in Sparse Self-Speculative RL Rollouts
 
-MIT 6.5940, Fall 2026.
+MIT 6.5940 TinyML research project
 
-Hamza Maksumic, Ishaan Sanghvi, Jesus Caraballo Anaya, Faiz Muhammad, and Hamza Wadiwala.
+**Hamza Maksumic, Ishaan Sanghvi, Jesus Caraballo Anaya, Faiz Muhammad, and Hamza Wadiwala**
 
-SparseSpec uses attention scores from verification to select
-KV entries for subsequent drafts. Computing these scores in
-every layer is expensive. We compute them in source layers
-and reuse the selected indices in neighboring layers.
-Full-attention verification is unchanged. We also evaluate
-KV-cache sizing and finer CUDA graphs separately.
+[SparseSpec](https://github.com/sspec-project/SparseSpec) drafts with a subset of
+past key/value (KV) entries and verifies with full attention. While verifying,
+the engine scores past KV positions at every layer and selects positions for the
+next draft. We compute and select at a subset of layers and let neighboring
+layers reuse those selected positions. The verifier still attends to the full
+context and uses the same speculative acceptance and rejection rules.
 
 ## Demo
 
@@ -20,590 +20,193 @@ conducted on an NVIDIA H200 on MIT's Engaging cluster,
 comparing stock SparseSpec with our optimized configurations.
 No installation or GPU access is required.
 
-## Results
+## CPU reproduction
 
-Held-out replication, throughput relative to stock SparseSpec
-(S3R configuration):
+Reproduce the headline results from archived experiments:
 
-| Model | Configuration | Gain | 95% CI |
-|---|---|---:|---:|
-| Qwen3-1.7B | Groups of 4 + cache/graphs | 20.2% | 15.6–24.9% |
-| Qwen3-1.7B | Groups of 7 + cache/graphs | 25.8% | 24.0–27.6% |
-| Qwen3-8B | Groups of 4, sharing alone | 11.4% | 6.9–16.2% |
+    bash reproduce_cpu.sh
 
-The 1.7B final comparison isolates sharing: +13.3% and +17.7%
-over the cache/graphs configuration for groups of 4 and 7.
-These are frozen-policy rollout throughput gains, not
-end-to-end GRPO training gains.
+This requires Python 3.10+ and no third-party dependencies.
+No GPU, model downloads, or Engaging access is required.
 
-## Reproduce the results (CPU)
+For comprehensive validation and figure generation, install
+the CPU dependencies described below, then run:
 
-From the repository root, with Python 3.10+:
+    bash reproduce_cpu.sh check
+    bash reproduce_cpu.sh figures
 
-```bash
-bash reproduce.sh
-```
+Fresh GPU experiments are handled separately by
+\`reproduce.sh\`, using the original experiment plans
+and the pinned SparseSpec environment.
 
-Reads `results-2026-12.zip` and writes the following files
-under `results/reproduced-headlines/`:
+## Contributions
 
-- `summary.json`
-- `cells.csv`
-- `throughput.svg`
+- Profiled verification, separating the cost of scoring and top-k selection
+  from attention and draft work.
+- Implemented cross-layer reuse of the verification-derived KV selections.
+  The first two layers compute their own selections in the evaluated sharing
+  configurations. One source layer supplies each subsequent group.
+- Fit a linear model of verification cost per verify-KV token as a function of
+  the number of scoring layers and checked it against held-out configurations
+  and kernel traces. [Mechanism report](docs/reports/2026-12-13-mechanism-results.md)
+- Increased GPU KV capacity by capping the pinned host mirror and adjusting
+  the verification workspace. Evaluated that change and finer CUDA graph
+  buckets in separate ablation arms. [Engineering ablations](docs/reports/2026-12-12-rollout-optimizations.md)
+- Integrated score sharing with GRPO through a resident inference engine that
+  receives new policy weights between rollout batches. [GRPO integration](docs/grpo-score-sharing.md)
+- Checked greedy outputs and compared stochastic outputs with independent
+  Hugging Face sampling and token-level scoring. [Correctness results](docs/reports/2026-12-12-opt-final-results.md#quality)
 
-Computes the common-node means, sharing-only gains, and
-node-paired replication confidence intervals. No dependencies
-beyond the Python standard library.
+Tuning the sparse budget offered under 1% headroom in the paper's rollout
+workload. The adaptive controller study motivated the verification experiments,
+and the controller remains available for earlier benchmarks and adaptive GRPO. [Controller evidence](docs/reports/controller_v2_evidence.md)
 
-The compact archive omits full iteration logs, so this
-does not reproduce kernel fits or run inference.
+## Measured results
 
-## Reproduce the experiments (MIT Engaging)
+The throughput metric is committed output tokens per wall second. The H200
+benchmarks use DAPO prompts at temperature 1, a 16,384-token prompt-plus-output cap,
+batch capacity 256, six draft tokens, a 5% sparse budget and a 192-token KV floor.
+Combined arms also enable the larger KV pool and finer CUDA graph buckets.
 
-Requires an ORCD account, GPU allocation, and H200 access.
-See the [ORCD setup documentation](https://orcd-docs.mit.edu/)
-for cluster access and the
-[mechanism runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
-for experiment-specific details.
+| Experiment | Comparison | Throughput gain |
+| --- | --- | --- |
+| Qwen3-1.7B, four same-node pairs | Sharing in groups of 4 or 7, each against the same pool/graph configuration without sharing | **13.3%** (95% CI 9.7–16.9%) and **17.7%** (14.2–21.3%) |
+| Qwen3-1.7B, initial comparison, unpaired on one node | Pool + graphs + groups of 4 or 7 vs stock SparseSpec | **18.6%** (13.3–24.1%) and **23.3%** (20.4–26.3%) |
+| Qwen3-1.7B, confirmatory prompt draw, four same-node pairs | Pool + graphs + groups of 4 or 7 vs stock SparseSpec | **20.2%** (15.6–24.9%) and **25.8%** (24.0–27.6%) |
+| Qwen3-8B, initial comparison, three blocks | Groups of 4 with stock pool and graphs vs stock SparseSpec | **10.7%** mean gain (one same-node pair) |
+| Qwen3-8B, confirmatory prompt draw, three same-node pairs | Groups of 4 with stock pool and graphs vs stock SparseSpec | **11.4%** (6.9–16.2%) |
 
-### 1. Connect and set up
+[Initial 1.7B study](docs/reports/2026-12-12-opt-final-results.md) ·
+[Node-paired replication](docs/reports/2026-12-13-opt-confirm-results.md) ·
+[8B study and replication](docs/reports/2026-12-13-opt-8b-results.md)
 
-Connect from your local terminal, replacing `engaging`
-with your configured SSH alias if needed:
+Both confirmations use a separately seeded draw of 64 DAPO problems. Each
+draw contains 63 new problems and one problem shared with its original
+comparison. The throughput measurements cover all 64. [Paper verification audit](docs/paper_verification_audit.md)
 
-```bash
-ssh engaging
-```
+The baseline is stock SparseSpec configured for S³R's workload. It omits
+S³R's KV-aware admission scheduler. The graph ablation reduced padding but
+had little effect on throughput by itself. The recorded 8B prediction was 9.5%.
+The Git record preserves the prediction and the authors' account of when they inspected throughput.
 
-On the login node:
+The six-scoring-layer configuration measured 32.5 ns per verify-KV token,
+against an out-of-sample prediction of 32.4 ns. Kernel traces put score and
+top-k cost at roughly 0.77–0.84 ns per scoring layer per KV token. Attention
+cost also shifted with sharing, and drafting did not get cheaper in the kernel
+measurements. [Cost analysis](docs/reports/2026-12-12-opt-final-results.md#cost-model-all-predictions-hold) ·
+[Kernel profiling](docs/reports/2026-12-13-mechanism-results.md)
 
-```bash
+At batch 1, score sharing alone matched stock speculative greedy tokens on
+the common output prefix for all 16 tested prompts. Some stop positions differed
+at the cap. At larger batches, token divergence occurred. In the temperature-1
+reference check, independent Hugging Face sampling scored 61.7% on 512 answers.
+Stock speculative decoding and groups of four agreed with the reference within
+the measured uncertainty. SparseSpec's ordinary full-cache decoding arm scored
+14.3 percentage points below the reference (95% CI 9.2–19.5 points). Treat
+throughput ratios involving that arm as comparisons with that implementation.
+Its outputs were longer and truncated more often, which can affect whole-batch
+throughput. The source of the sampling gap is unresolved. [Sampling evidence](docs/reports/2026-12-12-opt-final-results.md#quality)
+
+The [L40S three-arm GRPO experiment](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
+completed 50 steps per arm with synchronized policy updates. It used a 4,096-token
+response cap and one training seed per arm. In steps 11–50, all three arms ran
+with four concurrent requests. Dense, fixed and score-sharing rollout rates
+were 484, 425 and 414 tokens/s, respectively. Different nodes and learned
+policies limit that comparison, and no end-to-end training speedup was
+demonstrated.
+
+## Quick start on Linux
+
+Use Python 3.12 with virtual-environment support (`python3.12-venv` on Ubuntu 24.04).
+Clone the repository.
+
+~~~bash
 git clone https://github.com/HMaksumic/sparsespec-rl.git
 cd sparsespec-rl
+python3.12 -m venv .venv
+source .venv/bin/activate
+~~~
 
-bash scripts/engaging/setup.sh
-source env.sh
+Install PyTorch 2.8 CPU and the package's test and plotting extras, then run:
 
-python scripts/prep_dapo.py --out "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl"
-```
-
-If already installed, reuse the clone and `source env.sh`;
-prepare DAPO only if missing. Setup pins SparseSpec at
-`5c9616c`. Run downloads on the login node.
-
-### 2. Run the rollout comparisons with one command
-
-After the Engaging setup above, cache the Qwen3-8B checkpoint if needed:
-
-```bash
-python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
-```
-
-On the Engaging login node:
-
-```bash
+~~~bash
+python -m pip install 'torch==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e '.[dev,grpo,reports]'
+bash reproduce_cpu.sh check
+bash reproduce_cpu.sh figures
 bash reproduce.sh paper --dry-run
-bash reproduce.sh paper --yes --wait reproduce-paper
+~~~
+
+`check` runs the tests and verifies the archive and benchmark data. `figures`
+recomputes throughput and accuracy and draws plots from the retained records.
+The batch plot uses scheduler heartbeats. The cost plot uses published fit and
+measurement summaries. The compact archive lacks the per-iteration data needed
+to refit the cost model and recreate the paper's instantaneous throughput
+curve. See the [figure-to-evidence mapping](docs/reproducibility.md#paper-evidence-map).
+
+Each command writes a new directory under `results/scratch/reproduction/`.
+Use `--out PATH` to choose a new directory. The dry run prints the plan and
+estimated resources without opening a Slurm job.
+
+## Fresh native execution
+
+Use a provisioned Linux CUDA system or a Slurm GPU allocation with the pinned
+SparseSpec build and complete local Qwen weights. From an allocation or a
+supported standalone system, run:
+
+~~~bash
+bash reproduce.sh smoke --model models/Qwen3-1.7B
+bash reproduce.sh grpo-smoke --model models/Qwen3-1.7B
+~~~
+
+The inference smoke exercises native generation and checks the output and weight
+handoff. The GRPO smoke runs two real optimization steps with synthetic rewards
+to test training, policy synchronization, and checkpointing.
+
+On MIT Engaging, prepare the [native dependencies and weights](docs/reproducibility.md#native-setup-and-validation)
+first. For Slurm submission, set `SLURM_ACCOUNT` to your billing account.
+
+~~~bash
+bash reproduce.sh smoke --submit --yes --account "$SLURM_ACCOUNT"
+bash reproduce.sh grpo-smoke --submit --yes --account "$SLURM_ACCOUNT"
+bash reproduce.sh paper --dry-run
+bash reproduce.sh paper --submit --yes --account "$SLURM_ACCOUNT" --out results/scratch/paper-rerun
+bash reproduce.sh paper-status --out results/scratch/paper-rerun
+~~~
+
+`paper` submits the H200 baseline, sharing and ablation configurations, paired
+replications, 8B runs, and mechanism and greedy checks. Submission records job
+IDs. `paper-status` reports any unfinished cells and produces analysis when all
+plans complete. The [reproduction guide](docs/reproducibility.md#fresh-paper-reruns)
+covers setup, resources, direct execution and separate reference/training runs.
+The [release checklist](docs/release_checklist.md) records the verification scope.
+
+## Repository and evidence
+
+```text
+reproduce.sh          Fresh GPU experiment reproduction
+reproduce_cpu.sh      Archived CPU results and validation
+docs/                 Experiment reports, preregistered decisions and runbooks
+patches/              Pinned SparseSpec and FlashInfer integration patches
+results/experiments/  Published L40S rollout and GRPO evidence
+scripts/              Setup, experiment launch, profiling, analysis and plots
+slurm/                GPU allocation and experiment entry points
+src/sparsespec_rl/    Inference adapters, score sharing, controllers and GRPO
+tests/                CPU tests and patch fixtures
+tools/                Evidence export, audit and training comparison utilities
 ```
 
-The wrapper submits the 1.7B and 8B smoke checks and makes the original and
-confirmatory rollout comparisons depend on them. It waits for the comparisons
-and uses the existing analysis script to write `analysis.json` under
-`results/<plan>/reproduce-paper/`. Set `SSRL_PARTITION` to override the Slurm
-partitions. For asynchronous submission, omit `--wait` and later run
-`bash reproduce.sh paper-status reproduce-paper` to check completion and
-generate the analysis. The mechanism probes and long GRPO runs have separate
-recipes linked below.
-
-### 3. Smoke test separately
-
-```bash
-P=mit_normal_gpu,mit_preemptable
-
-bash scripts/engaging/submit.sh smoke --partition "$P"
-
-squeue -u "$USER"
-```
-
-After the job finishes, check:
-
-```bash
-python scripts/engaging/runner.py smoke-ok
-```
-
-Continue only if it passes. Adjust partitions and Slurm
-allocation settings for your account.
-
-### 4. Run the 1.7B comparison and replication separately
-
-```bash
-bash scripts/engaging/submit.sh opt_final     --parallel 1     --partition "$P"     --id reproduce-final
-
-bash scripts/engaging/submit.sh opt_confirm     --parallel 1     --partition "$P"     --id reproduce-confirm
-```
-
-`opt_final` compares the six configurations on the original
-prompts; `opt_confirm` runs five blocks on a second prompt draw.
-Jobs are queued asynchronously and can resume after
-preemption.
-
-### 5. Run the 8B replication separately (optional)
-
-```bash
-python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
-
-bash scripts/engaging/submit.sh opt_8b_smoke     --parallel 1     --partition "$P"     --id reproduce-8b-smoke
-```
-
-Once the 8B smoke plan succeeds:
-
-```bash
-bash scripts/engaging/submit.sh opt_8b_confirm     --parallel 1     --partition "$P"     --id reproduce-8b
-```
-
-### 6. Monitor and analyze individual runs
-
-```bash
-squeue -u "$USER"
-
-python scripts/engaging/runner.py status     --plan opt_confirm     --out results/opt_confirm/reproduce-confirm
-```
-
-After the corresponding runs finish:
-
-```bash
-python scripts/analyze_opt.py     results/opt_final/reproduce-final     --json results/opt_final/reproduce-final/analysis.json
-
-python scripts/analyze_opt.py     results/opt_confirm/reproduce-confirm     --json results/opt_confirm/reproduce-confirm/analysis.json
-
-python scripts/analyze_opt.py     results/opt_8b_confirm/reproduce-8b     --json results/opt_8b_confirm/reproduce-8b/analysis.json
-```
-
-Use the single-node paired replication statistics.
-Absolute throughput varies by node.
-
-See the [runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
-for profiling, exactness, overlap, and independent sampling
-experiments. For the 50-step training experiment, see
-[GRPO score sharing](docs/grpo-score-sharing.md) and the
-training commands below.
-
-## Experiment records
-
-- [Final comparison](docs/reports/2026-12-12-opt-final-results.md)
-- [1.7B replication](docs/reports/2026-12-13-opt-confirm-results.md)
-- [8B results](docs/reports/2026-12-13-opt-8b-results.md)
-- [Mechanism and correctness](docs/reports/2026-12-13-mechanism-results.md)
-- [50-step GRPO comparison](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
-
-## Implementation and earlier experiments
-
-The following instructions cover the shared inference API,
-adaptive controller, simulation, and GRPO training.
-Controller v2 selects sparse budgets; it does not implement
-dense fallback.
-
-## Historical controller quickstart (tests and synthetic simulation)
-
-The controller algorithm tests and synthetic simulator below do not require a GPU.
-Inference API and scheduler integration are checked by the GPU `validate` command.
-
-```bash
-pip install -e '.[dev]'        # or just: python -m pytest  (pythonpath is configured)
-python -m pytest
-python scripts/simulate.py --quick                 # smoke test, about 1 s
-python scripts/simulate.py --eval-alpha-scale 0.9  # eval checkpoint drafts worse than profiled
-```
-
-`simulate.py` runs the whole offline pipeline on a **synthetic** model: profiling, then
-calibration, then tuning C, then evaluating A–E and the ablations. It writes
-`profile_rounds.csv`, `headroom.json`, `summary.json` and per-config `traces/`.
-**Synthetic numbers are for pipeline development only.**
-
-## Shared inference API (GPU required)
-
-See the [inference handoff](docs/inference-handoff.md) for Qwen3-1.7B backends, weight loading, GRPO/controller contracts, setup, and validation. See the final experiment evidence above for the completed score-sharing benchmarks.
-
-On ORCD, `bash scripts/run_inference.sh validate` prepares missing dependencies and Qwen weights on the login node, then submits one GPU correctness suite covering all backends. Startup diagnostics and any needed adaptive calibration run in the same allocation. Completed setup/download steps are reused; no sibling repo is required. Profiling and benchmarking are separate measurement commands, not additional correctness suites.
-
-## Controller and simulation layout
-
-```
-src/sparsespec_rl/
-  optim.py          score sharing, cache and CUDA graph runtime patches
-  types.py          Budget / DENSE, WorkloadState (pre-round), RoundResult (post-round), Decision
-  controller/       stdlib-only, safe to import inside the engine process
-    base.py           Controller protocol, FixedController (A/B/C), CausalityGuard
-    latency.py        linear phase-cost model (exact NNLS fit) + online correction
-    tau.py            τ̂(s | context) estimator: prior × drift ratio, shrinkage, decay, isotonic in s
-    adaptive.py       the controller (D) and its ablations
-    oracle.py         profiling-table oracle (E)
-  engine.py         EngineAdapter protocol, which the SparseSpec integration must implement
-  driver.py         run_rollout(): the one loop shared by the simulator and real engines
-  records.py        round-level CSV schema for profiling, benchmarks and traces
-  results.py        run metadata (git commit, seed, GPU, Slurm job, checkpoint) + JSON writer
-  analysis/cells.py per-(B, M) latency tables → headroom estimate and oracle table
-  sim/              request-level simulator, synthetic outcome model, model oracle (sim only)
-scripts/simulate.py end-to-end offline pipeline
-slurm/job.sbatch    generic GPU job template for Engaging
-```
-
-## GRPO through the shared inference API
-
-The [draft-selection score-sharing arm](docs/grpo-score-sharing.md)
-uses `--backend fixed --score-share 7 --score-share-own-first 2`. It ports the
-teammate's groups-of-seven source-layer selection while retaining the L40S GRPO
-profile. Start this arm from original Qwen with a separate run/checkpoint directory.
-
-The trainer owns rewards, scoring, loss, optimizer steps and policy versions.
-All GPU rollout modes (`dense`, `fixed`, `adaptive`, `vllm`) use the shared
-`generate()` / `load_weights()` API and keep the engine resident across updates.
-`hf` remains a CPU-capable control path. The earlier direct scheduler backend in
-`grpo/sparse.py` is retained for reference; the training entrypoint no longer uses it.
-
-For sparse GRPO, the API engine runs the existing aggregate-window scheduler hook:
-draft length **6**, native async cycle **8**, controller window **8**, and KV floor
-**192**. The v2 controller chooses the next sparse budget from completed windows;
-SparseSpec owns drafting and full-attention verification. Controller state resets
-per rollout batch so acceptance evidence does not cross a policy update.
-This path does not require the separate per-request `AdaptiveController` adapter.
-Dense AR is available as a separate backend; v2 does not select dense fallback.
-
-Adaptive mode requires measured calibration matching these settings.
-`results.tar.gz` already contains `results/calibration/window_model_paper.json`
-with k=6, cycle=8, window=8 and floor=192. Extract that file to reuse the existing
-paper-workload calibration (its fit is specific to the profiled hardware/workload):
-
-```bash
-tar -xzf results.tar.gz results/calibration/window_model_paper.json
-```
-
-128-token-floor or synchronous-cycle calibration is rejected. For a new fit,
-collect rotation logs at the target settings, then run:
-
-```bash
-python scripts/fit_window_model.py --window 8 --cycle 8 --k 6 --num_min_budget 192 \
-  --out results/calibration/grpo-window.json PATH_TO_ROTATION_ITERATIONS.jsonl
-```
-
-After preparing local DAPO JSONL with `scripts/prep_dapo.py`, submit a short run
-from the cluster checkout (these commands submit GPU jobs):
-
-```bash
-bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl \
-  --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 256
-bash scripts/run_inference.sh grpo --backend adaptive --data data/dapo.jsonl \
-  --controller-model results/calibration/window_model_paper.json \
-  --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 256
-```
-
-Use `--backend dense` or `--backend vllm` for comparisons, with matched prompts,
-seed and sampling. Reserve GPU memory for both the HF training model/optimizer
-and resident inference engine (`--inference-memory-gb` for SparseSpec,
-`--gpu-memory-utilization` for vLLM). Step JSONL includes inference measurements,
-controller decisions, generation/scoring/optimization/sync times and policy IDs.
-Local CPU contract tests do not establish native GPU correctness or speedup.
-
-### Checkpoints and resume
-
-Training saves a complete checkpoint every 10 steps and at the final step. Use
-`--checkpoint-every N` and `--checkpoint-dir DIR` to change the cadence/location;
-the default directory is next to the log, named `OUT-stem-checkpoints`.
-Each atomically published `step-NNNNNN/` contains the HF policy/tokenizer,
-optimizer, policy version, completed-step history and Python/NumPy/Torch/sampler
-RNG states. Interrupted writes remain unpublished. Retain the original base
-model: it is still the fixed KL reference and engine initialization checkpoint.
-
-By default, `--checkpoint-keep 1` retains only the newest complete checkpoint
-**within that checkpoint directory**, pruning older complete siblings only after
-the replacement is published. Use `--checkpoint-keep 0` to retain all. A failed
-replacement leaves the previous checkpoint intact, so space for both copies is
-still needed during a save. Separate job-numbered directories are not pruned
-across runs; reuse a dedicated per-backend `--checkpoint-dir` for bounded storage.
-
-A small `OUT-stem.steps.jsonl` journal is flushed and synced before every
-checkpoint attempt. It preserves completed-step metrics if a later model/Adam
-save fails. It does not certify that a checkpoint was saved; the checkpoint's
-completion manifest does. Keep the journal and sibling `.run.json` with results.
-
-On ORCD, place large checkpoint directories under
-`$HOME/orcd/scratch/sparsespec-rl/checkpoints/` rather than HOME. Scratch is a
-separate quota and is not backed up; see the
-[ORCD filesystem guide](https://orcd-docs.mit.edu/filesystems-file-transfer/filesystems/).
-The full FP32 Qwen3 training checkpoint includes model weights and two Adam
-moment arrays, roughly 20 GB per checkpoint. Retention does not reduce the
-temporary room required to publish its replacement safely.
-
-Resume into a **new** log with the same training settings/data. `--steps` is the
-total target, not the number of additional steps:
-
-Resource settings may change on continuation: `--rollout-batch-size`,
-`--inference-memory-gb`, `--gpu-memory-utilization`, `--max-model-len` and
-`--prefill-chunk-size`. Changes are recorded in the new provenance segment;
-changing concurrency can change sampled responses and the subsequent trajectory.
-`--trust-resume` explicitly reuses saved model/data/calibration fingerprints,
-avoiding fresh reads for hashing. The saved optimizer state still must be read
-to resume. Backend, group size, learning rate and other training settings remain
-checked. Use direct `sbatch` to skip login-node preflight entirely.
-
-Teacher-forced response scoring computes the same rowwise log probabilities in
-128-token chunks, recomputing each scoring chunk during backward. This bounds
-FP32 scoring temporaries instead of retaining a full 4K-response log-softmax
-matrix. It does not shorten responses or alter rewards/the GRPO objective.
-See the [memory probe](docs/grpo-memory-probe.md) before using a larger concurrency.
-
-```bash
-python -m sparsespec_rl.grpo.train --backend adaptive --model models/Qwen3-1.7B \
-  --data data/dapo.jsonl --controller-model results/calibration/window_model_paper.json \
-  --resume results/train-checkpoints/step-000020 --steps 50 --out results/train-resumed.jsonl
-```
-
-Supply the original nondefault training flags when resuming. Settings and dataset
-hashes are checked; the restored policy reaches the resident inference engine
-before another rollout. Cumulative wall time includes checkpoint writes and
-prior training segments, excluding queue downtime and engine initialization.
-Exact CPU continuation is tested; native CUDA repeatability remains unverified.
-
-### One run per backend and comparison reports
-
-Use the same data, base checkpoint, seed, step count, group size, token limit and
-sampling flags for each arm. Run each backend in its own process/allocation.
-These launch one job per backend with the same S3R-style comparison defaults:
-**50 steps, 8 prompts × 8 responses, 16,384 response tokens, 32,768 context,
-temperature 1.0, learning rate 1e-5, one optimization epoch, KL coefficient 0**,
-thinking and gradient checkpointing enabled. Sparse modes use k=6, s=0.05
-(fixed arm), floor=192 and 8-iteration controller windows. The SparseSpec engine
-budget is 32 GB; vLLM uses GPU memory utilization 0.25, leaving room for training.
-These memory settings are initial allocations, not GPU-verified capacity claims.
-
-The response/group/temperature/LR settings follow
-[S3R Appendix C](https://arxiv.org/html/2610.13202v2#A3.SS2). Our single-GPU batch
-is deliberately smaller than their 256 prompts, and we retain plain GRPO without
-their DAPO-specific asymmetric clipping or soft overlong penalty.
-The direct Python training CLI retains its small smoke-test defaults; the
-Slurm launcher applies the comparison defaults from `scripts/grpo_defaults.sh`.
-Explicit CLI arguments override the launcher defaults.
-
-Selecting `SSRL_GPU_TYPE=l40s` applies the smaller memory profile in both the
-login-node preflight and GPU job: **4,096 response tokens, 8,192 context,
-5 GiB SparseSpec engine budget, and one active rollout request**. The training
-batch remains 8 prompts × 8 responses, with 50 steps and checkpoints every 10
-steps. Start from the original Qwen checkpoint by omitting `--resume`.
-
-```bash
-export SSRL_BASE="$PWD"
-job_id=$(SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo \
-  --backend fixed --data "$PWD/data/dapo.jsonl" --run-name fixed-l40s-4k)
-echo "Submitted job: $job_id"
-```
-
-The current trainer's FP32 weights, gradients and Adam states occupy about
-25.64 GiB. Job 32472338 completed its first real DAPO update, but failed during
-step 2's backward pass at 4K tokens. Its gather-minus-logsumexp scoring path
-exhausted VRAM; the CPU-based sizing estimate left insufficient headroom.
-Scoring now uses mathematically equivalent negative cross entropy to avoid
-that backward path. The batch job also enables expandable CUDA allocator
-segments unless overridden.
-
-The L40S profile enables `--verify-training-memory`: before generating rollouts,
-the resident model scores/backpropagates a maximum-length response after the
-longest dataset prompt, with preallocated gradients and simulated FP32 Adam
-moments. It discards those buffers/gradients and restores RNG state without an
-optimizer or policy update. This catches the observed memory failure before an
-expensive generation batch, but does not verify native generation or every
-optimizer workspace. This records an earlier bring-up state; see the completed 4K training results above.
-Check truncation and reward variation in the real run. A 4K cap changes the paper's
-16K-response workload; use the same cap across comparison arms. CLI flags can
-override this profile as well. The vLLM engine still uses its separate
-`--gpu-memory-utilization` setting.
-
-```bash
-bash scripts/run_inference.sh grpo --backend vllm --data data/dapo.jsonl --run-name vllm
-bash scripts/run_inference.sh grpo --backend dense --data data/dapo.jsonl --run-name dense
-bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl --run-name fixed
-bash scripts/run_inference.sh grpo --backend adaptive --data data/dapo.jsonl --run-name adaptive \
-  --controller-model results/calibration/window_model_paper.json
-```
-
-GRPO submissions request **6 hours and 128 GB host RAM** instead of the generic
-30-minute inference allocation. This requests resources; the scheduler still
-enforces the partition's configured limits. Override with `SSRL_GRPO_TIME` and
-`SSRL_GRPO_HOST_MEM` if needed, for example:
-
-```bash
-SSRL_GRPO_TIME=02:00:00 bash scripts/run_inference.sh grpo --backend fixed --data data/dapo.jsonl
-```
-
-For direct `sbatch slurm/inference.sbatch grpo ...`, also supply your desired
-`sbatch --time=... --mem=...` options: the wrapper normally sets those overrides.
-The final checkpoint can resume the remaining steps in another allocation.
-
-For checkpointed continuation, pass a completed checkpoint directory to the
-same launcher, keeping the GPU profile, backend, data and training flags the
-same. `--steps` is the total target, not the number of additional steps:
-
-```bash
-# Example: continue from step 10 to the original target of 50.
-SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo \
-  --backend fixed --data "$PWD/data/dapo.jsonl" --run-name fixed-l40s-4k \
-  --resume results/scratch/grpo-PREVIOUS_JOBID-checkpoints/step-000010 \
-  --steps 50
-```
-
-Resume restores the trained weights, Adam state, random states and policy
-version, then starts at step 11. The L40S memory probe runs before continuation
-as well, without changing the restored training state. Each allocation uses a
-new job-numbered log/checkpoint directory. Future continuations should use the
-latest completed checkpoint across those directories. The sibling `.run.json`
-preserves prior history so reports stitch the segments together. Work after the
-last completed checkpoint is repeated; a failed run with no checkpoint starts
-again from original Qwen.
-
-The submission wrapper now runs a CPU-only input preflight before `sbatch`:
-dataset/schema, tokenizer/chat template, context limits, calibration and resume
-compatibility. It does not import native CUDA modules or load model weights.
-Inside the allocation, CUDA readiness is checked under `srun` with an allocation,
-kernel execution and synchronization before native builds or training. Error 802
-is retried at most three times in fresh Python processes; persistent failures
-record `nvidia-smi -q` and Fabric Manager status for ORCD support.
-
-Job 32257503 failed on `node2433` with CUDA error 802 before model loading.
-No host is excluded by default: one failure does not establish a persistent fault.
-`SSRL_EXCLUDE_NODES` can specify a manual list if needed. Readiness checks cannot
-repair Fabric Manager or guarantee the allocated node's CUDA health.
-
-For a cheap bring-up test on an already provisioned rented H200 (or within an
-existing Slurm GPU allocation), run:
-
-```bash
-python scripts/gpu_readiness.py
-python scripts/grpo_smoke.py --model models/Qwen3-1.7B \
-  --backend fixed --out results/scratch/gpu-smoke-001
-```
-
-The smoke executes two real training steps and checks optimization, policy sync
-before the second rollout, and final checkpoint writing. It uses explicitly
-synthetic alternating rewards and 64 response tokens to test plumbing quickly;
-its outputs are not mathematical learning results. A short smoke does not
-establish 16K-context memory capacity or sampling exactness. Model/dependency
-download and first-time native compilation are additional to test runtime.
-
-For a shorter Slurm allocation, use the dedicated smoke mode. First inspect the
-cluster's actual GPU resource names:
-
-```bash
-sinfo -N -p mit_normal_gpu -h -o "%N %T %G" | awk 'tolower($0) ~ /l40|h100|h200/'
-```
-
-If the inventory lists `gpu:l40s:...`, request one explicitly:
-
-```bash
-job_id=$(SSRL_GPU_TYPE=l40s bash scripts/run_inference.sh grpo_smoke --backend fixed)
-echo "$job_id"
-squeue --start -j "$job_id"
-```
-
-This runs the same environment, readiness checks and native build path, but asks
-for **20 minutes, 32 GB host RAM and one GPU**. Smoke defaults are two steps,
-one prompt × four samples, one active request at a time, 64 response tokens, context limit 4096 and an 8 GB
-SparseSpec inference budget. GPU type overrides apply only when explicitly set;
-ordinary submissions still default to H200. The smoke inputs are checked on CPU
-before queueing and do not require the DAPO data file.
-
-Host RAM (`--mem`) is separate from GPU VRAM. `--rollout-batch-size 1` queues all
-four samples through the resident engine serially, then computes the group
-advantages from the complete group. Training already accumulates gradients one
-response at a time. This lowers concurrent KV/activation memory without changing
-the group size. Model parameters, gradients and optimizer state still occupy
-GPU memory; smaller batches do not remove that memory floor.
-
-`SSRL_SMOKE_TIME` / `SSRL_SMOKE_HOST_MEM` override smoke scheduler resources.
-Results are `results/scratch/grpo-smoke-JOBID/{summary.json,steps.jsonl}` plus a
-complete final checkpoint. A passing smoke requires two optimizer updates and
-policy sync before the second rollout. It does not establish that the 16K
-production run fits on L40S. First native compilation can exceed the short time
-limit; retain compilation caches and inspect logs before deciding to retry.
-
-Historical bring-up note: L40S job 32462329 exposed a pinned FlashInfer planner assumption: two cooperative
-blocks per SM for head_dim=128. Setup now applies
-`patches/flashinfer-cooperative-grid.patch` to the pinned FlashInfer submodule.
-Pre-Hopper plans use one worker per SM; Hopper retains the original worker
-count. Both persistent attention launch paths check real kernel occupancy.
-Task distribution uses the corrected count from the start; launch dimensions
-are never truncated after work has been assigned. Job 32467852 subsequently ran
-the patched kernels, generated four responses and completed the first optimizer
-update and weight sync on L40S, then exposed a NumPy metric serialization error.
-Metrics are now normalized to Python numeric types before JSON logging and
-checkpoint history. This was the status during bring-up; see the completed training evidence above.
-The launcher uses a separate `FLASHINFER_WORKSPACE_BASE` under
-`$SSRL_BASE/.cache/flashinfer-cooperative-v1` to avoid loading old operators;
-previous caches are not deleted. First use of this workspace recompiles kernels.
-
-Rewards follow S3R's hard correctness rule: **1 for a correct extracted final
-answer from a completed response; 0 for incorrect/missing answers and truncated
-responses**, even if a truncated response contains a correct answer. Extraction
-uses the final boxed answer after thinking, with `Answer:` as a fallback for the
-original DAPO prompt. Numeric forms are normalized before comparison. This simple
-numeric grader targets DAPO answers; it does not reproduce DeepScaleR's general
-symbolic-equivalence verifier. There is no soft length penalty or format bonus.
-
-Each step log has a sibling `.run.json` containing the base checkpoint content
-hash, dataset/calibration hashes, source content hash, Git commit/dirty status,
-package versions, GPU/driver details, Slurm job ID, seed and all CLI parameters.
-Resumed segments retain the original run ID and record their own environment.
-Step logs retain rewards, loss, optional reference KL (`--beta > 0`), update counts,
-truncation, memory peaks, acceptance, raw-sampler tau and controller overhead.
-Checkpoint saving time is recorded separately and included in total wall time.
-
-On the machine where you want the report, install `pip install -e '.[reports]'`
-(plotting is CPU-only), then pass the actual log paths:
-
-```bash
-python scripts/training_report.py results/scratch/grpo-VLLM_JOBID.jsonl \
-  results/scratch/grpo-DENSE_JOBID.jsonl results/scratch/grpo-FIXED_JOBID.jsonl \
-  results/scratch/grpo-ADAPTIVE_JOBID.jsonl --baseline vllm --out results/training-comparison
-```
-
-The new output directory contains `report.html` (self-contained curves, comparison
-table and provenance), `training-curves.png`, `comparison.csv`, `steps.csv` and
-`summary.json`. Curves show reward against steps/time, throughput, step duration,
-KL when recorded and a timing breakdown. It reports observed single-run speedups
-without statistical significance claims. It withholds ratios when recorded
-checkpoints/data, workloads, seeds, completed steps, code or environments differ.
-Startup/loading and queue downtime are excluded from training wall time.
-Inspect update counts and truncation before interpreting short runs as learning.
-
-For a resumed run, passing its latest log is sufficient: the sibling `.run.json`
-supplies earlier history. You can also pass all its logs; shared run IDs are
-merged and overlapping steps are counted once. Keep the sibling metadata files
-when transferring results. Use distinct `--run-name` labels across experiment arms.
-
-## Earlier adaptive-controller experiment workflow
-
-For the separate frozen-checkpoint dense/fixed/anchored rollout comparison, use
-the [paper rollout experiment](docs/rollout-experiment.md). It includes fresh GPU
-calibration, natural DAPO and long math-prefix workloads, paired repetitions,
-controller/state/headroom diagnostics, resumable cells and a model-free metrics
-download. Launch it with `scripts/run_inference.sh rollouts`.
-
-1. **Profile.** Run fixed budgets and dense on a frozen checkpoint. Log one
-   `records.COLUMNS` row per round. Vary batch size and context length *independently*:
-   if B and M rise and fall together, the latency fit can't tell them apart.
-2. **Headroom (go/no-go).** `analysis.headroom(rounds, weights=trajectory_weights(dense_rollout))`
-   compares the best fixed `s` with the per-cell oracle on the same table.
-3. **Calibrate.** `LatencyModel.from_results(rounds, k)` and `TauPrior.from_results(rounds)`.
-4. **Evaluate.** Use the shared inference API and native verified-window hooks for
-   real SparseSpec; keep `run_rollout` for round-based simulation. Benchmark each
-   configuration with the same prompts, sampling settings, seed and GPU.
-
-## Controller invariants
-
-* **Causality.** `decide()` sees only a `WorkloadState`. `CausalityGuard` rejects observing
-  an undecided round, re-deciding a round, or an engine that ran a different budget than
-  the one chosen. `tests/test_causality.py` checks that perturbing round r's outcome
-  leaves every prediction for rounds ≤ r unchanged. It has been checked against a leaky
-  driver, and it fails as it should.
-* **Honest overhead.** The driver charges measured decision time and engine-reported
-  switch time to each round. `charge_decide_s` exists for deterministic tests only.
-* **Engine-side exactness** (acceptance rule, same policy snapshot) is the adapter's job.
-  It needs its own token-level equivalence test against dense decoding.
+Start with the [H200 evidence archive](results-2026-12.zip), the
+[archive inventory and provenance](docs/reproducibility.md#archives-and-provenance),
+and the [rollout figures](docs/reports/figures/rollout-opt).
+The [L40S evidence bundle](results/experiments/2026-12-11-l40s/README.md)
+separates frozen-checkpoint efficiency from training diagnostics and identifies
+reloaded-checkpoint observations that are excluded from efficiency conclusions.
+
+## References and license
+
+This project builds on [SparseSpec](https://github.com/sspec-project/SparseSpec),
+uses rollout settings from [S³R](https://arxiv.org/html/2610.13202v2#A3.SS2),
+and uses [GRPO](https://arxiv.org/abs/2402.03300) with
+[DAPO math data](https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k).
+See the [repository license](LICENSE) and [third-party code and evidence notices](docs/third_party_notices.md).
