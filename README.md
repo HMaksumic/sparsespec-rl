@@ -1,477 +1,185 @@
 # Share the Scores: Cutting Verification Cost in Sparse Self-Speculative RL Rollouts
 
-MIT 6.5940 TinyML and Efficient Deep Learning, Fall 2026.
+MIT 6.5940, Fall 2026.
 
 Hamza Maksumic, Ishaan Sanghvi, Jesus Caraballo Anaya, Faiz Muhammad, and Hamza Wadiwala.
 
-This repository studies efficient reasoning-model rollouts with SparseSpec.
-Our initial adaptive KV-budget controller found only approximately 0.6%
-oracle headroom on the tested workload. The final project instead targets
-the cost of collecting selection scores during verification.
+SparseSpec uses attention scores from verification to select
+KV entries for subsequent drafts. Computing these scores in
+every layer is expensive. We compute them in source layers
+and reuse the selected indices in neighboring layers.
+Full-attention verification is unchanged. We also evaluate
+KV-cache sizing and finer CUDA graphs separately.
 
-We compute scores and top-k indices in a subset of layers, reuse those
-indices for neighboring layers' draft attention, and retain full-attention
-verification. We also evaluate a larger KV cache and finer CUDA graph
-buckets as separate engineering improvements.
+## Demo
 
-## Final results
+[Interactive demo and video](https://hmaksumic.github.io/sparsespec-rl/sparsespec-rl-rollouts-demo.html)
 
-Frozen-policy rollout experiments on one H200 per run:
+The demo replays actual Qwen3-1.7B rollout experiments
+conducted on an NVIDIA H200 on MIT's Engaging cluster,
+comparing stock SparseSpec with our optimized configurations.
+No installation or GPU access is required.
 
-- Qwen3-1.7B.
-- 64 DAPO-Math prompts, eight samples per prompt.
-- Up to 256 concurrent requests.
-- 16K-token response cap.
-- Temperature 1, draft length k=6, sparse budget s=0.05.
+## Results
 
-| Configuration | Mean tokens/s | Gain vs stock | Sharing-only gain |
-|---|---:|---:|---:|
-| Stock SparseSpec (S3R-style) | 8,110 | — | — |
-| Larger cache + finer graphs | 8,427 | +3.9% | — |
-| Sharing, groups of 2 | 9,213 | +13.6% | +8.5% |
-| Sharing, groups of 4 | 9,620 | +18.6% | +13.3% |
-| Sharing, groups of 7 | 10,003 | +23.3% | +17.7% |
+Held-out replication, throughput relative to stock SparseSpec
+(S3R configuration):
 
-The table uses common-node throughput means. Sharing-only gains are
-paired against the larger-cache and finer-graph configuration.
+| Model | Configuration | Gain | 95% CI |
+|---|---|---:|---:|
+| Qwen3-1.7B | Groups of 4 + cache/graphs | 20.2% | 15.6–24.9% |
+| Qwen3-1.7B | Groups of 7 + cache/graphs | 25.8% | 24.0–27.6% |
+| Qwen3-8B | Groups of 4, sharing alone | 11.4% | 6.9–16.2% |
 
-**Held-out replication:** groups of 4 and 7 with the engineering changes
-improve throughput by **20.2%** (95% CI 15.6–24.9%) and **25.8%**
-(24.0–27.6%), respectively, over stock SparseSpec, on four intact
-same-node blocks.
+The 1.7B final comparison isolates sharing: +13.3% and +17.7%
+over the cache/graphs configuration for groups of 4 and 7.
+These are frozen-policy rollout throughput gains, not
+end-to-end GRPO training gains.
 
-On Qwen3-8B, sharing alone with groups of 4 improves throughput by
-**11.4%** (95% CI 6.9–16.2%, three intact blocks). The cost model
-predicted +9.5% before sharing throughput was read; the initial
-measurement was +10.7%.
+## Reproduce the results (CPU)
 
-These are rollout-generation speedups, not measured end-to-end training
-speedups. Our 50-step GRPO comparison on L40S GPUs is a training sanity
-check and does not demonstrate a speedup at its much smaller concurrency.
-
-Full-attention verification is unchanged by score sharing. Sampling
-checks against an independent Hugging Face reference support the
-speculative outputs. SparseSpec's ordinary non-speculative decoding has
-an unresolved sampling discrepancy, so it is used only as a speed
-reference. The S3R-style stock baseline does not include S3R's full
-KV-aware admission scheduler.
-
-## Interactive demo (no GPU required)
-
-Open [the interactive demo](docs/sparsespec-rl-rollouts-demo.html) locally.
-
-The demo visualizes:
-
-- Cross-layer score sharing and source-layer selection.
-- The fitted verification cost model.
-- Measured rollout throughput and draft acceptance.
-- Held-out node-paired replication results.
-- Independent sampling correctness and GRPO experiments.
-
-The demo is self-contained and uses archived measurements. It does not
-run model inference or simulate unmeasured throughput.
-
-```bash
-git clone https://github.com/HMaksumic/sparsespec-rl.git
-cd sparsespec-rl
-python3 -m http.server 8000
-```
-
-Visit <http://localhost:8000/docs/sparsespec-rl-rollouts-demo.html>.
-
-The HTML can also be opened directly in a browser. For a hosted demo,
-the `docs/` directory can be served using GitHub Pages if enabled.
-
-## Reproduce headline results (CPU only)
-
-The compact `results-2026-12.zip` archive contains per-cell summaries
-and node provenance.
-
-Run the following command with Python 3.10+ (standard library only):
+From the repository root, with Python 3.10+:
 
 ```bash
 python3 scripts/reproduce_headlines.py
 ```
 
-The script generates:
+Reads `results-2026-12.zip` and writes the following files
+under `results/reproduced-headlines/`:
 
-```text
-results/reproduced-headlines/
-    summary.json
-    cells.csv
-    throughput.svg
-```
+- `summary.json`
+- `cells.csv`
+- `throughput.svg`
 
-It recomputes the common-node throughput means, sharing-only paired
-improvements, and held-out replication confidence intervals directly
-from the archived results. Split-node blocks are excluded from primary
-replication statistics.
+Computes the common-node means, sharing-only gains, and
+node-paired replication confidence intervals. No dependencies
+beyond the Python standard library.
 
-Expected held-out replication results:
+The compact archive omits full iteration logs, so this
+does not reproduce kernel fits or run inference.
 
-- Qwen3-1.7B, groups of 4: +20.2%.
-- Qwen3-1.7B, groups of 7: +25.8%.
-- Qwen3-8B, groups of 4: +11.4%.
+## Reproduce the experiments (MIT Engaging)
 
-The compact archive omits full `iterations.jsonl` and most
-`requests.json` files. This CPU command therefore does not reproduce
-kernel fits, per-iteration breakdowns, raw-token correctness tests, or
-fresh GPU rollouts. Use the full logs for those analyses.
+Requires an ORCD account, GPU allocation, and H200 access.
+See the [ORCD setup documentation](https://orcd-docs.mit.edu/)
+for cluster access and the
+[mechanism runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
+for experiment-specific details.
 
-Earlier controller results are in `results.tar.gz` and
-`results-controller_v2.tar.gz`.
+### 1. Connect and set up
 
-## Reproduce experiments on MIT Engaging (GPU required)
-
-The CPU reproduction command above analyzes existing measurements.
-To generate fresh experimental results, follow the steps below.
-
-### Prerequisites
-
-- An MIT Engaging / ORCD account with GPU access.
-- Access to NVIDIA H200 GPU nodes.
-- Sufficient GPU allocation and scratch storage.
-- An SSH configuration for connecting to Engaging.
-
-For cluster access and account setup, consult the
-[MIT ORCD documentation](https://orcd-docs.mit.edu/).
-
-For project-specific environment installation, see
-[`scripts/engaging/setup.sh`](scripts/engaging/setup.sh).
-Our [experiment runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
-contains additional setup, profiling, and troubleshooting instructions.
-
-### Step 1: Connect to Engaging and clone the repository
-
-Run the following from your local terminal:
+Connect from your local terminal, replacing `engaging`
+with your configured SSH alias if needed:
 
 ```bash
 ssh engaging
 ```
 
-Here `engaging` is your configured SSH host alias.
-
-On the Engaging login node:
+On the login node:
 
 ```bash
 git clone https://github.com/HMaksumic/sparsespec-rl.git
 cd sparsespec-rl
-```
 
-If the repository is already cloned, enter that directory instead.
-
-Record the repository revision for reproducibility:
-
-```bash
-git rev-parse HEAD
-```
-
-### Step 2: Set up the environment
-
-If the project environment is not already installed, run:
-
-```bash
 bash scripts/engaging/setup.sh
-```
-
-Run this on a login node with internet access.
-
-The setup script installs the pinned SparseSpec revision
-(`5c9616c`), Python environment, CUDA dependencies,
-custom FlashInfer implementation, model weights, and other
-required packages.
-
-Activate the generated environment:
-
-```bash
 source env.sh
+
+python scripts/prep_dapo.py --out "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl"
 ```
 
-If setup has already been completed, only the activation
-command is necessary.
+If already installed, reuse the clone and `source env.sh`;
+prepare DAPO only if missing. Setup pins SparseSpec at
+`5c9616c`. Run downloads on the login node.
 
-### Step 3: Prepare the DAPO-Math dataset
-
-Prepare the deduplicated DAPO-Math-17k prompts on the
-login node:
-
-```bash
-python scripts/prep_dapo.py \
-    --out "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl"
-```
-
-This step is only necessary if the prepared dataset does
-not already exist. GPU jobs read this file offline.
-
-### Step 4: Validate the GPU environment
-
-Run the repository's unit tests:
-
-```bash
-python -m pytest -q tests
-```
-
-Select the available Slurm partitions:
+### 2. Smoke test
 
 ```bash
 P=mit_normal_gpu,mit_preemptable
-```
 
-Submit the GPU smoke test:
-
-```bash
 bash scripts/engaging/submit.sh smoke --partition "$P"
-```
 
-The smoke test validates the GPU environment and the
-dense and sparse decoding paths before expensive experiments
-are submitted.
-
-Monitor the job:
-
-```bash
 squeue -u "$USER"
 ```
 
-After the smoke test completes, verify that it passed:
+After the job finishes, check:
 
 ```bash
 python scripts/engaging/runner.py smoke-ok
 ```
 
-Do not proceed until the smoke test passes.
+Continue only if it passes. Adjust partitions and Slurm
+allocation settings for your account.
 
-### Step 5: Reproduce the main Qwen3-1.7B results
-
-The final comparison measures stock SparseSpec, the
-engineering improvements, and score sharing at different
-group sizes.
-
-Submit the final comparison:
+### 3. Run the 1.7B comparison and replication
 
 ```bash
-bash scripts/engaging/submit.sh opt_final \
-    --parallel 1 \
-    --partition "$P" \
-    --id reproduce-final
+bash scripts/engaging/submit.sh opt_final     --parallel 1     --partition "$P"     --id reproduce-final
+
+bash scripts/engaging/submit.sh opt_confirm     --parallel 1     --partition "$P"     --id reproduce-confirm
 ```
 
-Submit the held-out confirmatory replication:
+`opt_final` compares the six configurations on the original
+prompts; `opt_confirm` runs five blocks on held-out prompts.
+Jobs are queued asynchronously and can resume after
+preemption.
 
-```bash
-bash scripts/engaging/submit.sh opt_confirm \
-    --parallel 1 \
-    --partition "$P" \
-    --id reproduce-confirm
-```
-
-The confirmatory replication compares:
-
-- Stock SparseSpec.
-- Score sharing in groups of four, with engineering changes.
-- Score sharing in groups of seven, with engineering changes.
-
-It uses five planned blocks of experiments on held-out
-DAPO-Math problems. Blocks split across cluster nodes are
-excluded from the primary paired comparison.
-
-The paper's reference replication results are +20.2%
-and +25.8%, respectively. Fresh measurements may differ.
-
-### Step 6: Reproduce the Qwen3-8B results (optional)
-
-Download the larger model on a login node:
+### 4. Run the 8B replication (optional)
 
 ```bash
 python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
+
+bash scripts/engaging/submit.sh opt_8b_smoke     --parallel 1     --partition "$P"     --id reproduce-8b-smoke
 ```
 
-Run the dedicated 8B smoke test:
+Once the 8B smoke plan succeeds:
 
 ```bash
-bash scripts/engaging/submit.sh opt_8b_smoke \
-    --parallel 1 \
-    --partition "$P" \
-    --id reproduce-8b-smoke
+bash scripts/engaging/submit.sh opt_8b_confirm     --parallel 1     --partition "$P"     --id reproduce-8b
 ```
 
-Once the 8B smoke test succeeds, submit the replication:
-
-```bash
-bash scripts/engaging/submit.sh opt_8b_confirm \
-    --parallel 1 \
-    --partition "$P" \
-    --id reproduce-8b
-```
-
-This experiment evaluates score sharing alone, without
-the larger-cache and finer-graph changes.
-
-The paper's reference held-out improvement is +11.4%.
-
-### Step 7: Monitor experiment progress
-
-Check the Slurm queue:
+### 5. Monitor and analyze
 
 ```bash
 squeue -u "$USER"
+
+python scripts/engaging/runner.py status     --plan opt_confirm     --out results/opt_confirm/reproduce-confirm
 ```
 
-Check the progress of individual experiment cells:
+After the corresponding runs finish:
 
 ```bash
-python scripts/engaging/runner.py status \
-    --plan opt_final \
-    --out results/opt_final/reproduce-final
+python scripts/analyze_opt.py     results/opt_final/reproduce-final     --json results/opt_final/reproduce-final/analysis.json
 
-python scripts/engaging/runner.py status \
-    --plan opt_confirm \
-    --out results/opt_confirm/reproduce-confirm
+python scripts/analyze_opt.py     results/opt_confirm/reproduce-confirm     --json results/opt_confirm/reproduce-confirm/analysis.json
 
-python scripts/engaging/runner.py status \
-    --plan opt_8b_confirm \
-    --out results/opt_8b_confirm/reproduce-8b
+python scripts/analyze_opt.py     results/opt_8b_confirm/reproduce-8b     --json results/opt_8b_confirm/reproduce-8b/analysis.json
 ```
 
-Job logs are written under `logs/`.
+Use the single-node paired replication statistics.
+Absolute throughput varies by node.
 
-The experiment launcher supports continuation jobs and
-resuming unfinished experiment cells after preemption.
+See the [runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
+for profiling, exactness, overlap, and independent sampling
+experiments. For the 50-step training experiment, see
+[GRPO score sharing](docs/grpo-score-sharing.md) and the
+training commands below.
 
-The submission commands return after queuing Slurm jobs;
-they do not wait for experiments to finish.
+## Experiment records
 
-### Step 8: Analyze and reproduce the results
+- [Final comparison](docs/reports/2026-12-12-opt-final-results.md)
+- [1.7B replication](docs/reports/2026-12-13-opt-confirm-results.md)
+- [8B results](docs/reports/2026-12-13-opt-8b-results.md)
+- [Mechanism and correctness](docs/reports/2026-12-13-mechanism-results.md)
+- [50-step GRPO comparison](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
 
-After the corresponding experiment completes, run:
+## Implementation and earlier experiments
 
-```bash
-python scripts/analyze_opt.py \
-    results/opt_final/reproduce-final \
-    --json results/opt_final/reproduce-final/analysis.json
+The following instructions cover the shared inference API,
+adaptive controller, simulation, and GRPO training.
+Controller v2 selects sparse budgets; it does not implement
+dense fallback.
 
-python scripts/analyze_opt.py \
-    results/opt_confirm/reproduce-confirm \
-    --json results/opt_confirm/reproduce-confirm/analysis.json
-
-python scripts/analyze_opt.py \
-    results/opt_8b_confirm/reproduce-8b \
-    --json results/opt_8b_confirm/reproduce-8b/analysis.json
-```
-
-The analysis reports:
-
-- Committed output tokens per second.
-- Rollout wall-clock time.
-- Draft acceptance.
-- Speedups relative to stock SparseSpec.
-- Same-node paired comparisons.
-- 95% confidence intervals.
-- Throughput across rollout phases.
-
-For confirmatory results, use the single-node paired
-statistics rather than comparisons across unmatched nodes.
-
-### Step 9: Reproduce additional paper experiments (optional)
-
-Additional experiment plans cover verification kernel
-costs, layer selection overlap, sampling correctness,
-and greedy exactness.
-
-| Experiment plan | Purpose |
-|---|---|
-| `probe_smoke` | Validate profiling instrumentation |
-| `mech_probe` | Verification costs and selection overlap |
-| `exact_b1` | Greedy output consistency |
-| `dense_check` | Investigate ordinary decoding discrepancy |
-| `opt_8b` | Larger-model evaluation and profiling |
-| `opt_overlap` | Alternative source-layer selection |
-| `k_sweep` | Draft-length sensitivity |
-| `controller_v2` | Earlier adaptive KV-budget controller |
-
-See the
-[mechanism experiment runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
-for the required smoke-test dependencies, submission commands,
-and analysis procedures.
-
-The [GRPO score-sharing documentation](docs/grpo-score-sharing.md)
-describes the training integration. The existing GRPO instructions
-later in this README describe the training CLI.
-
-### Step 10: Download experimental results (optional)
-
-From your local machine, inside the local repository:
-
-```bash
-bash scripts/engaging/pull_results.sh opt_final/reproduce-final
-
-bash scripts/engaging/pull_results.sh opt_confirm/reproduce-confirm
-
-bash scripts/engaging/pull_results.sh opt_8b_confirm/reproduce-8b
-```
-
-Downloaded results are stored under:
-
-```text
-results/remote/engaging/results/
-```
-
-The transfer script assumes the SSH host alias `engaging`
-and remote repository directory `~/sparsespec-rl`.
-These can be overridden with `ENGAGING_HOST` and `REMOTE_DIR`.
-
-### Reproducibility notes
-
-- The full GPU experiments require substantial GPU time.
-  The CPU-only reproduction is recommended for reviewers
-  who only need to verify the headline statistics.
-- Record repository commits, GPU types, node assignments,
-  model versions, and experiment configurations.
-- The launch scripts request H200 GPUs and use Slurm
-  account and partition settings appropriate for MIT Engaging.
-  Adjust these settings if your allocation differs.
-- Do not directly compare absolute throughput across
-  different GPU types or unmatched cluster nodes.
-- Score-sharing throughput improvements are measured
-  during frozen-policy rollout generation. They should
-  not be interpreted as end-to-end GRPO training speedups.
-- Ordinary SparseSpec decoding is included only as a
-  speed reference because of its sampling discrepancy.
-
-## Final experiment evidence and provenance
-
-- [Final 1.7B comparison](docs/reports/2026-12-12-opt-final-results.md)
-- [Held-out 1.7B replication](docs/reports/2026-12-13-opt-confirm-results.md)
-- [8B evaluation and replication](docs/reports/2026-12-13-opt-8b-results.md)
-- [Verification mechanism and exactness](docs/reports/2026-12-13-mechanism-results.md)
-- [Layer overlap experiments](docs/reports/2026-12-13-opt-overlap-results.md)
-- [Predictions and protocols](docs/decisions/2026-12-12-mechanism-predictions.md)
-- [50-step three-arm GRPO comparison](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
-- [GRPO score-sharing implementation](docs/grpo-score-sharing.md)
-- [Earlier rollout optimizations](docs/reports/2026-12-12-rollout-optimizations.md)
-
-## Earlier experiments and implementation reference
-
-The remaining sections preserve the original setup, training,
-controller, checkpointing, and troubleshooting instructions.
-
-### Published experiment evidence
-
-The completed [50-step dense/fixed/score-sharing GRPO comparison](results/experiments/2026-12-13-grpo-50-three-way/analysis.md)
-contains matched-history reward/truncation summaries, compact step records and
-job logs. It is a training sanity check; efficiency results remain in the separate
-rollout analysis below. The earlier [two-arm comparison](results/experiments/2026-12-12-grpo-50-dense-fixed/analysis.md)
-is retained as historical evidence.
-
-The [L40S experiment analysis](docs/reports/2026-12-11-separated-grpo-rollout-analysis.md)
-and [complete downloaded evidence bundle](results/experiments/2026-12-11-l40s/README.md)
-separate GRPO reward sanity checks from frozen-checkpoint rollout efficiency.
-Reloaded trained-checkpoint rollout observations are quarantined pending loader
-validation; they are retained for audit, not efficiency conclusions.
-
-The earlier adaptive-controller implementation is retained for reproducibility. Its primary online controller selects between sparse budgets; dense fallback was not implemented in controller v2.
-
-### Historical controller quickstart (tests and synthetic simulation)
+## Historical controller quickstart (tests and synthetic simulation)
 
 The controller algorithm tests and synthetic simulator below do not require a GPU.
 Inference API and scheduler integration are checked by the GPU `validate` command.
@@ -488,13 +196,13 @@ calibration, then tuning C, then evaluating A–E and the ablations. It writes
 `profile_rounds.csv`, `headroom.json`, `summary.json` and per-config `traces/`.
 **Synthetic numbers are for pipeline development only.**
 
-### Shared inference API (GPU required)
+## Shared inference API (GPU required)
 
 See the [inference handoff](docs/inference-handoff.md) for Qwen3-1.7B backends, weight loading, GRPO/controller contracts, setup, and validation. See the final experiment evidence above for the completed score-sharing benchmarks.
 
 On ORCD, `bash scripts/run_inference.sh validate` prepares missing dependencies and Qwen weights on the login node, then submits one GPU correctness suite covering all backends. Startup diagnostics and any needed adaptive calibration run in the same allocation. Completed setup/download steps are reused; no sibling repo is required. Profiling and benchmarking are separate measurement commands, not additional correctness suites.
 
-### Controller and simulation layout
+## Controller and simulation layout
 
 ```
 src/sparsespec_rl/
