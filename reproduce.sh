@@ -9,6 +9,8 @@ Usage:
   bash reproduce.sh results [--out DIR]   Same, with an optional output path.
   bash reproduce.sh paper --dry-run       Show the Engaging rollout plan.
   bash reproduce.sh paper --yes [RUN_ID]  Submit the documented 1.7B and 8B comparisons.
+  bash reproduce.sh paper --yes --wait [RUN_ID]
+                                         Submit, wait for results, and generate analysis.
   bash reproduce.sh paper-status RUN_ID   Check the jobs and analyze completed plans.
 
 For GPU jobs, follow the README's Engaging setup, prepare DAPO and cache
@@ -33,8 +35,12 @@ case "$command" in
             printf '  %s\n' smoke opt_final opt_confirm opt_8b_smoke opt_8b opt_8b_confirm
             exit 0
         fi
-        if [[ ${1:-} != --yes || $# -gt 2 ]]; then usage >&2; exit 2; fi
-        run_id=${2:-reproduce-$(date -u +%Y%m%d-%H%M%S)}
+        if [[ ${1:-} != --yes ]]; then usage >&2; exit 2; fi
+        shift
+        wait_for_results=0
+        if [[ ${1:-} == --wait ]]; then wait_for_results=1; shift; fi
+        if [[ $# -gt 1 ]]; then usage >&2; exit 2; fi
+        run_id=${1:-reproduce-$(date -u +%Y%m%d-%H%M%S)}
         ;;
     paper-status)
         if [[ $# -ne 1 ]]; then usage >&2; exit 2; fi
@@ -53,8 +59,8 @@ fi
 source scripts/engaging/lib.sh
 ssrl_env
 
-if [[ "$command" == paper-status ]]; then
-    incomplete=0
+analyze_finished_plans() {
+    local incomplete=0 plan out
     for plan in "${plans[@]}"; do
         out="results/$plan/$run_id"
         if [[ ! -d "$out/cells" ]]; then
@@ -69,7 +75,12 @@ if [[ "$command" == paper-status ]]; then
             incomplete=1
         fi
     done
-    exit "$incomplete"
+    return "$incomplete"
+}
+
+if [[ "$command" == paper-status ]]; then
+    analyze_finished_plans
+    exit
 fi
 
 if [[ ! -s "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl" ]]; then
@@ -102,3 +113,20 @@ smoke_8b_id=$(job_id "$receipts/opt_8b_smoke.log")
 submit opt_8b --parallel 1 --after "$smoke_8b_id" --id "$run_id"
 submit opt_8b_confirm --parallel 1 --after "$smoke_8b_id" --id "$run_id"
 printf '\nCheck progress and generate analysis: bash reproduce.sh paper-status %s\n' "$run_id"
+
+if [[ "$wait_for_results" == 1 ]]; then
+    job_names=()
+    for plan in "${plans[@]}"; do job_names+=("ssrl-${plan//_/-}-$run_id"); done
+    queue_names=$(IFS=,; echo "${job_names[*]}")
+    while true; do
+        queued=$(squeue -h -u "$USER" -n "$queue_names" -o '%i %T %r')
+        [[ -n "$queued" ]] || break
+        printf '%s\n' "$queued"
+        if [[ "$queued" == *DependencyNeverSatisfied* ]]; then
+            echo "An experiment dependency failed. Inspect the smoke jobs and logs." >&2
+            exit 1
+        fi
+        sleep 30
+    done
+    analyze_finished_plans
+fi

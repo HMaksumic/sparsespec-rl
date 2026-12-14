@@ -41,7 +41,7 @@ end-to-end GRPO training gains.
 From the repository root, with Python 3.10+:
 
 ```bash
-python3 scripts/reproduce_headlines.py
+bash reproduce.sh
 ```
 
 Reads `results-2026-12.zip` and writes the following files
@@ -91,7 +91,31 @@ If already installed, reuse the clone and `source env.sh`;
 prepare DAPO only if missing. Setup pins SparseSpec at
 `5c9616c`. Run downloads on the login node.
 
-### 2. Smoke test
+### 2. Run the rollout comparisons with one command
+
+After the Engaging setup above, cache the Qwen3-8B checkpoint if needed:
+
+```bash
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
+```
+
+On the Engaging login node:
+
+```bash
+bash reproduce.sh paper --dry-run
+bash reproduce.sh paper --yes --wait reproduce-paper
+```
+
+The wrapper submits the 1.7B and 8B smoke checks and makes the original and
+confirmatory rollout comparisons depend on them. It waits for the comparisons
+and uses the existing analysis script to write `analysis.json` under
+`results/<plan>/reproduce-paper/`. Set `SSRL_PARTITION` to override the Slurm
+partitions. For asynchronous submission, omit `--wait` and later run
+`bash reproduce.sh paper-status reproduce-paper` to check completion and
+generate the analysis. The mechanism probes and long GRPO runs have separate
+recipes linked below.
+
+### 3. Smoke test separately
 
 ```bash
 P=mit_normal_gpu,mit_preemptable
@@ -110,7 +134,7 @@ python scripts/engaging/runner.py smoke-ok
 Continue only if it passes. Adjust partitions and Slurm
 allocation settings for your account.
 
-### 3. Run the 1.7B comparison and replication
+### 4. Run the 1.7B comparison and replication separately
 
 ```bash
 bash scripts/engaging/submit.sh opt_final     --parallel 1     --partition "$P"     --id reproduce-final
@@ -119,11 +143,11 @@ bash scripts/engaging/submit.sh opt_confirm     --parallel 1     --partition "$P
 ```
 
 `opt_final` compares the six configurations on the original
-prompts; `opt_confirm` runs five blocks on held-out prompts.
+prompts; `opt_confirm` runs five blocks on a second prompt draw.
 Jobs are queued asynchronously and can resume after
 preemption.
 
-### 4. Run the 8B replication (optional)
+### 5. Run the 8B replication separately (optional)
 
 ```bash
 python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
@@ -137,7 +161,7 @@ Once the 8B smoke plan succeeds:
 bash scripts/engaging/submit.sh opt_8b_confirm     --parallel 1     --partition "$P"     --id reproduce-8b
 ```
 
-### 5. Monitor and analyze
+### 6. Monitor and analyze individual runs
 
 ```bash
 squeue -u "$USER"
