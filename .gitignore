@@ -43,3 +43,5 @@ slurm-*.out
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+/results/reproduced-headlines/

@@ -11,6 +11,28 @@ next draft. We compute and select at a subset of layers and let neighboring
 layers reuse those selected positions. The verifier still attends to the full
 context and uses the same speculative acceptance and rejection rules.
 
+## Demo
+
+[Interactive demo and video](https://hmaksumic.github.io/sparsespec-rl/sparsespec-rl-rollouts-demo.html)
+
+The demo replays actual Qwen3-1.7B rollout experiments
+conducted on an NVIDIA H200 on MIT's Engaging cluster,
+comparing stock SparseSpec with our optimized configurations.
+No installation or GPU access is required.
+
+## Lightweight CPU reproduction
+
+Reproduce the headline throughput results from archived
+experimental data using Python 3.10+:
+
+```bash
+bash reproduce.sh
+```
+
+No GPU or third-party Python dependencies are required.
+For comprehensive validation, figure generation, and fresh
+GPU experiments, see the reproduction workflow below.
+
 ## Contributions
 
 - Profiled verification, separating the cost of scoring and top-k selection
@@ -90,8 +112,7 @@ demonstrated. [Final paper, §3.5](docs/final-paper.pdf)
 ## Quick start on Linux
 
 Use Python 3.12 with virtual-environment support (`python3.12-venv` on Ubuntu 24.04).
-Clone the repository. To review a published release branch before it lands on
-`main`, pass `--branch final-open-source-release` to `git clone`.
+Clone the repository.
 
 ~~~bash
 git clone https://github.com/HMaksumic/sparsespec-rl.git
