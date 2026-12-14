@@ -85,6 +85,7 @@ demonstrated. [Final paper, §3.5](docs/final-paper.pdf)
 
 ## Quick start on Linux
 
+Use Python 3.12 with virtual-environment support (`python3.12-venv` on Ubuntu 24.04).
 Clone the repository. To review a published release branch before it lands on
 `main`, pass `--branch final-open-source-release` to `git clone`.
 
