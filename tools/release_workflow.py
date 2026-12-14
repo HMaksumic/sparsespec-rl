@@ -19,7 +19,9 @@ from scripts.download_model import model_ready
 from tools.verify_release import checksum
 
 RUNNER = "scripts/engaging/runner.py"
-PAPER_PLANS = ("opt_final", "opt_confirm", "opt_8b", "opt_8b_confirm", "mech_probe", "exact_b1")
+THROUGHPUT_PLANS = ("opt_final", "opt_confirm", "opt_8b", "opt_8b_confirm")
+COST_FIT_PLANS = ("opt_ablation", "opt_system")
+PAPER_PLANS = (*THROUGHPUT_PLANS, *COST_FIT_PLANS, "mech_probe", "exact_b1")
 QWEN = "Qwen/Qwen3-1.7B"
 QWEN_8B = "Qwen/Qwen3-8B"
 
@@ -145,10 +147,13 @@ def paper_results(out, report):
     require(all(entry["complete"] for entry in summary.values()),
             f"Paper jobs are incomplete or failed. See {report / 'plan-status.json'} and per-plan logs.")
     dependencies(("matplotlib",), "Install the README reports extra to render fresh results.")
-    for plan in PAPER_PLANS[:4]:
+    for plan in THROUGHPUT_PLANS:
         execute([sys.executable, "scripts/analyze_opt.py", out / plan, "--json", report / f"{plan}.json"])
     execute([sys.executable, "scripts/make_report.py", "--out", report / "rollouts",
              "--runs", out / "opt_final", "--gt", out / "ground-truth.json"])
+    execute([sys.executable, "scripts/make_report.py", "--out", report / "early-cost-fit",
+             "--runs", *(out / plan for plan in COST_FIT_PLANS), "--dense-runs", out / "opt_final",
+             "--gt", out / "ground-truth.json"])
     execute([sys.executable, "scripts/analyze_kernels.py",
              *(out / "mech_probe" / "cells" / f"kern_{arm}" for arm in ("base", "s2", "s4", "s7", "dense")),
              "--json", report / "kernel-costs.json"])

@@ -89,4 +89,4 @@ def test_paper_submission_preserves_paths_and_dependencies(monkeypatch, tmp_path
     for command in commands[1:]:
         assert command[command.index("--after") + 1] == "1"
         assert command[command.index("--out") + 1] == out / command[2]
-    assert record["jobs"]["exact_b1"] == ["7"]
+    assert record["jobs"]["exact_b1"] == [str(1 + len(release_workflow.PAPER_PLANS))]

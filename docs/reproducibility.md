@@ -63,7 +63,9 @@ bash reproduce.sh paper --dry-run
 
 On a Slurm login node, use the following commands with your own billing account.
 The last command returns a nonzero exit code with plan status while cells are
-pending or failed. After all cells finish, it generates the fresh analysis.
+pending or failed. After all cells finish, it generates the fresh throughput,
+quality, cost-fit and kernel analysis. The two exploratory ablation plans are
+included for fitting the cost model against newly collected data.
 
 ~~~bash
 bash reproduce.sh paper --submit --yes --account "$SLURM_ACCOUNT" --out results/scratch/paper-rerun
