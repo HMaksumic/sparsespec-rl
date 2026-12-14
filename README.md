@@ -1,6 +1,6 @@
 # Share the Scores: Cutting Verification Cost in Sparse Self-Speculative RL Rollouts
 
-MIT 6.5940 TinyML research project · [Final paper (PDF)](docs/final-paper.pdf)
+MIT 6.5940 TinyML research project
 
 **Hamza Maksumic, Ishaan Sanghvi, Jesus Caraballo Anaya, Faiz Muhammad, and Hamza Wadiwala**
 
@@ -87,7 +87,7 @@ comparison. The throughput measurements cover all 64. [Paper verification audit]
 The baseline is stock SparseSpec configured for S³R's workload. It omits
 S³R's KV-aware admission scheduler. The graph ablation reduced padding but
 had little effect on throughput by itself. The recorded 8B prediction was 9.5%.
-The Git record preserves the prediction and the authors' account of when they inspected throughput. [Final paper, §§3.2 and 3.6](docs/final-paper.pdf)
+The Git record preserves the prediction and the authors' account of when they inspected throughput.
 
 The six-scoring-layer configuration measured 32.5 ns per verify-KV token,
 against an out-of-sample prediction of 32.4 ns. Kernel traces put score and
@@ -113,7 +113,7 @@ response cap and one training seed per arm. In steps 11–50, all three arms ran
 with four concurrent requests. Dense, fixed and score-sharing rollout rates
 were 484, 425 and 414 tokens/s, respectively. Different nodes and learned
 policies limit that comparison, and no end-to-end training speedup was
-demonstrated. [Final paper, §3.5](docs/final-paper.pdf)
+demonstrated.
 
 ## Quick start on Linux
 

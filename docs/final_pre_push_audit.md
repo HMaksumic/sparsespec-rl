@@ -20,7 +20,7 @@ independent calculations.
 | Requested local branch | `final-open-source-release` at `bf15bebadbc6e5b02b4368d120cb8c0e8a03aac5`, tree `2fa0b94e796ba241252bc31f5e274615cba22e83` |
 | GitHub main | Advanced during the audit from `eafd41e00e532233bb041e18d3cba8a2c1ee674c` to `ec12de39d410c1d633576536af6b1e4b51c2b74c`. |
 | Pinned dependencies | SparseSpec `5c9616c9af109ecec0fdf193221d3f5be6f05922` and its FlashInfer submodule `fd1c44a4f76431e019f796ba561c786edf5e8e7f` |
-| [Final PDF](final-paper.pdf), 11 pages | SHA-256 `42bd695f2a438bc0dc5804ac2a72653084b639ca67b53d4b1930f794dfaef6e2`. Matches the supplied final PDF. Corresponding final LaTeX was unavailable in the authorized local search. |
+| Final PDF, 11 pages | SHA-256 `42bd695f2a438bc0dc5804ac2a72653084b639ca67b53d4b1930f794dfaef6e2`. Matches the supplied final PDF. Corresponding final LaTeX was unavailable in the authorized local search. |
 | [H200 evidence ZIP](../results-2026-12.zip) | SHA-256 `e88c5bd044141808ed45fd029305a76d6ab983ef8d9100ffab27c1bb6c144383` |
 | [Controller TAR](../results-controller_v2.tar.gz) | SHA-256 `491ed42101e93e8af9f7fc4492b419fe8ce1d5b0ff9b970fec8bc5723901bc25` |
 | [Legacy TAR](../results.tar.gz) | SHA-256 `96a988e66cae7f34c1da81a875ff456dbdb3de519c5b2428f43200b338f18d2c` |

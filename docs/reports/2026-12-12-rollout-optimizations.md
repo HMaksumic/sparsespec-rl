@@ -3,7 +3,7 @@
 This dated report describes the exploratory ablations and preserves their
 original measurement context. The [final comparison](2026-12-12-opt-final-results.md),
 [confirmatory replication](2026-12-13-opt-confirm-results.md) and
-[final paper](../final-paper.pdf) supersede the pending-work notes below.
+final paper supersede the pending-work notes below.
 
 *Course project report, 2026-12-12. Qwen3-1.7B on one NVIDIA H200 (MIT Engaging). Engine: SparseSpec `5c9616c`,
 patched at runtime. Baseline: S3R (He et al., arXiv 2610.13202), reproduced on our hardware.*

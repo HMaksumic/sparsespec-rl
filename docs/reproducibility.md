@@ -1,6 +1,6 @@
 # Reproducing the experiments
 
-Use the [final paper](final-paper.pdf) for the experimental claims and the
+Use the final paper for the experimental claims and the
 [archive manifest](archive-manifest.csv) for file-level provenance. Run the
 commands from the repository root. The Bash examples target Linux or a shell
 with equivalent tools. The CPU analysis avoids model downloads and Slurm jobs.
@@ -132,7 +132,7 @@ recorded historical SHAs.
 
 | Paper item | Inputs | Release output and analysis |
 | --- | --- | --- |
-| Figure 1 | [Paper schematic](final-paper.pdf) and [score-sharing implementation](../src/sparsespec_rl/optim.py) | Schematic in the paper |
+| Figure 1 | Paper schematic and [score-sharing implementation](../src/sparsespec_rl/optim.py) | Schematic in the paper |
 | Figure 2 and Table 1 | `opt_final/20261211-1215` successful cell summaries and `requests_meta.jsonl` | `rollout-time.png`, `accuracy.png`, `throughput-and-accuracy.csv` and paired bootstrap using [analyze_quality.py](../scripts/analyze_quality.py) |
 | Figure 3 | `opt_final` rep1 stock and groups-of-4 successful attempt logs | `batch-timeline.png`, active and completed requests from timestamped heartbeats. The per-iteration committed-token curve requires full logs |
 | Figure 4 | [Published final means](reports/2026-12-12-opt-final-results.md#cost-model-all-predictions-hold), [pre-registered fit](reports/figures/rollout-opt/numbers.json) and [dense kernel fit](reports/figures/mech/kernels.json) | `verification-cost.png`, redrawn from those summaries |

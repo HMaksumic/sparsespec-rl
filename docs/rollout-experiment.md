@@ -1,7 +1,7 @@
 # Historical L40S frozen-rollout protocol
 
 This protocol documents the controller-era L40S study. See the
-[final paper](final-paper.pdf) for the separate H200 score-sharing evaluation,
+final paper for the separate H200 score-sharing evaluation,
 and the [L40S evidence](../results/experiments/2026-12-11-l40s/README.md) for
 completed runs and the checkpoint-loader limitations.
 

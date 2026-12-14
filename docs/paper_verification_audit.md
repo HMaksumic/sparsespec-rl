@@ -1,6 +1,6 @@
 # Paper verification audit
 
-This audit covers the 11-page [final paper](final-paper.pdf) in release
+This audit covers the 11-page final paper in release
 `bf15bebadbc6e5b02b4368d120cb8c0e8a03aac5`. Page numbers are PDF page numbers.
 The [pre-push audit](final_pre_push_audit.md) records the verdict, software
 and archive provenance, and executable release checks.
