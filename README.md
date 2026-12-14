@@ -121,44 +121,322 @@ fresh GPU rollouts. Use the full logs for those analyses.
 Earlier controller results are in `results.tar.gz` and
 `results-controller_v2.tar.gz`.
 
-## Run fresh GPU experiments
+## Reproduce experiments on MIT Engaging (GPU required)
 
-The existing Engaging launcher supports the final experiment plans.
-These commands require an MIT Engaging/ORCD account, available H200
-GPU resources, and the pinned SparseSpec environment.
+The CPU reproduction command above analyzes existing measurements.
+To generate fresh experimental results, follow the steps below.
 
-Follow the [mechanism runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
-and the setup instructions in
+### Prerequisites
+
+- An MIT Engaging / ORCD account with GPU access.
+- Access to NVIDIA H200 GPU nodes.
+- Sufficient GPU allocation and scratch storage.
+- An SSH configuration for connecting to Engaging.
+
+For cluster access and account setup, consult the
+[MIT ORCD documentation](https://orcd-docs.mit.edu/).
+
+For project-specific environment installation, see
 [`scripts/engaging/setup.sh`](scripts/engaging/setup.sh).
+Our [experiment runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
+contains additional setup, profiling, and troubleshooting instructions.
 
-After setup and a passing smoke test, submit the confirmatory plan
-from the cluster login node:
+### Step 1: Connect to Engaging and clone the repository
+
+Run the following from your local terminal:
 
 ```bash
-bash scripts/engaging/submit.sh opt_confirm --parallel 1 --id reproduce-confirm
+ssh engaging
 ```
 
-Other final-report experiment plans:
+Here `engaging` is your configured SSH host alias.
+
+On the Engaging login node:
 
 ```bash
-bash scripts/engaging/submit.sh opt_final --parallel 1 --id reproduce-final
-bash scripts/engaging/submit.sh opt_8b_confirm --parallel 1 --id reproduce-8b
+git clone https://github.com/HMaksumic/sparsespec-rl.git
+cd sparsespec-rl
 ```
 
-The launcher submits Slurm jobs; it does not wait for their completion.
-After the jobs finish, analyze the full iteration logs:
+If the repository is already cloned, enter that directory instead.
+
+Record the repository revision for reproducibility:
 
 ```bash
-python scripts/analyze_opt.py results/opt_confirm/reproduce-confirm \
+git rev-parse HEAD
+```
+
+### Step 2: Set up the environment
+
+If the project environment is not already installed, run:
+
+```bash
+bash scripts/engaging/setup.sh
+```
+
+Run this on a login node with internet access.
+
+The setup script installs the pinned SparseSpec revision
+(`5c9616c`), Python environment, CUDA dependencies,
+custom FlashInfer implementation, model weights, and other
+required packages.
+
+Activate the generated environment:
+
+```bash
+source env.sh
+```
+
+If setup has already been completed, only the activation
+command is necessary.
+
+### Step 3: Prepare the DAPO-Math dataset
+
+Prepare the deduplicated DAPO-Math-17k prompts on the
+login node:
+
+```bash
+python scripts/prep_dapo.py \
+    --out "$SSRL_SCRATCH/data/dapo_math17k_unique.jsonl"
+```
+
+This step is only necessary if the prepared dataset does
+not already exist. GPU jobs read this file offline.
+
+### Step 4: Validate the GPU environment
+
+Run the repository's unit tests:
+
+```bash
+python -m pytest -q tests
+```
+
+Select the available Slurm partitions:
+
+```bash
+P=mit_normal_gpu,mit_preemptable
+```
+
+Submit the GPU smoke test:
+
+```bash
+bash scripts/engaging/submit.sh smoke --partition "$P"
+```
+
+The smoke test validates the GPU environment and the
+dense and sparse decoding paths before expensive experiments
+are submitted.
+
+Monitor the job:
+
+```bash
+squeue -u "$USER"
+```
+
+After the smoke test completes, verify that it passed:
+
+```bash
+python scripts/engaging/runner.py smoke-ok
+```
+
+Do not proceed until the smoke test passes.
+
+### Step 5: Reproduce the main Qwen3-1.7B results
+
+The final comparison measures stock SparseSpec, the
+engineering improvements, and score sharing at different
+group sizes.
+
+Submit the final comparison:
+
+```bash
+bash scripts/engaging/submit.sh opt_final \
+    --parallel 1 \
+    --partition "$P" \
+    --id reproduce-final
+```
+
+Submit the held-out confirmatory replication:
+
+```bash
+bash scripts/engaging/submit.sh opt_confirm \
+    --parallel 1 \
+    --partition "$P" \
+    --id reproduce-confirm
+```
+
+The confirmatory replication compares:
+
+- Stock SparseSpec.
+- Score sharing in groups of four, with engineering changes.
+- Score sharing in groups of seven, with engineering changes.
+
+It uses five planned blocks of experiments on held-out
+DAPO-Math problems. Blocks split across cluster nodes are
+excluded from the primary paired comparison.
+
+The paper's reference replication results are +20.2%
+and +25.8%, respectively. Fresh measurements may differ.
+
+### Step 6: Reproduce the Qwen3-8B results (optional)
+
+Download the larger model on a login node:
+
+```bash
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-8B')"
+```
+
+Run the dedicated 8B smoke test:
+
+```bash
+bash scripts/engaging/submit.sh opt_8b_smoke \
+    --parallel 1 \
+    --partition "$P" \
+    --id reproduce-8b-smoke
+```
+
+Once the 8B smoke test succeeds, submit the replication:
+
+```bash
+bash scripts/engaging/submit.sh opt_8b_confirm \
+    --parallel 1 \
+    --partition "$P" \
+    --id reproduce-8b
+```
+
+This experiment evaluates score sharing alone, without
+the larger-cache and finer-graph changes.
+
+The paper's reference held-out improvement is +11.4%.
+
+### Step 7: Monitor experiment progress
+
+Check the Slurm queue:
+
+```bash
+squeue -u "$USER"
+```
+
+Check the progress of individual experiment cells:
+
+```bash
+python scripts/engaging/runner.py status \
+    --plan opt_final \
+    --out results/opt_final/reproduce-final
+
+python scripts/engaging/runner.py status \
+    --plan opt_confirm \
+    --out results/opt_confirm/reproduce-confirm
+
+python scripts/engaging/runner.py status \
+    --plan opt_8b_confirm \
+    --out results/opt_8b_confirm/reproduce-8b
+```
+
+Job logs are written under `logs/`.
+
+The experiment launcher supports continuation jobs and
+resuming unfinished experiment cells after preemption.
+
+The submission commands return after queuing Slurm jobs;
+they do not wait for experiments to finish.
+
+### Step 8: Analyze and reproduce the results
+
+After the corresponding experiment completes, run:
+
+```bash
+python scripts/analyze_opt.py \
+    results/opt_final/reproduce-final \
+    --json results/opt_final/reproduce-final/analysis.json
+
+python scripts/analyze_opt.py \
+    results/opt_confirm/reproduce-confirm \
     --json results/opt_confirm/reproduce-confirm/analysis.json
+
+python scripts/analyze_opt.py \
+    results/opt_8b_confirm/reproduce-8b \
+    --json results/opt_8b_confirm/reproduce-8b/analysis.json
 ```
 
-Use `scripts/analyze_cost.py`, `scripts/analyze_kernels.py`,
-`scripts/analyze_quality.py`, and `scripts/exactness.py` for full paper
-analyses with the required inputs described in the runbook.
+The analysis reports:
 
-Node pairing and fresh prompt seeds matter. Do not combine
-measurements from unmatched GPU configurations.
+- Committed output tokens per second.
+- Rollout wall-clock time.
+- Draft acceptance.
+- Speedups relative to stock SparseSpec.
+- Same-node paired comparisons.
+- 95% confidence intervals.
+- Throughput across rollout phases.
+
+For confirmatory results, use the single-node paired
+statistics rather than comparisons across unmatched nodes.
+
+### Step 9: Reproduce additional paper experiments (optional)
+
+Additional experiment plans cover verification kernel
+costs, layer selection overlap, sampling correctness,
+and greedy exactness.
+
+| Experiment plan | Purpose |
+|---|---|
+| `probe_smoke` | Validate profiling instrumentation |
+| `mech_probe` | Verification costs and selection overlap |
+| `exact_b1` | Greedy output consistency |
+| `dense_check` | Investigate ordinary decoding discrepancy |
+| `opt_8b` | Larger-model evaluation and profiling |
+| `opt_overlap` | Alternative source-layer selection |
+| `k_sweep` | Draft-length sensitivity |
+| `controller_v2` | Earlier adaptive KV-budget controller |
+
+See the
+[mechanism experiment runbook](docs/runbooks/2026-12-12-mechanism-jobs.md)
+for the required smoke-test dependencies, submission commands,
+and analysis procedures.
+
+The [GRPO score-sharing documentation](docs/grpo-score-sharing.md)
+describes the training integration. The existing GRPO instructions
+later in this README describe the training CLI.
+
+### Step 10: Download experimental results (optional)
+
+From your local machine, inside the local repository:
+
+```bash
+bash scripts/engaging/pull_results.sh opt_final/reproduce-final
+
+bash scripts/engaging/pull_results.sh opt_confirm/reproduce-confirm
+
+bash scripts/engaging/pull_results.sh opt_8b_confirm/reproduce-8b
+```
+
+Downloaded results are stored under:
+
+```text
+results/remote/engaging/results/
+```
+
+The transfer script assumes the SSH host alias `engaging`
+and remote repository directory `~/sparsespec-rl`.
+These can be overridden with `ENGAGING_HOST` and `REMOTE_DIR`.
+
+### Reproducibility notes
+
+- The full GPU experiments require substantial GPU time.
+  The CPU-only reproduction is recommended for reviewers
+  who only need to verify the headline statistics.
+- Record repository commits, GPU types, node assignments,
+  model versions, and experiment configurations.
+- The launch scripts request H200 GPUs and use Slurm
+  account and partition settings appropriate for MIT Engaging.
+  Adjust these settings if your allocation differs.
+- Do not directly compare absolute throughput across
+  different GPU types or unmatched cluster nodes.
+- Score-sharing throughput improvements are measured
+  during frozen-policy rollout generation. They should
+  not be interpreted as end-to-end GRPO training speedups.
+- Ordinary SparseSpec decoding is included only as a
+  speed reference because of its sampling discrepancy.
 
 ## Final experiment evidence and provenance
 
