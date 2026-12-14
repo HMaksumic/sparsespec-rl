@@ -95,8 +95,8 @@ long L40S GRPO runs have their own [integration recipe](grpo-score-sharing.md).
 ## Archived reproduction
 
 ~~~bash
-bash reproduce.sh check
-bash reproduce.sh figures
+bash reproduce_cpu.sh check
+bash reproduce_cpu.sh figures
 ~~~
 
 The archived workflow verifies SHA-256 for the three original bundles. It checks

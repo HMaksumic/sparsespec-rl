@@ -9,7 +9,7 @@ Status applies to the local `final-open-source-release` branch. See the
 | Accessibility | Release contains optimization and controller code, native integration and patches, GRPO and weight sync, runners, tests, licenses and evidence. | Verified in the release tree |
 | Accessibility | Fresh unauthenticated access to the release branch and its new reproduction files. | Pending owner approval and publication |
 | Documentation | README, installation, archive replay, device requirements, limitations and exact source mappings. | Verified in the release tree |
-| Usability | `reproduce.sh check`, `figures`, and `paper --dry-run` from an isolated Linux checkout. | Verified locally |
+| Usability | `reproduce_cpu.sh check`, `reproduce_cpu.sh figures`, and `reproduce.sh paper --dry-run` from an isolated Linux checkout. | Verified locally |
 | Usability | Normalized plots, provenance and discrepancy checks from original archived data. | Verified for available inputs |
 | Usability | Native inference, GRPO smoke and full paper allocation. | Launch paths provided, live verification requires compatible GPU resources |
 | Usability | GitHub Actions CPU validation and replay. | Workflow provided, hosted execution follows publication |

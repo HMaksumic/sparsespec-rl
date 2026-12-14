@@ -20,18 +20,24 @@ conducted on an NVIDIA H200 on MIT's Engaging cluster,
 comparing stock SparseSpec with our optimized configurations.
 No installation or GPU access is required.
 
-## Lightweight CPU reproduction
+## CPU reproduction
 
-Reproduce the headline throughput results from archived
-experimental data using Python 3.10+:
+Reproduce the headline results from archived experiments:
 
-```bash
-bash reproduce.sh
-```
+    bash reproduce_cpu.sh
 
-No GPU or third-party Python dependencies are required.
-For comprehensive validation, figure generation, and fresh
-GPU experiments, see the reproduction workflow below.
+This requires Python 3.10+ and no third-party dependencies.
+No GPU, model downloads, or Engaging access is required.
+
+For comprehensive validation and figure generation, install
+the CPU dependencies described below, then run:
+
+    bash reproduce_cpu.sh check
+    bash reproduce_cpu.sh figures
+
+Fresh GPU experiments are handled separately by
+\`reproduce.sh\`, using the original experiment plans
+and the pinned SparseSpec environment.
 
 ## Contributions
 
@@ -126,8 +132,8 @@ Install PyTorch 2.8 CPU and the package's test and plotting extras, then run:
 ~~~bash
 python -m pip install 'torch==2.8.0+cpu' --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e '.[dev,grpo,reports]'
-bash reproduce.sh check
-bash reproduce.sh figures
+bash reproduce_cpu.sh check
+bash reproduce_cpu.sh figures
 bash reproduce.sh paper --dry-run
 ~~~
 
@@ -178,7 +184,8 @@ The [release checklist](docs/release_checklist.md) records the verification scop
 ## Repository and evidence
 
 ```text
-reproduce.sh          CPU replay and opt-in native entry point
+reproduce.sh          Fresh GPU experiment reproduction
+reproduce_cpu.sh      Archived CPU results and validation
 docs/                 Experiment reports, preregistered decisions and runbooks
 patches/              Pinned SparseSpec and FlashInfer integration patches
 results/experiments/  Published L40S rollout and GRPO evidence
